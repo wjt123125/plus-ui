@@ -16,7 +16,7 @@
           <SvgIcon
             class="mrt__head-icon"
             :icon-class="itemIcon"
-            :style="{ color: detail.item.color || 'var(--el-color-primary)' }"
+            :style="{ color: itemColor(detail.item) }"
           />
           <div class="mrt__head-meta">
             <div class="mrt__head-name">
@@ -235,7 +235,7 @@ import type {
 import { MARKET_RESOURCE_TYPE, MARKET_STATUS } from '@/constants/databus';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import { useMarketData } from './useMarketData';
-import { itemIcon as itemIconOf, resourceTypeMeta } from './marketDisplay';
+import { itemColor, itemIcon as itemIconOf, resourceTypeMeta } from './marketDisplay';
 import { usePaneRefresh } from '../composables/usePaneRefresh';
 
 defineOptions({ name: 'MarketReviewTab' });

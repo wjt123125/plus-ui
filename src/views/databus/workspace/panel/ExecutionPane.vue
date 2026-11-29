@@ -649,9 +649,9 @@ watch(
   padding: 16px 24px;
   /* 底用卡片玻璃色（亮色即 72% 白），不要用 --db-bg #f2f2f7：面板本身已垫白，
      灰底罩在白面板上会浮出一条淡灰带（2026-11-01 用户反馈「颜色不正」） */
-  background: var(--db-bg-card);
-  backdrop-filter: saturate(180%) blur(16px);
-  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  background: var(--db-glass-bg);
+  backdrop-filter: var(--db-glass-filter);
+  -webkit-backdrop-filter: var(--db-glass-filter);
 }
 
 .chain-select {

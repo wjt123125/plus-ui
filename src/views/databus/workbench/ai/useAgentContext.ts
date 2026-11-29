@@ -2,13 +2,15 @@
  * 会话上下文附件（§22）：暂存区 + 来源角标。
  *
  * 暂存区按 conversationId 分桶：切会话各看各的，切回来还在；
- * 收起侧栏只是销毁 DOM，模块级状态不丢；刷新后暂存区清空，只保留消息里的 attachments。
+ * 收起侧栏只是销毁 DOM，模块级状态不丢；整桶落 localStorage，
+ * 刷新后与输入框草稿一起回来（已发出消息里的 attachments 仍由后端历史回放）。
  *
  * 上下文条目统一涵盖「划字摘录」与「整件资源引用」（kind 区分）：
  * 前者带来源角标，后者按引用卡渲染；真正发出去由 AgentChatPanel 把整批 contexts
  * 作为 attachments 交给后端。来源角标只管当次会话，DOM 被重建（Range 断开）后自动隐藏。
  */
-import { computed, reactive, ref } from 'vue';
+import { computed, ref } from 'vue';
+import { usePersisted } from '../composables/usePersisted';
 import { currentConversationKey } from './agentSession';
 import { contextMeta, type AgentContextItem } from './contextTypes';
 
@@ -43,19 +45,25 @@ export interface ResourceContextInput {
   connectorVersion?: string;
 }
 
-/** conversationId → 该会话暂存的上下文附件 */
-const contextsByConversation = reactive<Record<string, AgentContextItem[]>>({});
+/**
+ * conversationId → 该会话暂存的上下文附件。
+ * 与输入框草稿共用 localStorage：刷新后卡片（附件 / 引用）随会话一起恢复。
+ */
+const contextsByConversation = usePersisted<Record<string, AgentContextItem[]>>(
+  'databus.agent.draftContexts',
+  {}
+);
 const contexts = computed<AgentContextItem[]>(
-  () => contextsByConversation[currentConversationKey()] ?? []
+  () => contextsByConversation.value[currentConversationKey()] ?? []
 );
 const badges = ref<ContextBadge[]>([]);
 
 function currentList(): AgentContextItem[] {
   const key = currentConversationKey();
-  if (!contextsByConversation[key]) {
-    contextsByConversation[key] = [];
+  if (!contextsByConversation.value[key]) {
+    contextsByConversation.value[key] = [];
   }
-  return contextsByConversation[key];
+  return contextsByConversation.value[key];
 }
 
 /** CSS Custom Highlight 的注册名，样式在 ContextSelectionBubble 的非 scoped 块里 */
@@ -141,9 +149,9 @@ function addContext(item: AgentContextItem): AgentContextItem {
 function removeContext(item: AgentContextItem | string): void {
   const key = currentConversationKey();
   const id = typeof item === 'string' ? item : item.id;
-  const list = contextsByConversation[key];
+  const list = contextsByConversation.value[key];
   if (list) {
-    contextsByConversation[key] = list.filter((c) => c.id !== id);
+    contextsByConversation.value[key] = list.filter((c) => c.id !== id);
   }
   removeBadge(id);
 }
@@ -153,7 +161,7 @@ function removeContext(item: AgentContextItem | string): void {
  * 卡片已落在消息里，留着角标会指向一个暂存区里不存在的条目。
  */
 function clearContexts(): void {
-  delete contextsByConversation[currentConversationKey()];
+  delete contextsByConversation.value[currentConversationKey()];
   clearBadges();
 }
 

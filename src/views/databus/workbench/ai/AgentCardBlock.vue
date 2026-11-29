@@ -78,7 +78,7 @@
             <el-dropdown
               trigger="click"
               placement="top-end"
-              popper-class="db-scope agent-scope-popper"
+              popper-class="db-scope db-decision-popper"
               :disabled="status !== 'pending'"
               @command="pickScoped"
             >
@@ -91,47 +91,35 @@
                 <span class="agent-card__caret" />
               </button>
               <template #dropdown>
-                <div class="scope-head">如何批准这次操作？</div>
+                <div class="db-decision__head">如何批准这次操作？</div>
                 <el-dropdown-menu>
-                  <el-dropdown-item command="once" class="scope-item">
-                    <span class="scope-item__icon"><SvgIcon icon-class="lucide:play" /></span>
-                    <span class="scope-item__text">
-                      <span class="scope-item__label">仅本次执行</span>
-                      <span class="scope-item__desc">只放行这一次，会话设置不变</span>
-                    </span>
+                  <el-dropdown-item command="once">
+                    <DbDecisionOption
+                      icon="lucide:play"
+                      label="仅本次执行"
+                      desc="只放行这一次，会话设置不变"
+                    />
                   </el-dropdown-item>
-                  <el-dropdown-item command="session-auto" class="scope-item">
-                    <span class="scope-item__icon"><SvgIcon icon-class="lucide:repeat-2" /></span>
-                    <span class="scope-item__text">
-                      <span class="scope-item__label">本会话改为自动审批</span>
-                      <span class="scope-item__desc">本会话后续试跑不再逐次确认</span>
-                    </span>
-                    <SvgIcon
-                      v-if="checkedScope === 'session-auto'"
-                      icon-class="lucide:check"
-                      class="scope-item__check"
+                  <el-dropdown-item command="session-auto">
+                    <DbDecisionOption
+                      icon="lucide:repeat-2"
+                      label="本会话改为自动审批"
+                      desc="本会话后续试跑不再逐次确认"
+                      :checked="checkedScope === 'session-auto'"
                     />
                   </el-dropdown-item>
                   <el-dropdown-item
                     command="session-full"
-                    class="scope-item is-danger-scope"
+                    class="is-escalation"
                     :disabled="!allowFullAccess"
                   >
-                    <span class="scope-item__icon"><SvgIcon icon-class="lucide:shield-check" /></span>
-                    <span class="scope-item__text">
-                      <span class="scope-item__label">本会话完全允许</span>
-                      <span class="scope-item__desc">
-                        {{
-                          allowFullAccess
-                            ? '本会话所有试跑不再询问'
-                            : '当前部署未开放完全访问'
-                        }}
-                      </span>
-                    </span>
-                    <SvgIcon
-                      v-if="checkedScope === 'session-full'"
-                      icon-class="lucide:check"
-                      class="scope-item__check"
+                    <DbDecisionOption
+                      icon="lucide:shield-check"
+                      label="本会话完全允许"
+                      :desc="
+                        allowFullAccess ? '本会话所有试跑不再询问' : '当前部署未开放完全访问'
+                      "
+                      :checked="checkedScope === 'session-full'"
                     />
                   </el-dropdown-item>
                 </el-dropdown-menu>
@@ -228,6 +216,7 @@ import {
 } from '@/constants/databus-common';
 import { refMeta } from './agentRefTypes';
 import { AGENT_APPROVAL_MODE, type AgentApprovalMode } from '@/constants/databus';
+import DbDecisionOption from '@/views/databus/components/DbDecisionOption.vue';
 
 /** 拆分按钮的作用域：本次 / 本会话切自动审批 / 本会话完全允许 */
 type CardPickScope = 'once' | 'session-auto' | 'session-full';
@@ -1087,124 +1076,5 @@ const stateText = computed(() => {
   color: var(--db-ink-muted, #6e6e73);
   font-size: 11.5px;
   line-height: 1.6;
-}
-</style>
-
-<style lang="scss">
-/*
- * 审批范围菜单（Teleport 到 body，只能用非 scoped 块）。
- *
- * 与 db-menu-popper 的定位不同：那是右键式紧凑动作列表，这里是一次「做决定」，
- * 所以按 Trae 的样式做成一页小面板：标题 + 两行选项（主文案 + 灰说明）+ 当前档位打勾，
- * 高危项整项染橙。行高不锁 30px，靠内边距和 14px 圆角撑出呼吸。
- */
-.el-dropdown__popper.agent-scope-popper {
-  min-width: 236px;
-  padding: 6px;
-  border-radius: 14px;
-
-  /* 浮层自成一卡，不画指向箭头 */
-  .el-popper__arrow {
-    display: none;
-  }
-
-  .scope-head {
-    padding: 8px 10px 4px;
-    color: var(--db-ink, #1c1c1e);
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.4;
-  }
-
-  .el-dropdown-menu {
-    padding: 0;
-    border: 0;
-    background: transparent;
-  }
-
-  .el-dropdown-menu__item {
-    align-items: flex-start;
-    gap: 10px;
-    height: auto;
-    min-height: 0;
-    margin: 0;
-    padding: 8px 10px;
-    border-radius: 10px;
-    color: var(--db-ink, #1c1c1e);
-    font-size: 13px;
-    line-height: 1.4;
-
-    &:not(.is-disabled):hover,
-    &:not(.is-disabled):focus {
-      background: var(--db-bg-hover, rgba(120, 120, 128, 0.08));
-      color: var(--db-ink, #1c1c1e);
-    }
-  }
-
-  .scope-item__icon {
-    flex: none;
-    display: inline-flex;
-    margin-top: 2px;
-    color: var(--db-ink-muted, #6e6e73);
-
-    .svg-icon {
-      width: 16px;
-      height: 16px;
-    }
-  }
-
-  .scope-item__text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    /* Element 的菜单项默认 nowrap，说明文字要允许折行 */
-    white-space: normal;
-  }
-
-  .scope-item__label {
-    font-weight: 500;
-  }
-
-  .scope-item__desc {
-    color: var(--db-ink-muted, #6e6e73);
-    font-size: 11.5px;
-    font-weight: 400;
-    line-height: 1.5;
-  }
-
-  /* 当前档位用主题蓝打勾：与会话里「已选」的语义色保持一致 */
-  .scope-item__check {
-    flex: none;
-    margin-top: 2px;
-    color: var(--db-accent, #1c1c1e);
-    font-size: 15px;
-  }
-
-  /* 权限升级项整项染橙：图标、标题、说明一起走，禁用时降透明度 */
-  .el-dropdown-menu__item.is-danger-scope {
-    color: var(--el-color-warning, #e6a23c);
-
-    .scope-item__icon,
-    .scope-item__desc {
-      color: inherit;
-    }
-
-    .scope-item__desc {
-      opacity: 0.82;
-    }
-
-    &:not(.is-disabled):hover,
-    &:not(.is-disabled):focus {
-      background: var(--el-color-warning-light-9, #fdf6ec);
-      color: var(--el-color-warning, #e6a23c);
-    }
-
-    &.is-disabled {
-      color: var(--el-color-warning, #e6a23c);
-      opacity: 0.55;
-    }
-  }
 }
 </style>

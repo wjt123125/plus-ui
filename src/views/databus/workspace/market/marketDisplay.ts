@@ -29,11 +29,16 @@ import { useUserStore } from '@/store/modules/user';
 
 /* ---------------- 类型元信息（标签 + 图标唯一口径） ---------------- */
 
-/** 资源类型 → 中文标签/图标：新增类型只改这里，市场各处引用同一份 */
-export const RESOURCE_TYPE_META: Record<MarketResourceType, { label: string; icon: string }> = {
-  COMPONENT: { label: '组件', icon: 'lucide:box' },
-  CHAIN: { label: '链路', icon: 'lucide:spline' },
-  CONNECTOR: { label: '连接器', icon: 'lucide:plug' }
+/**
+ * 资源类型 → 中文标签/图标/图标色：新增类型只改这里，市场各处引用同一份。
+ * 色板与工作区既有约定对齐：链路＝画布 tab 蓝 #4F8EF7，连接器＝连接器包 tab 紫 #A371F7，
+ * 组件兜底绿色（组件一般自带调色板色，缺省才用这个）。
+ * 不能再用 var(--el-color-primary) 兜底：主题主色是墨黑，会让链路图标全变黑。
+ */
+export const RESOURCE_TYPE_META: Record<MarketResourceType, { label: string; icon: string; color: string }> = {
+  COMPONENT: { label: '组件', icon: 'lucide:box', color: '#0F8F6F' },
+  CHAIN: { label: '链路', icon: 'lucide:spline', color: '#4F8EF7' },
+  CONNECTOR: { label: '连接器', icon: 'lucide:plug', color: '#A371F7' }
 };
 
 /** 取类型元信息；未知类型按组件兜底 */
@@ -51,6 +56,22 @@ export function itemIcon(it: DatabusMarketItemVo): string {
 export function rowIcon(row: DatabusMarketInstallVo): string {
   const { icon } = resourceTypeMeta(row.resourceType);
   return row.resourceType === MARKET_RESOURCE_TYPE.CHAIN ? icon : row.icon || icon;
+}
+
+/** 物料图标色：物料自带色优先（组件调色板 / 连接器品牌），缺省回类型色 */
+export function itemColor(it?: DatabusMarketItemVo | null): string | undefined {
+  if (!it) {
+    return undefined;
+  }
+  return it.color || resourceTypeMeta(it.resourceType).color;
+}
+
+/** 已装台账行图标色：口径同 itemColor */
+export function rowColor(row?: DatabusMarketInstallVo | null): string | undefined {
+  if (!row) {
+    return undefined;
+  }
+  return row.color || resourceTypeMeta(row.resourceType).color;
 }
 
 /* ---------------- 标签翻译 ---------------- */

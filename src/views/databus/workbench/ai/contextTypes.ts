@@ -35,6 +35,22 @@ export interface AgentContextPayload {
   connectorVersion?: string;
 }
 
+/** 文件类附件的媒体信息：与后端 databus_agent_attachment 台账对齐 */
+export interface AgentAttachmentMedia {
+  /** 后端附件 id，回放时按它取解析正文 */
+  attachmentId: number;
+  /** SnailAI 资源 id（图片），发消息时随对话附件带给模型 */
+  resourceId?: string;
+  /** 图片访问地址，用于缩略图 */
+  accessUrl?: string;
+  mimeType?: string;
+  size?: number;
+  tokenCount?: number;
+  status?: string;
+  /** 文档解析引擎：DOCLING 远程解析 / LOCAL 本地降级 */
+  parseEngine?: string;
+}
+
 export interface AgentContextItem {
   /** 前端 UUID：暂存去重与详情弹窗回查都认它 */
   id: string;
@@ -47,6 +63,8 @@ export interface AgentContextItem {
   note?: string;
   payload?: AgentContextPayload;
   source?: AgentContextSource;
+  /** 文件类附件的媒体信息；上下文卡片（链路/组件/日志等）为空 */
+  media?: AgentAttachmentMedia;
   /** 去重键：`type|anchor|offset|length` 或 `type|id` */
   fingerprint: string;
 }
@@ -60,7 +78,10 @@ type AgentContextType =
   | 'chain'
   | 'component'
   | 'connector'
-  | 'chat';
+  | 'chat'
+  | 'image'
+  | 'document'
+  | 'pasted-text';
 
 export interface AgentContextMeta {
   /** 卡片/气泡上的中文类型名 */
@@ -75,8 +96,18 @@ const CONTEXT_TYPES: Record<AgentContextType, AgentContextMeta> = {
   chain: { label: '链路' },
   component: { label: '组件' },
   connector: { label: '连接器' },
-  chat: { label: '会话消息' }
+  chat: { label: '会话消息' },
+  image: { label: '图片' },
+  document: { label: '文档' },
+  'pasted-text': { label: '粘贴文本' }
 };
+
+/** 长文本粘贴折叠阈值：与后端 databus.agent.attachment 默认值保持一致 */
+export const PASTE_FOLD_MAX_CHARS = 2000;
+export const PASTE_FOLD_MAX_LINES = 50;
+
+/** 单条消息图片上限，与 SnailAI 的 3 张一致 */
+export const MAX_IMAGES_PER_MESSAGE = 3;
 
 /** 未注册类型兜底成中性名，漏配也不会渲染空白卡片 */
 const FALLBACK: AgentContextMeta = { label: '上下文' };
@@ -91,4 +122,44 @@ export function contextMeta(type: string): AgentContextMeta {
  */
 export function isResourceContext(item: AgentContextItem): boolean {
   return item.kind === 'resource';
+}
+
+/** 文件类附件（图片 / 文档 / 粘贴文本）：消息里按文件卡片渲染 */
+export function isMediaContext(item: AgentContextItem): boolean {
+  return item.type === 'image' || item.type === 'document' || item.type === 'pasted-text';
+}
+
+/** 字节数转可读大小：文件卡与上传提示共用，空值不显示 */
+export function formatFileSize(bytes?: number): string {
+  if (!bytes) {
+    return '';
+  }
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** 文件卡左上角徽标：文档取扩展名，图片取格式名，粘贴文本固定 TXT */
+export function attachmentExt(item: AgentContextItem): string {
+  if (item.type === 'pasted-text') {
+    return 'TXT';
+  }
+  const fromName = /\.([a-z0-9]+)$/i.exec(item.title);
+  if (fromName) {
+    return fromName[1].toUpperCase().slice(0, 4);
+  }
+  const sub = item.media?.mimeType?.split('/')[1];
+  return sub ? sub.toUpperCase().slice(0, 4) : 'FILE';
+}
+
+/** 文件卡第二行「类型 · 大小」；粘贴文本没有物理文件，改用行数 / 字数说明 */
+export function attachmentMetaText(item: AgentContextItem): string {
+  if (item.type === 'pasted-text') {
+    return item.note || '粘贴文本';
+  }
+  return [attachmentExt(item), formatFileSize(item.media?.size)].filter(Boolean).join(' · ');
 }

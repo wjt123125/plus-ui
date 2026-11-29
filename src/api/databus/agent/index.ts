@@ -4,6 +4,7 @@ import request from '@/utils/request';
 import type {
   AgentApprovalMode,
   AgentApprovalModeVo,
+  AgentAttachmentVo,
   AgentChatBo,
   AgentChatStartVo,
   AgentConversationVo,
@@ -227,6 +228,35 @@ export function updateAgentApprovalMode(conversationId: string, mode: AgentAppro
     url: `/databus/agent/conversation/${conversationId}/approval-mode`,
     method: 'put',
     data: { mode }
+  });
+}
+
+/**
+ * 上传会话附件（图片 / 文档）：图片转存 SnailAI 资源，文档落盘并解析。
+ * FormData 直传：request 会对 FormData 自动去掉 Content-Type；
+ * repeatSubmit 关闭，否则 FormData 会被 JSON.stringify 成 "{}" 误判重复。
+ * POST /databus/agent/attachment/upload
+ */
+export function uploadAgentAttachment(file: File, kind?: string, conversationId?: string): AxiosPromise<AgentAttachmentVo> {
+  const data = new FormData();
+  data.append('file', file);
+  return request({
+    url: '/databus/agent/attachment/upload',
+    method: 'post',
+    data,
+    params: { kind, conversationId },
+    headers: { repeatSubmit: false }
+  });
+}
+
+/**
+ * 删除会话附件（用户撤回暂存区的图片/文档）。
+ * DELETE /databus/agent/attachment/{id}
+ */
+export function deleteAgentAttachment(id: number) {
+  return request({
+    url: `/databus/agent/attachment/${id}`,
+    method: 'delete'
   });
 }
 

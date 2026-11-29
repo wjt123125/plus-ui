@@ -43,6 +43,11 @@
   --db-green: #34c759;
   /* 亮薄荷绿：比 --db-green 更亮更实，用于需要强提示的细线/示意（如拖拽针线） */
   --db-mint: #0fdc78;
+  /* 会话发送/停止按钮专用（Trae 实测 #0FDC78 + 纯黑图标）。
+     只服务这一个按钮，不改 --db-green 等品牌色，避免影响其余 UI。 */
+  --db-send: #0fdc78;
+  --db-send-hover: #0dc26a;
+  --db-send-ink: #171717;
   --db-red: #ff3b30;
   --db-orange: #ff9500;
   --db-yellow: #ffcc00;
@@ -76,11 +81,40 @@
   --db-canvas: #f2f2f7;
   --db-surface: #ffffff;
   --db-surface-subtle: rgba(120, 120, 128, 0.06);
-  /* 下沉面：聊天输入井（8% 灰叠白）的颜色抽成令牌，
-     工作台画布、会话历史栏、输入框统一引用，三者同一底色、无缝相接 */
+  /* 下沉面：工作台画布、会话历史栏、终端卡统一引用，三者同一底色、无缝相接；
+     输入坞的配置卡要用更深的 --db-bg-underlay，才压得住上面的玻璃卡 */
   --db-bg-sunken: #f4f4f5;
-  /* 底部带高度：会话输入卡与中栏终端卡同高，两侧底边齐平、顶边也齐平 */
+  /* 输入坞底卡：比下沉面再深一档，和上层玻璃卡拉开层次，白切割边才看得清 */
+  --db-bg-underlay: #ebebed;
+  /* 底部带高度：会话输入卡上层卡的高度（输入坞以此撑高，超出正文时自己继续向下长） */
   --db-bottom-pane-h: 150px;
+  /* 配置卡露头：dock 高 42 - 距底 8 = 34，上层卡滑下来正好盖住这一段 */
+  --db-bottom-dock-protrude: 34px;
+  /* 两层输入卡叠放后的总高：终端默认取这个值，顶边与左侧上层卡对齐；
+     运行时配置卡收起，终端按 -protrude 自动对齐 */
+  --db-bottom-stack-h: calc(var(--db-bottom-pane-h) + var(--db-bottom-dock-protrude));
+
+  /* —— 玻璃材质（databus 全站唯一一套）——
+     会话输入卡 / 底卡、浮层、吸顶条、命令面板、指标块统一取这组令牌，
+     组件里不允许再写字面量 saturate()/blur() 或 rgba 半透明底。
+     blur 半径、饱和度只在这里改，所有 databus 玻璃面一起变。
+     使用前提：背后有内容流过（滚动列表 / 整页浮层）才看得出材质；
+     铺在不透明白底上的卡片不要挂，糊纯色等于没糊（decisions.md §十六）。 */
+  --db-glass-saturate: 180%;
+  --db-glass-blur: 18px;      /* 常规卡片 / 吸顶条 */
+  --db-glass-blur-lg: 20px;   /* 输入坞、浮层这类压在内容上的主卡 */
+  --db-glass-filter: saturate(var(--db-glass-saturate)) blur(var(--db-glass-blur));
+  --db-glass-filter-lg: saturate(var(--db-glass-saturate)) blur(var(--db-glass-blur-lg));
+  /* 四档半透明底：常规卡 / 输入坞上层 / 输入坞底卡 / 压在列表上的加强浮层 */
+  --db-glass-bg: var(--db-bg-card);
+  --db-glass-bg-raised: color-mix(in srgb, var(--db-bg-solid) 88%, transparent);
+  --db-glass-bg-under: color-mix(in srgb, var(--db-bg-underlay) 84%, transparent);
+  --db-glass-bg-float: color-mix(in srgb, var(--db-bg-solid) 58%, transparent);
+  --db-glass-border: var(--db-rule-strong);
+  /* 输入坞两层卡的投影：上层为主卡（聚焦再压深一档），底层只做托底 */
+  --db-glass-elev: 0 1px 2px rgb(0 0 0 / 5%), 0 14px 28px -18px rgb(0 0 0 / 35%);
+  --db-glass-elev-focus: 0 1px 2px rgb(0 0 0 / 5%), 0 16px 30px -18px rgb(0 0 0 / 42%);
+  --db-glass-elev-under: 0 10px 20px -12px rgb(0 0 0 / 28%);
 
   /* —— 间距（严格 4px 网格）—— */
   --db-p-xs: 4px;
@@ -99,6 +133,12 @@
   --db-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 1px rgba(0, 0, 0, 0.04);
   --db-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04);
   --db-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.06);
+  /* 玻璃边：卡片边缘的白色切割高光（顶部最亮）。
+     必须配合真实 border 使用——若用 inset 暗描边，白光会盖住它，轮廓直接消失 */
+  --db-glass-edge:
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1.25px 0 rgba(255, 255, 255, 0.55),
+    inset 0 0 0 0.75px rgba(255, 255, 255, 0.6);
 
   /* —— 动效（Apple 弹簧：只用于 hover/出现，不用于高频数据刷新）—— */
   --db-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -135,6 +175,8 @@ html.dark .db-menu-popper {
   --db-bg-hover: rgba(255, 255, 255, 0.08);
   /* 深色下"下沉"= 比卡片更深一档，保持层级不倒置 */
   --db-bg-sunken: #242426;
+  /* 深色下配置卡再暗一档，保证叠在玻璃卡下方时层级不倒置 */
+  --db-bg-underlay: #1d1d1f;
 
   --db-ink: #f2f2f7;
   --db-ink-secondary: #d1d1d6;
@@ -148,6 +190,10 @@ html.dark .db-menu-popper {
   --db-blue-active: #0060df;
   --db-green: #30d158;
   --db-mint: #2ee98d;
+  /* 深色下发送钮保持同一支绿，hover 提亮一档；图标仍取纯黑 */
+  --db-send: #0fdc78;
+  --db-send-hover: #32e68c;
+  --db-send-ink: #171717;
   --db-red: #ff453a;
   --db-orange: #ff9f0a;
   --db-yellow: #ffd60a;
@@ -165,4 +211,9 @@ html.dark .db-menu-popper {
   --db-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 1px rgba(0, 0, 0, 0.3);
   --db-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.35);
   --db-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.6), 0 4px 8px rgba(0, 0, 0, 0.4);
+  /* 深色下玻璃边压低亮度，避免边缘糊成一片灰 */
+  --db-glass-edge:
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1.25px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 0.75px rgba(255, 255, 255, 0.1);
 }

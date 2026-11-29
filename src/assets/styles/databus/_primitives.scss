@@ -3,11 +3,21 @@
    只放"跨页面共用"的东西；单页专属样式写在各自 .vue 里
    ============================================================ */
 
+/* —— 玻璃材质（卡片 / 浮层统一入口）——
+   只给材质，不给圆角与留白：圆角按承载物的档位自己取，避免把浮层和卡片绑死。
+   取值全部走 _tokens.scss 的 --db-glass-*，组件里不再出现 backdrop-filter 数值。
+   需要更实 / 更透的底时，在本组件里覆写 --db-glass-bg（三档见令牌文件）。 */
+.db-glass {
+  background: var(--db-glass-bg);
+  backdrop-filter: var(--db-glass-filter);
+  -webkit-backdrop-filter: var(--db-glass-filter);
+}
+
 /* —— 面板（含标题栏的区块）—— */
 .db-panel {
-  background: var(--db-bg-card);
-  backdrop-filter: saturate(180%) blur(18px);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  background: var(--db-glass-bg);
+  backdrop-filter: var(--db-glass-filter);
+  -webkit-backdrop-filter: var(--db-glass-filter);
   border-radius: var(--db-r-card);
   padding: var(--db-p-lg) var(--db-p-xl);
   box-shadow: var(--db-shadow-sm), inset 0 0 0 0.5px var(--db-rule);

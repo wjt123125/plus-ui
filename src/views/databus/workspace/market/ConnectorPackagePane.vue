@@ -16,7 +16,7 @@
 <template>
   <section v-loading="loading" class="cpk">
     <header class="cpk__head">
-      <SvgIcon class="cpk__icon" icon-class="lucide:box" />
+      <SvgIcon class="cpk__icon" :icon-class="defRow?.icon || 'lucide:box'" />
       <div class="cpk__titles">
         <h2 class="cpk__name">{{ title }}</h2>
         <div class="cpk__badges">
@@ -400,7 +400,8 @@ function formatSize(size?: number): string {
 .cpk__icon {
   flex-shrink: 0;
   font-size: 28px;
-  color: var(--el-color-primary);
+  /* 连接器身份色，与市场卡片 / 连接器包 tab 一致 */
+  color: #a371f7;
 }
 
 .cpk__titles {

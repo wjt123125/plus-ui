@@ -140,6 +140,8 @@ const LUCIDE_SUBSET: IconifyJSON = {
       body: `<path fill="currentColor" stroke="none" d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/>`
     },
     square: { body: `<rect width="18" height="18" x="3" y="3" rx="2"/>` },
+    // 发送后到首个 token 之前的等待态：缺口圆环 + CSS 旋转，替代静态图标
+    'loader-circle': { body: `<path ${S} d="M21 12a9 9 0 1 1-6.219-8.56"/>` },
     // 链路工作台（链树/链 tab）：目录归属移动、链路（样条曲线）、树工具栏
     // path 数据取自 @iconify-json/lucide icons.json（api.iconify.design/lucide.json 同源）
     'folder-input': {
@@ -290,6 +292,16 @@ const LUCIDE_SUBSET: IconifyJSON = {
     // 试运行结果 tab（终端行「详情」开 tab）：终端提示符，与底部终端的执行语义同源
     terminal: {
       body: `<path ${S} d="M12 19h8M4 17l6-6l-6-6"/>`
+    },
+    // 审批档位（DbDecisionOption）：手动拦截 / 自动放行 / 完全访问
+    hand: {
+      body: `<g ${S}><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></g>`
+    },
+    'repeat-2': {
+      body: `<g ${S}><path d="m2 9l3-3l3 3"/><path d="M13 18H7a2 2 0 0 1-2-2V6"/><path d="m22 15l-3 3l-3-3"/><path d="M11 6h6a2 2 0 0 1 2 2v10"/></g>`
+    },
+    'shield-check': {
+      body: `<g ${S}><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12l2 2l4-4"/></g>`
     }
   }
 };

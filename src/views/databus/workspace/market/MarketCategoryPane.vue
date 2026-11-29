@@ -16,7 +16,7 @@
         />
         <ul v-if="!isCollapsed(grp.type)" class="db-list db-list--framed">
           <li v-for="c in grp.items" :key="String(c.id)" class="db-row db-float">
-            <SvgIcon class="db-row__icon" icon-class="lucide:folder" :style="{ color: 'var(--el-color-primary)' }" />
+            <SvgIcon class="db-row__icon" icon-class="lucide:folder" :style="{ color: '#F59E0B' }" />
             <div class="db-row__meta">
               <div class="db-row__line">
                 <span class="db-row__name">{{ c.name }}</span>
@@ -508,14 +508,13 @@ usePaneRefresh(props, () => load(true), { immediate: false });
 }
 
 /* 玻璃加强：全局那条玻璃（78% 白 + blur 20）压在白列表上等于白，看不出材质。
-   浮层 teleport 到 body、出了 .db-app，读不到 --db-*，只能用 :root 的 --app-*（暗色自动跟随）。
-   特异度写成 0,4,0，稳压全局 0,3,0 那条，不依赖样式加载顺序；全局规则本身不动。 */
+   浮层虽然 teleport 到 body，但 popper-class 带了 db-scope，--db-* 令牌仍可读，
+   所以底、模糊、描边全部走 databus 自己的玻璃令牌，不改全局样式。
+   特异度写成 0,4,0，稳压全局 0,3,0 那条，不依赖样式加载顺序。 */
 :global(.el-popover.mcat__pop.el-popper:not(.is-dark)) {
-  --popper-glass-bg: color-mix(in srgb, var(--app-surface-bg) 58%, transparent);
-
-  background: var(--popper-glass-bg);
-  backdrop-filter: saturate(180%) blur(24px);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  background: var(--db-glass-bg-float);
+  backdrop-filter: var(--db-glass-filter-lg);
+  -webkit-backdrop-filter: var(--db-glass-filter-lg);
   box-shadow: var(--app-shadow-md), inset 0 0 0 0.5px var(--app-surface-border);
 }
 

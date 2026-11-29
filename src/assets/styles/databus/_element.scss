@@ -11,7 +11,8 @@
 .db-scope,
 .db-popper,
 .db-select-popper,
-.db-menu-popper {
+.db-menu-popper,
+.db-decision-popper {
   /* —— 变量重绑：Element Plus 组件读的就是这些 —— */
   --el-color-primary: var(--db-accent);
   --el-color-primary-light-3: var(--db-accent-hover);
@@ -61,13 +62,13 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* —— 卡片 —— */
+/* —— 卡片：玻璃材质统一取 --db-glass-*（_tokens.scss），不在这里写数值 —— */
 .db-app .el-card {
   border: none;
   border-radius: var(--db-r-card);
-  background: var(--db-bg-card);
-  backdrop-filter: saturate(180%) blur(18px);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  background: var(--db-glass-bg);
+  backdrop-filter: var(--db-glass-filter);
+  -webkit-backdrop-filter: var(--db-glass-filter);
   box-shadow: var(--db-shadow-sm), inset 0 0 0 0.5px var(--db-rule);
   transition: transform var(--db-dur-normal) var(--db-spring), box-shadow var(--db-dur-normal) var(--db-spring);
 }
@@ -326,6 +327,131 @@
 
 .db-menu-popper .el-dropdown-menu__item--divided::before {
   display: none;
+}
+
+/* —— 决定型菜单（DbDecisionOption）——
+   与 db-menu-popper 的「紧凑动作列表」不同：这里是一次「做决定」，铺成一页小面板：
+   标题 + 每行「图标 + 主文案 + 灰说明」+ 当前项右侧打勾，权限升级项整项染橙。
+   会话审批卡与输入坞配置卡的下拉（工作区 / 审批模式）共用；弹层 teleport 到 body，样式只能放这里。 */
+.el-dropdown__popper.db-decision-popper {
+  min-width: 236px;
+  padding: 6px;
+  border-radius: var(--db-r-card, 14px);
+
+  /* 浮层自成一卡，不画指向箭头 */
+  .el-popper__arrow {
+    display: none;
+  }
+
+  .db-decision__head {
+    padding: 8px 10px 4px;
+    color: var(--db-ink, #1c1c1e);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .el-dropdown-menu {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  /* 行高不锁 30px，靠内边距和圆角撑出呼吸；说明文字允许折行 */
+  .el-dropdown-menu__item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    color: var(--db-ink, #1c1c1e);
+    font-size: 13px;
+    line-height: 1.4;
+
+    &:not(.is-disabled):hover,
+    &:not(.is-disabled):focus {
+      background: var(--db-bg-hover, rgba(120, 120, 128, 0.08));
+      color: var(--db-ink, #1c1c1e);
+    }
+  }
+
+  /* 组件根：占满整行，图标 / 文案 / 勾标三栏对齐 */
+  .db-decision {
+    display: flex;
+    flex: 1;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .db-decision__icon {
+    flex: none;
+    display: inline-flex;
+    margin-top: 2px;
+    color: var(--db-ink-muted, #6e6e73);
+
+    .svg-icon {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  .db-decision__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    /* Element 的菜单项默认 nowrap，说明文字要允许折行 */
+    white-space: normal;
+  }
+
+  .db-decision__label {
+    font-weight: 500;
+  }
+
+  .db-decision__desc {
+    color: var(--db-ink-muted, #6e6e73);
+    font-size: 11.5px;
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  /* 当前档位打勾：与工作台「已选」的墨色语义一致 */
+  .db-decision__check {
+    flex: none;
+    margin-top: 2px;
+    color: var(--db-accent, #1c1c1e);
+    font-size: 15px;
+  }
+
+  /* 权限升级项（如完全访问）整项染橙：图标、标题、说明一起走，禁用时降透明度 */
+  .el-dropdown-menu__item.is-escalation {
+    color: var(--el-color-warning, #e6a23c);
+
+    .db-decision__icon,
+    .db-decision__desc {
+      color: inherit;
+    }
+
+    .db-decision__desc {
+      opacity: 0.82;
+    }
+
+    &:not(.is-disabled):hover,
+    &:not(.is-disabled):focus {
+      background: var(--el-color-warning-light-9, #fdf6ec);
+      color: var(--el-color-warning, #e6a23c);
+    }
+
+    &.is-disabled {
+      color: var(--el-color-warning, #e6a23c);
+      opacity: 0.55;
+    }
+  }
 }
 
 /* —— 气泡二次确认（DbConfirmBubble）——

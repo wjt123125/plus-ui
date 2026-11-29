@@ -115,6 +115,39 @@ export interface AgentContextPayload {
   code?: string;
 }
 
+/** 文件类附件的媒体信息：与后端 databus_agent_attachment 台账对齐 */
+export interface AgentAttachmentMedia {
+  /** 后端附件 id，回放时按它取解析正文 */
+  attachmentId: number;
+  /** SnailAI 资源 id（图片），发消息时随对话附件带给模型 */
+  resourceId?: string;
+  /** 图片访问地址，用于缩略图 */
+  accessUrl?: string;
+  mimeType?: string;
+  size?: number;
+  tokenCount?: number;
+  status?: string;
+  /** 文档解析引擎：DOCLING 远程解析 / LOCAL 本地降级 */
+  parseEngine?: string;
+}
+
+/** 上传后的附件回包 */
+export interface AgentAttachmentVo {
+  id: number;
+  /** image / document */
+  type: string;
+  resourceId?: string;
+  accessUrl?: string;
+  originalName?: string;
+  mimeType?: string;
+  fileSize?: number;
+  tokenCount?: number;
+  /** DOCLING / LOCAL */
+  parseEngine?: string;
+  status?: string;
+  errorMessage?: string;
+}
+
 /**
  * 会话上下文附件（§22）。与视图侧 AgentContextItem 同构，
  * api 层单独声明一份，避免从 views 反向 import。
@@ -122,13 +155,15 @@ export interface AgentContextPayload {
 export interface AgentContextItem {
   id: string;
   kind: 'excerpt' | 'resource';
-  /** terminal-run / preview-run / compile-error / chain / component */
+  /** terminal-run / preview-run / compile-error / chain / component / image / document / pasted-text */
   type: string;
   title: string;
   preview?: string;
   note?: string;
   payload?: AgentContextPayload;
   source?: AgentContextSource;
+  /** 文件类附件的媒体信息；上下文卡片（链路/组件/日志等）为空 */
+  media?: AgentAttachmentMedia;
   fingerprint: string;
 }
 

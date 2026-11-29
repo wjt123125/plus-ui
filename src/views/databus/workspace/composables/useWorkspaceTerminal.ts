@@ -21,6 +21,9 @@ const comp = useCompileConsole();
 const open = ref(false);
 /** 当前展示的流 */
 const tab = ref<TerminalTab>('run');
+/** 用户拖拽后的高度（按未收起的形态记）：null = 用 CSS 令牌默认值；
+    会话运行中左侧输入卡收起一层，终端显示时自动减去该层，停下后回到这个高度 */
+const height = ref<number | null>(null);
 
 // 自动弹出：任一条 console 追加日志都拉起容器并切到该流
 watch(run.open, (v) => {
@@ -58,5 +61,5 @@ function clearActive(): void {
 }
 
 export function useWorkspaceTerminal() {
-  return { open, tab, run, comp, switchTab, close, clearActive };
+  return { open, tab, height, run, comp, switchTab, close, clearActive };
 }

@@ -92,7 +92,7 @@
         </div>
 
         <!-- 指标卡片（8 宫格） -->
-        <div class="metric-grid">
+        <div class="metric-grid db-glass">
           <div
             v-for="card in metricCards"
             :key="card.key"
@@ -1282,9 +1282,6 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
-  background: var(--db-bg-card, #fff);
-  backdrop-filter: saturate(180%) blur(18px);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
   border-radius: var(--db-r-card, 14px);
   box-shadow:
     var(--db-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.06)),

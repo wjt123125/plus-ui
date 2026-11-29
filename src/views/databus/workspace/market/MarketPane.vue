@@ -96,7 +96,7 @@
             <SvgIcon
               class="mkt-card__icon"
               :icon-class="itemIcon(it)"
-              :style="{ color: it.color || 'var(--el-color-primary)' }"
+              :style="{ color: itemColor(it) }"
             />
             <div class="mkt-card__meta">
               <div class="mkt-card__name">{{ it.name }}</div>
@@ -212,7 +212,7 @@ import { CONNECTOR_DEF_STATUS, MARKET_RESOURCE_TYPE } from '@/constants/databus'
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import type { MarketScope } from '../workbench.types';
 import { useMarketData, marketNavIntent, showChainInstallResult } from './useMarketData';
-import { connectorDefs, connectorHealthMeta, itemIcon, loadConnectorDefs } from './marketDisplay';
+import { connectorDefs, connectorHealthMeta, itemColor, itemIcon, loadConnectorDefs } from './marketDisplay';
 import MarketInstallDialog from './MarketInstallDialog.vue';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';

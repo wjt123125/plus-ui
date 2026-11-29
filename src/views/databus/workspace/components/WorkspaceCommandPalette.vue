@@ -7,7 +7,7 @@
 <template>
   <Transition name="db-palette">
     <div v-if="open" class="db-palette" role="dialog" aria-modal="true" aria-label="命令面板" @mousedown.self="close">
-      <div class="db-palette__panel" @keydown="onKeydown">
+      <div class="db-palette__panel db-glass" @keydown="onKeydown">
         <div class="db-palette__search">
           <SvgIcon class="db-palette__search-icon" icon-class="lucide:search" />
           <input
@@ -232,9 +232,6 @@ watch(keyword, () => {
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--db-r-card);
-  background: var(--db-bg-card, rgba(255, 255, 255, 0.82));
-  backdrop-filter: saturate(180%) blur(18px);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
   box-shadow: var(--db-shadow-lg), inset 0 0 0 0.5px var(--db-rule);
 }
 

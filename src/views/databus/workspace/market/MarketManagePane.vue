@@ -79,7 +79,7 @@
                   'db-row__icon--lg': row.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR
                 }"
                 :icon-class="rowIcon(row)"
-                :style="{ color: row.color || 'var(--el-color-primary)' }"
+                :style="{ color: rowColor(row) }"
               />
               <div class="db-row__meta">
                 <div class="db-row__line">
@@ -176,7 +176,7 @@
                   'db-row__icon--lg': row.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR
                 }"
                 :icon-class="itemIcon(row)"
-                :style="{ color: row.color || 'var(--el-color-primary)' }"
+                :style="{ color: itemColor(row) }"
               />
               <div class="db-row__meta">
                 <div class="db-row__line">
@@ -247,7 +247,7 @@
                   'db-row__icon--lg': row.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR
                 }"
                 :icon-class="itemIcon(row)"
-                :style="{ color: row.color || 'var(--el-color-primary)' }"
+                :style="{ color: itemColor(row) }"
               />
               <div class="db-row__meta">
                 <div class="db-row__name">{{ row.name }}</div>
@@ -304,7 +304,7 @@
               <SvgIcon
                 class="db-row__icon db-row__icon--lg"
                 :icon-class="row.icon || 'lucide:plug'"
-                :style="{ color: 'var(--el-color-primary)' }"
+                :style="{ color: resourceTypeMeta(MARKET_RESOURCE_TYPE.CONNECTOR).color }"
               />
               <div class="db-row__meta">
                 <div class="db-row__line">
@@ -379,10 +379,13 @@ import {
   groupByType,
   installRowStatus,
   isDevDef,
+  itemColor,
   itemIcon,
   loadConnectorDefs,
   marketHighlightId,
   marketItemRowStatus,
+  resourceTypeMeta,
+  rowColor,
   rowIcon,
   versionLabel
 } from './marketDisplay';

@@ -1686,8 +1686,9 @@ defineExpose({ reload, focusSection });
       color: var(--el-color-info);
     }
 
+    /* 目录用琥珀色：主题主色是墨黑，沿用主色会让文件夹失去语义 */
     &.is-dir {
-      color: var(--el-color-primary);
+      color: #f59e0b;
     }
 
     /* 停用态统一压灰，优先级最高 */

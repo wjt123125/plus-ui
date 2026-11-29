@@ -50,6 +50,15 @@
                 <span v-if="c.note" class="agent-chat__ref-note">· {{ c.note }}</span>
               </span>
             </div>
+            <!-- 文件附件：图片 / 文档 / 粘贴文本按块状文件卡排在正文上方，不占上下文序号 -->
+            <div v-if="attachmentsOf(m.id).files.length" class="agent-chat__files is-bubble">
+              <AgentFileCard
+                v-for="c in attachmentsOf(m.id).files"
+                :key="c.id"
+                :item="c"
+                @open="openContext(c, $event)"
+              />
+            </div>
             <!-- 上下文卡与正文同处一行内流：像 span 一样挨着文字，不单独占一行 -->
             <p v-if="textOf(m) || attachmentsOf(m.id).excerpts.length" class="agent-chat__text">
               <AgentContextCard
@@ -198,9 +207,10 @@
       />
     </div>
 
-    <!-- 输入区：整块灰底无边框，底部一行工具（工作区 / 审批模式）+ 发送按钮
+    <!-- 输入区：上层玻璃输入卡（底行只留发送），下层玻璃配置卡（工作区 + 审批模式），
+         两卡上下错开叠放；会话运行时配置卡不参与本轮，上卡滑下来盖住并沉到栏底；
          有待选卡片时整块收起，不给用户绕开卡片继续说话的机会 -->
-    <div v-else class="agent-chat__input">
+    <div v-else class="agent-chat__input" :class="{ 'is-running': running }">
       <!--
         「回到最新」：只有用户自己上滑（或主动折叠内容）暂停跟随时才出现。
         浮在输入区上方，出现/消失不改变消息区高度，避免它自己又触发一次滚动。
@@ -224,6 +234,17 @@
         </button>
       </Transition>
       <div class="agent-chat__composer">
+        <!-- 文件附件：图片 / 文档 / 粘贴文本在输入框上方铺成文件卡条，与正文分开 -->
+        <div v-if="mediaContexts.length" class="agent-chat__files">
+          <AgentFileCard
+            v-for="c in mediaContexts"
+            :key="c.id"
+            :item="c"
+            removable
+            @open="openContext(c, $event)"
+            @remove="onChipRemove(`ctx:${c.id}`)"
+          />
+        </div>
         <!-- 卡片与文字同处一条行内流：卡片能挨着文字落行，不再各占一行 -->
         <AgentComposer
           ref="inputRef"
@@ -233,69 +254,110 @@
           @send="submit"
           @chip-open="onChipOpen"
           @chip-remove="onChipRemove"
+          @files="onFilesPicked"
+          @paste-text="onPasteText"
         />
         <div class="agent-chat__toolbar">
-          <!-- 左侧工具区：工作区、操作审批模式 -->
-          <div class="agent-chat__tools">
-            <el-dropdown trigger="click" placement="top-start" popper-class="db-menu-popper">
-              <button type="button" class="agent-chat__tool" title="选择会话工作区">
-                <SvgIcon icon-class="lucide:folder" />
-                <span>默认工作区</span>
-                <SvgIcon icon-class="lucide:chevron-down" class="agent-chat__tool-caret" />
-              </button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item class="db-menu-item is-primary">
-                    <SvgIcon icon-class="lucide:circle-check" />
-                    <span>默认工作区</span>
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-            <el-dropdown
-              trigger="click"
-              placement="top-start"
-              popper-class="db-menu-popper"
-              @command="changeApprovalMode"
+          <!-- 左：附件入口与上传态；右：发送 / 停止。两组分坐两端，避免误点 -->
+          <div class="agent-chat__toolbar-side">
+            <button
+              v-if="!running"
+              type="button"
+              class="agent-chat__attach"
+              title="添加图片或文档"
+              @click="pickFiles"
             >
-              <button type="button" class="agent-chat__tool" title="操作审批模式（只影响链路试跑）">
-                <SvgIcon icon-class="lucide:circle-check" />
-                <span>{{ approvalModeLabel }}</span>
-                <SvgIcon icon-class="lucide:chevron-down" class="agent-chat__tool-caret" />
-              </button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item
-                    v-for="opt in approvalModeOptions"
-                    :key="opt.value"
-                    :command="opt.value"
-                    :disabled="opt.disabled"
-                    :title="opt.hint"
-                  >
-                    <SvgIcon
-                      v-if="approvalMode === opt.value"
-                      icon-class="lucide:circle-check"
-                    />
-                    <span v-else class="agent-chat__mode-placeholder" />
-                    <span>{{ opt.label }}</span>
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+              <SvgIcon icon-class="lucide:plus" />
+            </button>
+            <span v-if="uploading > 0" class="agent-chat__uploading">上传中…</span>
           </div>
-          <button v-if="running" type="button" class="agent-chat__send is-stop" @click="stop">
-            <SvgIcon icon-class="lucide:square" class="agent-chat__stop-icon" />
-          </button>
-          <button
-            v-else
-            type="button"
-            class="agent-chat__send"
-            :disabled="!draft.trim() && !contexts.length"
-            @click="submit"
-          >
-            <SvgIcon icon-class="lucide:send-filled" />
-          </button>
+          <div class="agent-chat__toolbar-side">
+            <button v-if="running" type="button" class="agent-chat__send" @click="stop">
+              <SvgIcon
+                v-if="awaitingFirstToken"
+                icon-class="lucide:loader-circle"
+                class="agent-chat__spin"
+              />
+              <SvgIcon v-else icon-class="lucide:square" class="agent-chat__stop-icon" />
+            </button>
+            <button
+              v-else
+              type="button"
+              class="agent-chat__send"
+              :disabled="uploading > 0 || (!draft.trim() && !contexts.length)"
+              @click="submit"
+            >
+              <SvgIcon icon-class="lucide:send-filled" />
+            </button>
+          </div>
         </div>
+        <!-- 系统文件选择器：粘贴/拖拽之外的另一条入口，两者共用同一套上传逻辑 -->
+        <input
+          ref="fileInputRef"
+          type="file"
+          class="agent-chat__file-input"
+          multiple
+          accept="image/jpeg,image/png,image/webp,.pdf,.docx,.xlsx,.txt,.md,.csv,.html,.json"
+          @change="onFileInputChange"
+        />
+      </div>
+
+      <!-- 配置卡：会话级设置排一行（工作区、审批模式，后续同类配置继续往右排），
+           叠在输入卡背后，只露出底部一条 -->
+      <div class="agent-chat__dock">
+        <el-dropdown trigger="click" placement="top-start" popper-class="db-scope db-decision-popper">
+          <button type="button" class="agent-chat__dock-btn" title="选择会话工作区">
+            <SvgIcon icon-class="lucide:folder" />
+            <span>默认工作区</span>
+            <SvgIcon icon-class="lucide:chevron-down" class="agent-chat__dock-btn-caret" />
+          </button>
+          <template #dropdown>
+            <div class="db-decision__head">选择会话工作区</div>
+            <el-dropdown-menu>
+              <el-dropdown-item>
+                <DbDecisionOption
+                  icon="lucide:folder"
+                  label="默认工作区"
+                  desc="新建的链路、组件与试跑都落在这里"
+                  checked
+                />
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+
+        <!-- 操作审批模式：换档即落库，只影响链路试跑 -->
+        <el-dropdown
+          trigger="click"
+          placement="top-end"
+          popper-class="db-scope db-decision-popper"
+          @command="changeApprovalMode"
+        >
+          <button type="button" class="agent-chat__dock-btn" title="操作审批模式（只影响链路试跑）">
+            <SvgIcon :icon-class="approvalModeIcon" />
+            <span>{{ approvalModeLabel }}</span>
+            <SvgIcon icon-class="lucide:chevron-down" class="agent-chat__dock-btn-caret" />
+          </button>
+          <template #dropdown>
+            <div class="db-decision__head">试跑时如何审批？</div>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                v-for="opt in approvalModeOptions"
+                :key="opt.value"
+                :command="opt.value"
+                :disabled="opt.disabled"
+                :class="{ 'is-escalation': opt.escalation }"
+              >
+                <DbDecisionOption
+                  :icon="opt.icon"
+                  :label="opt.label"
+                  :desc="opt.hint"
+                  :checked="approvalMode === opt.value"
+                />
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
 
@@ -327,12 +389,15 @@ import { ElMessage } from 'element-plus';
 import { isHandledRequestError } from '@/utils/request';
 import { useStickToBottom } from '@/hooks/scroll/useStickToBottom';
 import {
+  deleteAgentAttachment,
   getAgentApprovalMode,
   previewAgentRunRevert,
-  updateAgentApprovalMode
+  updateAgentApprovalMode,
+  uploadAgentAttachment
 } from '@/api/databus/agent';
 import type {
   AgentApprovalMode,
+  AgentAttachmentVo,
   AgentCard,
   AgentCardOption,
   AgentErrorInfo,
@@ -341,9 +406,11 @@ import type {
 } from '@/api/databus/agent/types';
 import { useLucideSubset } from '../composables/useLucideSubset';
 import { AGENT_APPROVAL_MODE } from '@/constants/databus';
+import DbDecisionOption from '@/views/databus/components/DbDecisionOption.vue';
 import { DATABUS_CARD_ACTION_CANCEL, DATABUS_CARD_KIND_CHOICE, DATABUS_CARD_KIND_REF } from '@/constants/databus-common';
 import { cardViewOf } from './agentCardRegistry';
 import AgentContextCard from './AgentContextCard.vue';
+import AgentFileCard from './AgentFileCard.vue';
 import ContextDetailDialog from './ContextDetailDialog.vue';
 import ResourceHoverBubble from './ResourceHoverBubble.vue';
 import { useResourceHover } from './useResourceHover';
@@ -355,11 +422,19 @@ import AgentStageLine from './AgentStageLine.vue';
 import RevertImpactCard from './RevertImpactCard.vue';
 import type { MessageActionDeps } from './messageActions';
 import { useAgentChat, type AgentChatMessage } from './useAgentChat';
-import { useAgentContext } from './useAgentContext';
+import { nextContextId, useAgentContext } from './useAgentContext';
 import { agentRefOf, type AgentRefItem } from './useAgentRefs';
 import AgentComposer, { type ComposerChip } from './AgentComposer.vue';
 import { refMeta } from './agentRefTypes';
-import { isResourceContext, type AgentContextItem, type AgentContextSource } from './contextTypes';
+import {
+  formatFileSize,
+  isMediaContext,
+  isResourceContext,
+  MAX_IMAGES_PER_MESSAGE,
+  type AgentAttachmentMedia,
+  type AgentContextItem,
+  type AgentContextSource
+} from './contextTypes';
 
 defineOptions({ name: 'AgentChatPanel' });
 
@@ -467,9 +542,16 @@ const floatingCard = computed(() => {
   return null;
 });
 
-/** 所有附件统一成同一种行内卡：序号 + 标题 + 可选评论，顺序即加入顺序 */
+/**
+ * 输入区暂存分流：图片 / 文档 / 粘贴文本在输入框上方做成文件卡，
+ * 其余上下文（链路、组件、日志摘录等）仍是行内 chip。
+ */
+const mediaContexts = computed(() => contexts.value.filter(isMediaContext));
+const textContexts = computed(() => contexts.value.filter((c) => !isMediaContext(c)));
+
+/** 行内上下文卡：序号 + 标题 + 可选评论，顺序即加入顺序；文件卡不占序号 */
 const composerChips = computed<ComposerChip[]>(() =>
-  contexts.value.map((c, ci) => ({
+  textContexts.value.map((c, ci) => ({
     key: `ctx:${c.id}`,
     label: `${ci + 1}. ${c.title}`,
     // 标题和评论分开传：卡片整体仍是一个长度上限，但会优先保证评论露出开头
@@ -480,9 +562,127 @@ const composerChips = computed<ComposerChip[]>(() =>
 /** 卡片删除：key 回查上下文暂存区 */
 function onChipRemove(key: string) {
   const context = contexts.value.find((c) => `ctx:${c.id}` === key);
-  if (context) {
-    removeContext(context);
+  if (!context) {
+    return;
   }
+  removeContext(context);
+  // 撤回未发送的附件：尽力回收服务端台账，失败不打扰用户
+  if (context.media?.attachmentId) {
+    void deleteAgentAttachment(context.media.attachmentId).catch(() => undefined);
+  }
+}
+
+/* ---------------- 文件附件（图片 / 文档） ---------------- */
+
+/** 上传中的文件数：>0 时禁用发送，避免附件还没就位就把消息发出去 */
+const uploading = ref(0);
+const fileInputRef = ref<HTMLInputElement>();
+
+/** 点附件钮打开系统文件选择器 */
+function pickFiles() {
+  fileInputRef.value?.click();
+}
+
+function onFileInputChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  // 清空 value：同一文件再次选择时 change 仍会触发
+  input.value = '';
+  void uploadFiles(files);
+}
+
+/** 输入框粘贴 / 拖拽的文件统一从这里进 */
+function onFilesPicked(files: File[]) {
+  void uploadFiles(files);
+}
+
+/**
+ * 上传成功的附件 → 上下文条目。
+ * 图片走缩略图卡（正文随 SnailAI 附件发给模型），文档走解析卡（正文由后端按 id 注入）。
+ */
+function mediaContext(vo: AgentAttachmentVo, file: File): AgentContextItem {
+  const isImage = vo.type === 'image';
+  const title = vo.originalName || file.name;
+  const media: AgentAttachmentMedia = {
+    attachmentId: vo.id,
+    resourceId: vo.resourceId,
+    accessUrl: vo.accessUrl,
+    mimeType: vo.mimeType ?? file.type,
+    size: vo.fileSize ?? file.size,
+    tokenCount: vo.tokenCount,
+    status: vo.status,
+    parseEngine: vo.parseEngine
+  };
+  return {
+    id: nextContextId(),
+    kind: 'excerpt',
+    type: isImage ? 'image' : 'document',
+    title,
+    preview: isImage ? formatFileSize(media.size) : `${formatFileSize(media.size)}${media.tokenCount ? ` · 约 ${media.tokenCount} tokens` : ''}`,
+    note: '',
+    media,
+    fingerprint: `attachment|${vo.id}`
+  };
+}
+
+/** 单条消息图片上限：已暂存的图片 + 本次待传，最多 3 张（SnailAI 硬约束） */
+function imageCount(): number {
+  return contexts.value.filter((c) => c.type === 'image').length;
+}
+
+async function uploadFiles(files: File[]) {
+  if (!files.length) {
+    return;
+  }
+  let slots = MAX_IMAGES_PER_MESSAGE - imageCount();
+  for (const file of files) {
+    // MIME 偶发为空（老浏览器 / 拖拽），再用扩展名兜一次，避免把图片当文档落盘
+    const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name);
+    if (isImage && slots <= 0) {
+      ElMessage.warning(`单条消息最多 ${MAX_IMAGES_PER_MESSAGE} 张图片`);
+      continue;
+    }
+    if (isImage) {
+      slots -= 1;
+    }
+    uploading.value += 1;
+    try {
+      const { data } = await uploadAgentAttachment(
+        file,
+        isImage ? 'image' : 'document',
+        conversationId.value || undefined
+      );
+      addContext(mediaContext(data, file));
+    } catch (error) {
+      if (!isHandledRequestError(error)) {
+        ElMessage.error(`「${file.name}」上传失败`);
+      }
+    } finally {
+      uploading.value -= 1;
+    }
+  }
+}
+
+/**
+ * 长粘贴 → 独立上下文卡：正文留在 payload，输入框只显示一行摘要。
+ * 阈值判定在 AgentComposer 侧完成，这里只管建档。
+ */
+function onPasteText(text: string) {
+  if (!text.trim()) {
+    return;
+  }
+  const compressed = text.replace(/\s+/g, ' ').trim();
+  const summary = compressed.length > 60 ? `${compressed.slice(0, 60)}…` : compressed;
+  addContext({
+    id: nextContextId(),
+    kind: 'excerpt',
+    type: 'pasted-text',
+    title: summary,
+    preview: summary,
+    note: `${text.split('\n').length} 行 · ${text.length} 字`,
+    payload: { text, fullText: text, offset: 0, length: text.length },
+    fingerprint: `pasted-text|${text.length}|${text.slice(0, 40)}`
+  });
 }
 
 /** 点卡片本体：统一开详情浮层（改评论 + 再决定是否跳转），锚点用卡片自身 */
@@ -575,15 +775,26 @@ function openResourceDetail(item: AgentContextItem, event: MouseEvent) {
   openContext(item, event.currentTarget as HTMLElement);
 }
 
-/** 同一消息的附件按「资源 / 摘录」分流：模板一次渲染要读多次，先按消息 id 预算好 */
-const EMPTY_ATTACHMENTS = { resources: [] as AgentContextItem[], excerpts: [] as AgentContextItem[] };
+/**
+ * 同一消息的附件按「资源 / 文件 / 摘录」分流：
+ * 模板一次渲染要读多次，先按消息 id 预算好；文件卡不参与上下文序号。
+ */
+const EMPTY_ATTACHMENTS = {
+  resources: [] as AgentContextItem[],
+  files: [] as AgentContextItem[],
+  excerpts: [] as AgentContextItem[]
+};
 const attachmentsMap = computed(() => {
-  const map = new Map<string, { resources: AgentContextItem[]; excerpts: AgentContextItem[] }>();
+  const map = new Map<
+    string,
+    { resources: AgentContextItem[]; files: AgentContextItem[]; excerpts: AgentContextItem[] }
+  >();
   for (const message of messages.value) {
     const list = message.contexts ?? [];
     map.set(message.id, {
       resources: list.filter(isResourceContext),
-      excerpts: list.filter((c) => !isResourceContext(c))
+      files: list.filter((c) => !isResourceContext(c) && isMediaContext(c)),
+      excerpts: list.filter((c) => !isResourceContext(c) && !isMediaContext(c))
     });
   }
   return map;
@@ -709,6 +920,15 @@ const lastTurnIndex = computed(() => {
   return -1;
 });
 
+/** 已发送但本轮还没吐字：按钮显示转圈，首个 token 到达后换成停止方块 */
+const awaitingFirstToken = computed(() => {
+  if (!running.value) {
+    return false;
+  }
+  const last = messages.value[messages.value.length - 1];
+  return last?.role === 'assistant' && last.status === 'streaming' && !hasText(last);
+});
+
 const bodyRef = ref<HTMLElement>();
 /**
  * 贴底跟随：只在这里写 scrollTop。
@@ -832,7 +1052,7 @@ function pickSuggestion(text: string) {
 }
 
 function submit() {
-  if (running.value || (!draft.value.trim() && !contexts.value.length)) {
+  if (running.value || uploading.value > 0 || (!draft.value.trim() && !contexts.value.length)) {
     return;
   }
   sendWithContexts(draft.value);
@@ -958,26 +1178,50 @@ const approvalMode = ref<AgentApprovalMode>(AGENT_APPROVAL_MODE.MANUAL);
 const allowFullAccess = ref(false);
 
 const approvalModeOptions = computed<
-  { value: AgentApprovalMode; label: string; disabled: boolean; hint: string }[]
+  {
+    value: AgentApprovalMode | 'CUSTOM';
+    label: string;
+    disabled: boolean;
+    hint: string;
+    /** 菜单行图标；'CUSTOM' 只是占位，不会真正下发 */
+    icon: string;
+    /** 权限升级项：整行染橙提示风险 */
+    escalation?: boolean;
+  }[]
 >(() => [
-  { value: AGENT_APPROVAL_MODE.MANUAL, label: '手动审批', disabled: false, hint: '每次试跑前先征求确认' },
+  {
+    value: AGENT_APPROVAL_MODE.MANUAL,
+    label: '手动审批',
+    disabled: false,
+    hint: '每次试跑前先征求确认',
+    icon: 'lucide:hand'
+  },
   {
     value: AGENT_APPROVAL_MODE.AUTO,
     label: '自动审批',
     disabled: false,
-    hint: '纯只读的链路直接跑，含写或外部调用仍要确认'
+    hint: '纯只读的链路直接跑，含写或外部调用仍要确认',
+    icon: 'lucide:repeat-2'
   },
   {
     value: AGENT_APPROVAL_MODE.FULL,
     label: '完全访问',
     disabled: !allowFullAccess.value,
-    hint: allowFullAccess.value ? '所有试跑不再询问' : '当前部署未开放完全访问'
+    hint: allowFullAccess.value ? '所有试跑不再询问' : '当前部署未开放完全访问',
+    icon: 'lucide:shield-check',
+    escalation: true
   },
-  { value: 'CUSTOM', label: '自定义', disabled: true, hint: '暂未开放' }
+  { value: 'CUSTOM', label: '自定义', disabled: true, hint: '暂未开放', icon: 'lucide:settings' }
 ]);
 
 const approvalModeLabel = computed(
   () => approvalModeOptions.value.find((o) => o.value === approvalMode.value)?.label ?? '手动审批'
+);
+
+/** 触发钮跟着当前档位换图标，一眼看出是「手动拦 / 自动放 / 完全访问」哪一档 */
+const approvalModeIcon = computed(
+  () =>
+    approvalModeOptions.value.find((o) => o.value === approvalMode.value)?.icon ?? 'lucide:hand'
 );
 
 /** 读会话当前模式；无会话或读取失败都按「手动审批」展示，不打断对话 */
@@ -1538,8 +1782,15 @@ defineExpose({ newSession });
 .agent-chat__input {
   position: relative;
   flex-shrink: 0;
-  /* 底边 8px，与终端卡 8px 外边距对齐，两张卡底边落在同一条线上 */
-  padding: 8px 12px 8px;
+  /* 底部 8px 外边距 + 34px 给下层的配置卡露头；左右 12px 是两张卡共用的缩进 */
+  padding: 8px 12px 42px;
+  /* 运行时上卡滑下去盖住配置卡：底衬一起收掉 34px，输入卡像牌一样落到栏底 */
+  transition: padding-bottom 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 运行中：只留单层输入卡，沉到栏底（配置卡不参与本轮，不再占位） */
+.agent-chat__input.is-running {
+  padding-bottom: 8px;
 }
 
 /* 「回到最新」：浮在输入区上沿，不参与消息区布局，出现/消失不会再次触发滚动 */
@@ -1709,26 +1960,32 @@ defineExpose({ newSession });
   opacity: 0.45;
 }
 
-/* 输入块：下沉面底色（与工作台画布、会话历史栏同一令牌）+ 半根发丝线界定边界，
-   聚焦转白并把线加深（不加蓝环，保持安静） */
+/* 输入坞上层卡：白玻璃面压住下方的配置卡；聚焦只加强投影，不换底色 */
 .agent-chat__composer {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  /* 与终端卡同高（共用令牌）；正文超出时输入卡再向下长高 */
+  /* 上层卡高度：终端默认取两层总高（--db-bottom-stack-h），运行时两侧一起减掉露头那层；正文超出时输入卡再向下长高 */
   min-height: var(--db-bottom-pane-h, 150px);
   padding: 12px 12px 8px;
   border-radius: var(--db-r-card, 14px);
-  background: var(--db-bg-sunken, #f4f4f5);
-  box-shadow: inset 0 0 0 0.5px var(--db-rule, rgba(60, 60, 67, 0.12));
-  transition:
-    background-color 0.15s,
-    box-shadow 0.15s;
+  /* 轮廓走真实 1px 描边，白色高光叠在描边内侧——两层分居内外，玻璃切割感才不会被白边吃掉 */
+  border: 1px solid var(--db-rule-strong, rgba(60, 60, 67, 0.24));
+  /* 与审批浮层同一套玻璃：半透明底 + 背景毛玻璃，靠 blur 和会话栏拉开层次 */
+  background: var(--db-glass-bg-raised);
+  backdrop-filter: var(--db-glass-filter-lg);
+  -webkit-backdrop-filter: var(--db-glass-filter-lg);
+  box-shadow:
+    var(--db-glass-edge),
+    var(--db-glass-elev);
+  transition: box-shadow 0.15s;
 
+  /* 聚焦只加强投影，玻璃面与描边不变——底下那张灰卡才是「下一层」 */
   &:focus-within {
-    background: var(--db-bg-solid, #fff);
     box-shadow:
-      inset 0 0 0 0.5px var(--db-rule-strong, rgba(60, 60, 67, 0.24)),
-      var(--db-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.06));
+      var(--db-glass-edge),
+      var(--db-glass-elev-focus);
   }
 }
 
@@ -1746,6 +2003,28 @@ defineExpose({ newSession });
 
 /* 间距只加在「有正文跟在后面」时，纯引用消息里的卡片才在气泡中垂直居中 */
 .agent-chat__refs.is-bubble + .agent-chat__text {
+  margin-top: 6px;
+}
+
+/* 文件卡条：输入区与气泡共用，空间不够就往下折 */
+.agent-chat__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 输入区文件卡与下方编辑区留一档间距 */
+.agent-chat__files:not(.is-bubble) {
+  margin-bottom: 8px;
+}
+
+/* 气泡里文件卡贴住正文，不再额外占一行 */
+.agent-chat__files.is-bubble {
+  margin-bottom: 6px;
+}
+
+/* 资源芯片与文件卡相邻时补一档间距 */
+.agent-chat__refs + .agent-chat__files {
   margin-top: 6px;
 }
 
@@ -1813,6 +2092,7 @@ defineExpose({ newSession });
   white-space: nowrap;
 }
 
+/* 输入卡底行：配置项都在下方配置卡里，这里只留附件（左）与发送/停止（右） */
 .agent-chat__toolbar {
   display: flex;
   align-items: center;
@@ -1821,36 +2101,111 @@ defineExpose({ newSession });
   margin-top: 4px;
 }
 
-/* 左侧工具区：两个下拉保持完整，文案过长时由内部 span 省略 */
-.agent-chat__tools {
-  flex: 1;
-  min-width: 0;
+/* 左右分组：组内紧凑，组间由 space-between 拉开 */
+.agent-chat__toolbar-side {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
+  min-width: 0;
+}
 
-  /* 下拉钮不参与收缩：文案省略交给内部 span，避免按钮被压扁 */
-  > .el-dropdown {
-    flex-shrink: 0;
+/* 附件入口：与发送钮同高的低调按钮，hover 才显底色 */
+.agent-chat__attach {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--db-r-control, 10px);
+  background: transparent;
+  color: var(--db-ink, #1c1c1e);
+  font-size: 18px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+
+  &:hover {
+    /* 只加深底色，图标保持同一档亮黑，避免 hover 时又回到墨黑 */
+    background: var(--db-bg-hover, rgba(120, 120, 128, 0.08));
   }
 }
 
-/* 工具钮：低调文字钮，hover 才显底色 */
-.agent-chat__tool {
+/* 上传中的轻提示：只占行内一小段，不改变输入卡高度 */
+.agent-chat__uploading {
+  font-size: var(--db-fs-sm, 12px);
+  color: var(--db-ink-muted, #6e6e73);
+}
+
+/* 系统文件选择器只做跳板，不参与布局 */
+.agent-chat__file-input {
+  display: none;
+}
+
+/* 配置卡：与输入卡同宽同圆角，叠在它正下方，上沿被输入卡盖住，只露出底部一条（34px）；
+   输入卡 z-index 更高并向下投影，两层看起来就是上下错开的一对卡；
+   会话运行时这张卡不参与本轮，上卡滑下来把这一条整段盖掉，卡片同步淡出 */
+.agent-chat__dock {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  left: 12px;
+  z-index: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 8px;
+  height: 42px;
+  padding: 0 12px 4px;
+  border-radius: 0 0 var(--db-r-card, 14px) var(--db-r-card, 14px);
+  /* 真实 1px 描边在外、白光在内，浅色背景上轮廓也立得住 */
+  border: 1px solid var(--db-rule-strong, rgba(60, 60, 67, 0.24));
+  border-top: 0;
+  /* 与上层同一套玻璃：底色比下沉面再深一档，掺透明 + 毛玻璃，坐实「下一层」 */
+  background: var(--db-glass-bg-under);
+  backdrop-filter: var(--db-glass-filter-lg);
+  -webkit-backdrop-filter: var(--db-glass-filter-lg);
+  box-shadow:
+    var(--db-glass-edge),
+    var(--db-glass-elev-under);
+  /* 运行时被上层卡滑下来遮盖：同步下沉淡出，让「盖牌」有先后的层次感 */
+  transition:
+    opacity 0.16s ease,
+    transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 运行中收起配置卡：连交互一并关掉，等停下后再恢复 */
+.agent-chat__input.is-running .agent-chat__dock {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+
+/* 下拉触发器按内容取宽，不参与拉伸，避免文字被挤成 0 宽 */
+.agent-chat__dock > .el-dropdown {
+  flex: none;
+}
+
+/* 配置卡按钮：工作区与审批模式共用一套低调文字钮，hover 才显底色 */
+.agent-chat__dock-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-width: 0;
-  height: 24px;
-  padding: 0 6px;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--db-ink-muted, #6e6e73);
-  font-size: 12px;
+  color: var(--db-ink, #1c1c1e);
+  font-size: var(--db-fs-sm, 12px);
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s;
 
   > span {
     min-width: 0;
@@ -1858,39 +2213,27 @@ defineExpose({ newSession });
     text-overflow: ellipsis;
   }
 
-  &:hover:not(:disabled) {
-    background: var(--db-hover, rgb(0 0 0 / 5%));
-    color: var(--db-ink, #1d1d1f);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+  &:hover {
+    /* 与上传钮、发送钮统一：hover 只加深底色，文字保持亮黑 */
+    background: var(--db-bg-hover, rgba(120, 120, 128, 0.08));
   }
 
   .svg-icon {
     width: 14px;
     height: 14px;
+    flex: none;
   }
 }
 
-/* 工作区下拉的展开箭头：比主图标再小一号，暗示可展开 */
-.agent-chat__tool .agent-chat__tool-caret {
+/* 下拉展开箭头：比主图标再小一号，暗示可展开 */
+.agent-chat__dock-btn .agent-chat__dock-btn-caret {
   width: 12px;
   height: 12px;
   margin-left: -2px;
   opacity: 0.7;
 }
 
-/* 审批模式菜单里的未选中占位：与勾选图标同宽，保证四档文字左对齐 */
-.agent-chat__mode-placeholder {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
-
-/* 发送/停止：同尺寸圆角方形按钮，图标面性、主题色填充 */
+/* 发送/停止：同尺寸同色，只换图标（↑ / ■ / 转圈），状态靠形状区分 */
 .agent-chat__send {
   flex-shrink: 0;
   display: inline-flex;
@@ -1901,17 +2244,18 @@ defineExpose({ newSession });
   padding: 0;
   border: none;
   border-radius: var(--db-r-control, 10px);
-  /* 黑白：墨底 + 反相字色，深色模式下 --db-ink 自动翻成亮色，不用另写一套 */
-  background: var(--db-ink, #1c1c1e);
-  color: var(--db-bg-solid, #ffffff);
+  /* Trae 实测：绿底 + 纯黑图标；不可发送时整体降透明度做「弱化」，不换另一种灰底 */
+  background: var(--db-send, #0fdc78);
+  color: var(--db-send-ink, #171717);
   font-size: 17px;
   cursor: pointer;
   transition:
     background-color 0.15s,
+    opacity 0.15s,
     transform 0.1s;
 
   &:hover:not(:disabled) {
-    background: var(--db-ink-secondary, #3a3a3c);
+    background: var(--db-send-hover, #0dc26a);
   }
 
   &:active:not(:disabled) {
@@ -1919,21 +2263,20 @@ defineExpose({ newSession });
   }
 
   &:disabled {
-    background: var(--db-bg-hover, rgba(120, 120, 128, 0.08));
-    color: var(--db-ink-muted, #6e6e73);
+    opacity: 0.32;
     cursor: not-allowed;
   }
+}
 
-  &.is-stop {
-    /* 运行中必须留住实底，否则只剩一个孤立方块，看起来像按钮"淡掉了"；
-       黑白主题下取亮色（白底 + 黑方块），不用墨底 + 内发光——那层描边就是塑料感的来源 */
-    background: var(--db-surface-solid, #ffffff);
-    color: var(--db-ink, #1c1c1e);
-    box-shadow: inset 0 0 0 1px var(--db-rule-strong, rgba(60, 60, 67, 0.24));
+/* 等待首字：圆环持续旋转，避免点完没反应像卡住 */
+.agent-chat__spin {
+  font-size: 16px;
+  animation: agent-chat-spin 0.8s linear infinite;
+}
 
-    &:hover {
-      background: var(--db-bg-hover, rgba(120, 120, 128, 0.08));
-    }
+@keyframes agent-chat-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 

@@ -6,7 +6,7 @@
   span。这样打字只改文本、不触发卡片重排，光标不会被 Vue 的补丁打乱。
 -->
 <template>
-  <div class="composer" @click="focusEditor">
+  <div class="composer" @click="focusEditor" @dragover.prevent @drop.prevent="onDrop">
     <div
       ref="editorRef"
       class="composer__editor"
@@ -34,6 +34,7 @@ export interface ComposerChip {
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { PASTE_FOLD_MAX_CHARS, PASTE_FOLD_MAX_LINES } from './contextTypes';
 
 defineOptions({ name: 'AgentComposer' });
 
@@ -52,6 +53,10 @@ const emit = defineEmits<{
   send: [];
   'chip-open': [payload: { key: string; anchor: HTMLElement }];
   'chip-remove': [key: string];
+  /** 粘贴/拖入的文件交给宿主上传，输入框只留正文 */
+  files: [files: File[]];
+  /** 超长文本不铺进输入框，作为独立上下文卡片送出去 */
+  'paste-text': [text: string];
 }>();
 
 const editorRef = ref<HTMLElement>();
@@ -255,12 +260,38 @@ function onKeydown(event: KeyboardEvent) {
   emit('send');
 }
 
+/** 粘贴：图片当附件上传，超长文本独立成卡片，其余照常插入正文 */
 function onPaste(event: ClipboardEvent) {
+  const clipboard = event.clipboardData;
+  if (!clipboard) {
+    return;
+  }
+  // 剪贴板里带文件（截图 / 从资源管理器复制的文档）时一律当附件，不铺成正文
+  const files = Array.from(clipboard.files);
+  if (files.length) {
+    event.preventDefault();
+    emit('files', files);
+    return;
+  }
   event.preventDefault();
-  const text = event.clipboardData?.getData('text/plain') ?? '';
-  if (text) {
-    document.execCommand('insertText', false, text);
-    emitText();
+  const text = clipboard.getData('text/plain') ?? '';
+  if (!text) {
+    return;
+  }
+  // 长粘贴不铺满输入框：折叠成一张上下文卡，模型侧仍拿到全文
+  if (text.length > PASTE_FOLD_MAX_CHARS || text.split('\n').length > PASTE_FOLD_MAX_LINES) {
+    emit('paste-text', text);
+    return;
+  }
+  document.execCommand('insertText', false, text);
+  emitText();
+}
+
+/** 拖入文件：统一交给宿主上传（图片 / 文档都走同一入口） */
+function onDrop(event: DragEvent) {
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  if (files.length) {
+    emit('files', files);
   }
 }
 

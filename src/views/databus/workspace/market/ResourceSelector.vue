@@ -27,7 +27,7 @@
       <span
         v-if="opt.icon"
         class="res-selector__icon"
-        :style="{ backgroundColor: opt.color || 'var(--el-color-primary)' }"
+        :style="{ backgroundColor: opt.color || typeColor }"
       >
         <SvgIcon :icon-class="opt.icon" />
       </span>
@@ -58,6 +58,7 @@ import type { ConnectorDefVo } from '@/api/databus/connector/types';
 import type { SelectorResourceType } from '@/api/databus/market/types';
 import { CHAIN_STATUS, COMPONENT_STATUS, CONNECTOR_SOURCE, MARKET_RESOURCE_TYPE } from '@/constants/databus';
 import { DATABUS_TEMPLATE_FLAG_NO } from '@/constants/databus-common';
+import { RESOURCE_TYPE_META } from './marketDisplay';
 
 defineOptions({ name: 'ResourceSelector' });
 
@@ -86,7 +87,7 @@ interface ResourceOption {
   id: string | number;
   code: string;
   name: string;
-  /** 组件型：CmpPickerCard 彩色图标范式 */
+  /** 彩色图标：组件走自己的调色板色，链路/连接器走类型色 */
   icon?: string;
   color?: string;
   /** 链路型：ChainSelect 状态徽标范式 */
@@ -112,6 +113,8 @@ const CONNECTOR_STATUS_TAG: Record<string, 'success' | 'info' | 'warning'> = {
 const options = ref<ResourceOption[]>([]);
 const loading = ref(false);
 const failed = ref(false);
+/** 无自带色时的类型兜底色（链路蓝 / 连接器紫 / 组件绿） */
+const typeColor = computed(() => RESOURCE_TYPE_META[props.resourceType].color);
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -124,7 +127,9 @@ async function load(): Promise<void> {
         code: c.chainCode,
         name: c.chainName,
         statusText: CHAIN_STATUS_TEXT[c.status ?? ''] ?? '未知',
-        statusType: CHAIN_STATUS_TAG[c.status ?? ''] ?? 'info'
+        statusType: CHAIN_STATUS_TAG[c.status ?? ''] ?? 'info',
+        icon: RESOURCE_TYPE_META.CHAIN.icon,
+        color: RESOURCE_TYPE_META.CHAIN.color
       }));
     } else if (props.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR) {
       // 连接器（§15.7）：选 def 行（sourceId＝def.id）
@@ -137,7 +142,8 @@ async function load(): Promise<void> {
           id: d.id as string | number,
           code: d.type,
           name: d.label || d.type,
-          icon: d.icon || undefined,
+          icon: d.icon || RESOURCE_TYPE_META.CONNECTOR.icon,
+          color: RESOURCE_TYPE_META.CONNECTOR.color,
           statusText: CONNECTOR_STATUS_TEXT[d.status ?? ''] ?? '未知',
           statusType: CONNECTOR_STATUS_TAG[d.status ?? ''] ?? 'info'
         }));
@@ -147,8 +153,8 @@ async function load(): Promise<void> {
         id: c.id ?? 0,
         code: c.componentCode,
         name: c.componentName,
-        icon: c.icon ?? undefined,
-        color: c.color ?? undefined
+        icon: c.icon || RESOURCE_TYPE_META.COMPONENT.icon,
+        color: c.color || undefined
       }));
     }
   } catch {

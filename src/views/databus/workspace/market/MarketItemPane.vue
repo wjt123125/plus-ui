@@ -16,7 +16,7 @@
         <SvgIcon
           class="mkti__icon"
           :icon-class="itemIcon"
-          :style="{ color: item.color || 'var(--el-color-primary)' }"
+          :style="{ color: itemColor(item) }"
         />
         <div class="mkti__titles">
           <h2 class="mkti__name">{{ item.name }}</h2>
@@ -46,7 +46,7 @@
           <el-tag v-for="t in item.tags" :key="t" size="small" effect="plain">{{ t }}</el-tag>
         </div>
 
-        <div class="mkti__metrics">
+        <div class="mkti__metrics db-glass">
           <div class="mkti__metric">
             <div class="mkti__metric-num">{{ item.installCount ?? 0 }}</div>
             <div class="mkti__metric-label">安装数</div>
@@ -268,7 +268,13 @@ import { MARKET_RESOURCE_TYPE, MARKET_STATUS } from '@/constants/databus';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import { useUserStore } from '@/store/modules/user';
 import { marketNavIntent, showChainInstallResult } from './useMarketData';
-import { itemIcon as itemIconOf, resourceTypeMeta, statusMeta as itemStatusMeta, versionLabel } from './marketDisplay';
+import {
+  itemColor,
+  itemIcon as itemIconOf,
+  resourceTypeMeta,
+  statusMeta as itemStatusMeta,
+  versionLabel
+} from './marketDisplay';
 import MarketInstallDialog from './MarketInstallDialog.vue';
 import ConnectorCapabilityTables from './ConnectorCapabilityTables.vue';
 import ConnectorRuntimePanel from './ConnectorRuntimePanel.vue';
@@ -698,7 +704,7 @@ async function onUninstallConnector() {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
   margin-top: 20px;
-  background: var(--db-bg-card, #fff);
+  /* 与监控大盘同一块玻璃材质：统一走 .db-glass，底与模糊都取 --db-glass-* */
   border-radius: var(--db-r-card, 14px);
   box-shadow:
     var(--db-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.06)),

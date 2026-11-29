@@ -21,7 +21,7 @@
         <SvgIcon
           class="mkt-install__icon"
           :icon-class="itemIcon"
-          :style="{ color: item?.color || 'var(--el-color-primary)' }"
+          :style="{ color: itemColor(item) }"
         />
         <div class="mkt-install__meta">
           <div class="mkt-install__name">{{ item?.name }}</div>
@@ -103,7 +103,7 @@ import { MARKET_RESOURCE_TYPE } from '@/constants/databus';
 import { DATABUS_DIRECTORY_ROOT_ID } from '@/constants/databus-common';
 import modal from '@/plugins/modal';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
-import { itemIcon as itemIconOf } from './marketDisplay';
+import { itemColor, itemIcon as itemIconOf } from './marketDisplay';
 
 defineOptions({ name: 'MarketInstallDialog' });
 
@@ -282,10 +282,11 @@ async function createGroup() {
     gap: 6px;
     min-width: 0;
 
-    /* 图标固定上色（浅蓝面性文件夹，macOS 观感），不随 hover/选中态变灰，保证层级一眼可辨 */
+    /* 图标固定上色（琥珀面性文件夹，macOS 观感），不随 hover/选中态变灰，保证层级一眼可辨；
+       不用主题主色——墨黑主题下会变灰黑，丢了文件夹语义 */
     &-icon {
       font-size: 15px;
-      color: var(--el-color-primary-light-3);
+      color: #fbbf24;
     }
 
     &-hint {
@@ -293,9 +294,9 @@ async function createGroup() {
       color: var(--el-text-color-placeholder);
     }
 
-    /* 根节点是父级容器，用主色 house 与普通目录拉开对比 */
+    /* 根节点是父级容器，用更深的琥珀 house 与普通目录拉开对比 */
     &.is-root &-icon {
-      color: var(--el-color-primary);
+      color: #f59e0b;
     }
   }
 

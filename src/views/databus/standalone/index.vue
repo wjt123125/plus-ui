@@ -1,14 +1,14 @@
-<!--
-  standalone 独立窗体父容器（2026-10-20，databus-workspace-tabs.md §6.3 写法 1 · Layout Route）。
-  本身不显示业务内容：只框「独立窗体壳」——一行工具栏（返回工作台）+ 一个 <router-view/>，
-  具体内容由子路由 URL 决定（复用工作台的各 pane）。
-  护栏①：100vh 只在这个最外层出现一次；.standalone-body flex:1 + min-height:0，子页自行内层滚动。
-  壳不读工作台 tab store（铁律「pane 与壳解耦」：同 pane 既挂工作台壳、也挂 standalone 裸页）。
-  同源同站，localStorage token 自动共享，新窗打开不要求重新登录。
--->
 <template>
-  <!-- db-app：databus 令牌作用域根（_tokens.scss 铁律），平底色由此统一铺，同 execution/index.vue -->
   <div class="standalone-shell db-app">
+  <!--
+    standalone 独立窗体父容器（2026-10-20，databus-workspace-tabs.md §6.3 写法 1 · Layout Route）。
+    本身不显示业务内容：只框「独立窗体壳」——一行工具栏（返回工作台）+ 一个 <router-view/>，
+    具体内容由子路由 URL 决定（复用工作台的各 pane）。
+    护栏①：100vh 只在这个最外层出现一次；.standalone-body flex:1 + min-height:0，子页自行内层滚动。
+    壳不读工作台 tab store（铁律「pane 与壳解耦」：同 pane 既挂工作台壳、也挂 standalone 裸页）。
+    同源同站，localStorage token 自动共享，新窗打开不要求重新登录。
+  -->
+  <!-- db-app：databus 令牌作用域根（_tokens.scss 铁律），平底色由此统一铺，同 execution/index.vue -->
     <header class="standalone-toolbar">
       <button class="standalone-back" @click="goWorkspace">
         <el-icon><Back /></el-icon>

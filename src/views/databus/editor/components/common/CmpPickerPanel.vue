@@ -336,7 +336,9 @@ onMounted(() => {
   flex-direction: column;
   width: 380px;
   max-height: 440px;
-  background-color: var(--el-bg-color);
+  background-color: var(--db-glass-bg, var(--el-bg-color));
+  backdrop-filter: var(--db-glass-filter, none);
+  -webkit-backdrop-filter: var(--db-glass-filter, none);
   border: 1px solid var(--el-border-color-light);
   border-radius: 8px;
   box-shadow: 0 6px 24px rgb(0 0 0 / 14%);
@@ -455,7 +457,9 @@ html.dark .cmp-picker-panel__section-label.is-recommend {
   top: 0;
   z-index: 1;
   margin: 2px 0 12px;
-  background-color: var(--el-bg-color);
+  background-color: var(--db-glass-bg, var(--el-bg-color));
+  backdrop-filter: var(--db-glass-filter, none);
+  -webkit-backdrop-filter: var(--db-glass-filter, none);
 }
 
 .cmp-picker-panel__tabs :deep(.el-tab-pane) > .cmp-picker-panel__section:first-child {
