@@ -32,6 +32,9 @@
     "@codemirror/state": "^6.7.5",
     "@codemirror/view": "^6.43.12",
     "@element-plus/icons-vue": "2.3.2",
+    "@file-viewer/preset-lite": "3.3.7",
+    "@file-viewer/preset-office": "3.3.7",
+    "@file-viewer/vue3": "3.3.7",
     "@highlightjs/vue-plugin": "2.1.2",
     "@iconify-json/logos": "^1.2.19",
     "@iconify-json/ph": "^1.2.2",
@@ -71,6 +74,7 @@
     "vxe-table": "4.20.8"
   },
   "devDependencies": {
+    "@file-viewer/vite-plugin": "3.3.7",
     "@iconify-json/lucide": "^1.2.140",
     "@types/crypto-js": "4.2.2",
     "@types/markdown-it": "^14.2.0",

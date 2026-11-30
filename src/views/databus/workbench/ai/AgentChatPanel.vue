@@ -57,6 +57,7 @@
                 :key="c.id"
                 :item="c"
                 @open="openContext(c, $event)"
+                @preview="onFilePreview(c)"
               />
             </div>
             <!-- 上下文卡与正文同处一行内流：像 span 一样挨着文字，不单独占一行 -->
@@ -242,6 +243,8 @@
             :item="c"
             removable
             @open="openContext(c, $event)"
+            @preview="onFilePreview(c)"
+            @retry="onAttachmentRetry(c)"
             @remove="onChipRemove(`ctx:${c.id}`)"
           />
         </div>
@@ -284,7 +287,8 @@
               v-else
               type="button"
               class="agent-chat__send"
-              :disabled="uploading > 0 || (!draft.trim() && !contexts.length)"
+              :disabled="sendDisabled"
+              :title="attachmentHint || undefined"
               @click="submit"
             >
               <SvgIcon icon-class="lucide:send-filled" />
@@ -297,7 +301,7 @@
           type="file"
           class="agent-chat__file-input"
           multiple
-          accept="image/jpeg,image/png,image/webp,.pdf,.docx,.xlsx,.txt,.md,.csv,.html,.json"
+          :accept="attachmentAccept"
           @change="onFileInputChange"
         />
       </div>
@@ -391,12 +395,16 @@ import { useStickToBottom } from '@/hooks/scroll/useStickToBottom';
 import {
   deleteAgentAttachment,
   getAgentApprovalMode,
+  getAgentAttachment,
+  getAgentAttachmentTypes,
   previewAgentRunRevert,
+  retryAgentAttachment,
   updateAgentApprovalMode,
   uploadAgentAttachment
 } from '@/api/databus/agent';
 import type {
   AgentApprovalMode,
+  AgentAttachmentTypeVo,
   AgentAttachmentVo,
   AgentCard,
   AgentCardOption,
@@ -428,8 +436,10 @@ import AgentComposer, { type ComposerChip } from './AgentComposer.vue';
 import { refMeta } from './agentRefTypes';
 import {
   formatFileSize,
+  FALLBACK_ATTACHMENT_ACCEPT,
   isMediaContext,
   isResourceContext,
+  MAX_ATTACHMENT_MB,
   MAX_IMAGES_PER_MESSAGE,
   type AgentAttachmentMedia,
   type AgentContextItem,
@@ -454,6 +464,8 @@ const emit = defineEmits<{
   'ref-open': [ref: AgentRefItem];
   /** 草稿卡「▶ 试运行」：开单节点预览链路（宿主判草稿态） */
   'ref-preview': [ref: AgentRefItem];
+  /** 看附件原文件：宿主在工作台开资源查看 tab（图片/文档共用） */
+  'open-attachment': [item: AgentContextItem];
 }>();
 
 /**
@@ -578,6 +590,56 @@ function onChipRemove(key: string) {
 const uploading = ref(0);
 const fileInputRef = ref<HTMLInputElement>();
 
+/** 后端类型注册表：accept 与按类型限额都由它驱动；接口失败回落内置常量 */
+const attachmentTypes = ref<AgentAttachmentTypeVo[]>([]);
+
+const attachmentAccept = computed(() => {
+  const accept = attachmentTypes.value.map((t) => t.accept).filter(Boolean).join(',');
+  return accept || FALLBACK_ATTACHMENT_ACCEPT;
+});
+
+/** 按扩展名 / MIME 找注册类型；未命中返回 undefined，由调用方兜底 */
+function attachmentTypeOf(file: File): AgentAttachmentTypeVo | undefined {
+  if (!attachmentTypes.value.length) {
+    return undefined;
+  }
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot >= 0 ? `.${file.name.slice(dot + 1).toLowerCase()}` : '';
+  return attachmentTypes.value.find((t) => {
+    const parts = t.accept.split(',');
+    return (!!ext && parts.includes(ext)) || (!!file.type && parts.includes(file.type));
+  });
+}
+
+function maxMbOf(file: File): number {
+  return attachmentTypeOf(file)?.maxSizeMb ?? MAX_ATTACHMENT_MB;
+}
+
+async function loadAttachmentTypes() {
+  try {
+    const { data } = await getAgentAttachmentTypes();
+    attachmentTypes.value = data ?? [];
+  } catch {
+    // 接口不可用时保持空列表，上传校验回落到内置 accept 与 MAX_ATTACHMENT_MB
+  }
+}
+
+void loadAttachmentTypes();
+
+/** 附件没到终态就不能发：解析中要等，解析失败要先重试或移除 */
+const attachmentHint = computed(() => {
+  if (mediaContexts.value.some((c) => c.media?.status === 'PARSING')) {
+    return '附件解析中，完成后才能发送';
+  }
+  if (mediaContexts.value.some((c) => c.media?.status === 'FAILED')) {
+    return '附件解析失败，请重试或移除';
+  }
+  return '';
+});
+const sendDisabled = computed(
+  () => uploading.value > 0 || !!attachmentHint.value || (!draft.value.trim() && !contexts.value.length)
+);
+
 /** 点附件钮打开系统文件选择器 */
 function pickFiles() {
   fileInputRef.value?.click();
@@ -611,7 +673,8 @@ function mediaContext(vo: AgentAttachmentVo, file: File): AgentContextItem {
     size: vo.fileSize ?? file.size,
     tokenCount: vo.tokenCount,
     status: vo.status,
-    parseEngine: vo.parseEngine
+    parseEngine: vo.parseEngine,
+    failReason: vo.failReason
   };
   return {
     id: nextContextId(),
@@ -636,8 +699,17 @@ async function uploadFiles(files: File[]) {
   }
   let slots = MAX_IMAGES_PER_MESSAGE - imageCount();
   for (const file of files) {
-    // MIME 偶发为空（老浏览器 / 拖拽），再用扩展名兜一次，避免把图片当文档落盘
-    const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name);
+    // 先量大小：按注册表里的类型限额预检，超限文件不发请求，避免 Servlet 层中断连接后只剩「后端接口连接异常」
+    const limitMb = maxMbOf(file);
+    if (file.size > limitMb * 1024 * 1024) {
+      ElMessage.warning(`「${file.name}」超过 ${limitMb}MB，未上传`);
+      continue;
+    }
+    const registered = attachmentTypeOf(file);
+    // MIME 偶发为空（老浏览器 / 拖拽），注册表未命中时再用扩展名兜一次，避免把图片当文档落盘
+    const isImage = registered
+      ? registered.group === 'image'
+      : file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name);
     if (isImage && slots <= 0) {
       ElMessage.warning(`单条消息最多 ${MAX_IMAGES_PER_MESSAGE} 张图片`);
       continue;
@@ -647,11 +719,7 @@ async function uploadFiles(files: File[]) {
     }
     uploading.value += 1;
     try {
-      const { data } = await uploadAgentAttachment(
-        file,
-        isImage ? 'image' : 'document',
-        conversationId.value || undefined
-      );
+      const { data } = await uploadAgentAttachment(file, conversationId.value || undefined);
       addContext(mediaContext(data, file));
     } catch (error) {
       if (!isHandledRequestError(error)) {
@@ -659,6 +727,95 @@ async function uploadFiles(files: File[]) {
       }
     } finally {
       uploading.value -= 1;
+    }
+  }
+}
+
+/* ---------------- 文档异步解析：轮询状态、失败重试 ---------------- */
+
+const POLL_INTERVAL_MS = 1500;
+/** 240 次 × 1.5s = 6 分钟，盖住 Docling 的 300s 超时，避免解析还在跑就提示重试 */
+const POLL_MAX_ATTEMPTS = 240;
+/** 已在轮询的附件 id，避免 watch 重复拉起同一个附件 */
+const pollingIds = new Set<number>();
+
+/** 只取轮询回包里的状态字段，方便失败时用本地兜底文案覆盖 */
+type AttachmentStatePatch = Pick<AgentAttachmentVo, 'status' | 'tokenCount' | 'parseEngine' | 'failReason'>;
+
+/** 把服务端最新状态写回暂存卡；附件已被移除时自然无匹配 */
+function applyAttachmentState(id: number, patch: AttachmentStatePatch) {
+  for (const c of contexts.value) {
+    if (c.media?.attachmentId !== id) {
+      continue;
+    }
+    c.media = { ...c.media, ...patch };
+    if (c.type === 'document') {
+      c.preview = `${formatFileSize(c.media.size)}${patch.tokenCount ? ` · 约 ${patch.tokenCount} tokens` : ''}`;
+    }
+  }
+}
+
+function hasAttachment(id: number): boolean {
+  return contexts.value.some((c) => c.media?.attachmentId === id);
+}
+
+async function pollAttachment(id: number, attempt = 0) {
+  if (!hasAttachment(id)) {
+    pollingIds.delete(id);
+    return;
+  }
+  try {
+    const { data } = await getAgentAttachment(id);
+    applyAttachmentState(id, data);
+    if (data.status === 'PARSING') {
+      if (attempt + 1 >= POLL_MAX_ATTEMPTS) {
+        applyAttachmentState(id, { status: 'FAILED', failReason: '解析超时，请重试' });
+        pollingIds.delete(id);
+        return;
+      }
+      window.setTimeout(() => void pollAttachment(id, attempt + 1), POLL_INTERVAL_MS);
+      return;
+    }
+    pollingIds.delete(id);
+  } catch {
+    applyAttachmentState(id, { status: 'FAILED', failReason: '解析状态获取失败，请重试' });
+    pollingIds.delete(id);
+  }
+}
+
+function startPolling(id: number) {
+  if (pollingIds.has(id)) {
+    return;
+  }
+  pollingIds.add(id);
+  void pollAttachment(id);
+}
+
+/** 上传返回 PARSING、刷新后草稿里残留 PARSING、切回会话，都靠这个 watch 续上轮询 */
+watch(
+  () => mediaContexts.value.map((c) => `${c.media?.attachmentId}:${c.media?.status}`).join(','),
+  () => {
+    for (const c of mediaContexts.value) {
+      if (c.media?.status === 'PARSING') {
+        startPolling(c.media.attachmentId);
+      }
+    }
+  },
+  { immediate: true }
+);
+
+async function onAttachmentRetry(item: AgentContextItem) {
+  const id = item.media?.attachmentId;
+  if (!id) {
+    return;
+  }
+  try {
+    const { data } = await retryAgentAttachment(id);
+    applyAttachmentState(id, data);
+    startPolling(id);
+  } catch (error) {
+    if (!isHandledRequestError(error)) {
+      ElMessage.error('重试解析失败');
     }
   }
 }
@@ -731,6 +888,7 @@ watch(detailItemExists, (exists) => {
 /**
  * 详情浮层底部按钮：
  * - 整件资源按类型给「打开链路 / 查看组件 / 打开连接器包」；
+ * - 图片/文档给了附件 id 才给「查看原图 / 查看文件」；
  * - 文字摘录只有带来源锚点时才给「跳转到消息」。
  */
 const detailJumpLabel = computed(() => {
@@ -741,10 +899,13 @@ const detailJumpLabel = computed(() => {
   if (isResourceContext(item)) {
     return refMeta(item.type).openLabel;
   }
+  if (canOpenAttachment(item)) {
+    return item.type === 'image' ? '查看原图' : '查看文件';
+  }
   return item.source?.anchor ? '跳转到消息' : '';
 });
 
-/** 浮层跳转：资源交宿主打开，摘录回原处并闪选中的那段文字 */
+/** 浮层跳转：资源交宿主打开，附件交宿主开资源查看 tab，摘录回原处并闪选中的那段文字 */
 function onDetailJump(text: string): void {
   const item = detailItem.value;
   if (!item) {
@@ -754,9 +915,30 @@ function onDetailJump(text: string): void {
     openRef(agentRefOf(item));
     return;
   }
+  if (canOpenAttachment(item)) {
+    openAttachment(item);
+    return;
+  }
   if (item.source) {
     revealContext(item.source, text);
   }
+}
+
+/** 只有落盘的图片/文档才有原文件可看；粘贴文本没有物理文件 */
+function canOpenAttachment(item: AgentContextItem): boolean {
+  return (item.type === 'image' || item.type === 'document') && !!item.media?.attachmentId;
+}
+
+/** 文件卡缩略图与详情浮层「查看原图」共用同一个出口 */
+function onFilePreview(item: AgentContextItem): void {
+  openAttachment(item);
+}
+
+function openAttachment(item: AgentContextItem): void {
+  if (!canOpenAttachment(item)) {
+    return;
+  }
+  emit('open-attachment', item);
 }
 
 /** 「去看来处」交给全局选区浮层：它知道怎么按 anchor 定位、滚动并只闪选中那一段 */
@@ -1041,7 +1223,7 @@ const showFollowUps = computed(() => {
 
 /** 点建议直接发送，和 Trae 一致；流式中忽略 */
 function pickSuggestion(text: string) {
-  if (running.value || !text.trim()) {
+  if (running.value || attachmentHint.value || !text.trim()) {
     return;
   }
   sendWithContexts(text);
@@ -1052,7 +1234,7 @@ function pickSuggestion(text: string) {
 }
 
 function submit() {
-  if (running.value || uploading.value > 0 || (!draft.value.trim() && !contexts.value.length)) {
+  if (running.value || sendDisabled.value) {
     return;
   }
   sendWithContexts(draft.value);

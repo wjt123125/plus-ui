@@ -4,6 +4,7 @@ import request from '@/utils/request';
 import type {
   AgentApprovalMode,
   AgentApprovalModeVo,
+  AgentAttachmentTypeVo,
   AgentAttachmentVo,
   AgentChatBo,
   AgentChatStartVo,
@@ -232,20 +233,54 @@ export function updateAgentApprovalMode(conversationId: string, mode: AgentAppro
 }
 
 /**
+ * 允许上传的附件类型与限额：accept 与单文件校验都取这份配置。
+ * GET /databus/agent/attachment/types
+ */
+export function getAgentAttachmentTypes(): AxiosPromise<AgentAttachmentTypeVo[]> {
+  return request({
+    url: '/databus/agent/attachment/types',
+    method: 'get'
+  });
+}
+
+/**
  * 上传会话附件（图片 / 文档）：图片转存 SnailAI 资源，文档落盘并解析。
+ * 类型与限额由后端注册表按扩展名 / MIME 判定，前端不再传 kind。
  * FormData 直传：request 会对 FormData 自动去掉 Content-Type；
  * repeatSubmit 关闭，否则 FormData 会被 JSON.stringify 成 "{}" 误判重复。
  * POST /databus/agent/attachment/upload
  */
-export function uploadAgentAttachment(file: File, kind?: string, conversationId?: string): AxiosPromise<AgentAttachmentVo> {
+export function uploadAgentAttachment(file: File, conversationId?: string): AxiosPromise<AgentAttachmentVo> {
   const data = new FormData();
   data.append('file', file);
   return request({
     url: '/databus/agent/attachment/upload',
     method: 'post',
     data,
-    params: { kind, conversationId },
+    params: { conversationId },
     headers: { repeatSubmit: false }
+  });
+}
+
+/**
+ * 查询附件详情：前端按 PARSING → READY / FAILED 轮询解析状态。
+ * GET /databus/agent/attachment/{id}
+ */
+export function getAgentAttachment(id: number): AxiosPromise<AgentAttachmentVo> {
+  return request({
+    url: `/databus/agent/attachment/${id}`,
+    method: 'get'
+  });
+}
+
+/**
+ * 重试解析失败的文档附件（PARSING 立返，前端继续轮询）。
+ * POST /databus/agent/attachment/{id}/retry
+ */
+export function retryAgentAttachment(id: number): AxiosPromise<AgentAttachmentVo> {
+  return request({
+    url: `/databus/agent/attachment/${id}/retry`,
+    method: 'post'
   });
 }
 
@@ -268,4 +303,31 @@ export function deleteAgentAttachment(id: number) {
 export function buildAgentStreamUrl(runId: string): string {
   const clientId = import.meta.env.VITE_APP_CLIENT_ID;
   return `${import.meta.env.VITE_APP_BASE_API}/databus/agent/chat/${runId}/stream?Authorization=Bearer ${getToken()}&clientid=${clientId}`;
+}
+
+/**
+ * 附件缩略图地址（<img> 直连用）。
+ * 对象存储是私有的，不经签名 URL 直连；由后端校验归属后转发字节。
+ * img 标签不能带自定义头，鉴权沿用 ?Authorization=Bearer token，clientid 与 SSE 同约定。
+ * @param id 附件主键
+ */
+export function buildAgentAttachmentContentUrl(id: number): string {
+  const clientId = import.meta.env.VITE_APP_CLIENT_ID;
+  return `${import.meta.env.VITE_APP_BASE_API}/databus/agent/attachment/${id}/content?Authorization=Bearer ${getToken()}&clientid=${clientId}`;
+}
+
+/**
+ * 取附件原文件字节（资源查看 tab 用）。
+ * 走 axios 正常请求、用标准 Authorization 头鉴权，拿到字节后交给查看器：
+ * 查看器自己按 URL fetch 时不带业务鉴权头，取不到受保护的字节。
+ * @param id 附件主键（雪花 id 是字符串，原样透传，不要转 Number）
+ * GET /databus/agent/attachment/{id}/content
+ */
+export async function getAgentAttachmentBlob(id: number | string): Promise<Blob> {
+  const data = await request({
+    url: `/databus/agent/attachment/${id}/content`,
+    method: 'get',
+    responseType: 'blob'
+  });
+  return data as unknown as Blob;
 }

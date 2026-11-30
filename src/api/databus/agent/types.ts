@@ -126,9 +126,12 @@ export interface AgentAttachmentMedia {
   mimeType?: string;
   size?: number;
   tokenCount?: number;
+  /** PARSING / READY / FAILED */
   status?: string;
   /** 文档解析引擎：DOCLING 远程解析 / LOCAL 本地降级 */
   parseEngine?: string;
+  /** 解析失败原因，仅 status=FAILED 时有值 */
+  failReason?: string;
 }
 
 /** 上传后的附件回包 */
@@ -144,8 +147,24 @@ export interface AgentAttachmentVo {
   tokenCount?: number;
   /** DOCLING / LOCAL */
   parseEngine?: string;
+  /** PARSING / READY / FAILED */
   status?: string;
-  errorMessage?: string;
+  /** 解析失败原因，仅 status=FAILED 时有值 */
+  failReason?: string;
+}
+
+/** 后端类型注册表输出：accept 与限额由 databus.agent.attachment.types 统一配置 */
+export interface AgentAttachmentTypeVo {
+  /** image / document / text */
+  group: string;
+  /** 展示名称 */
+  label: string;
+  /** 该类型单文件上限（MB） */
+  maxSizeMb: number;
+  /** 允许的扩展名（小写、不含点） */
+  exts: string[];
+  /** 直接给 input 用的 accept 串 */
+  accept: string;
 }
 
 /**

@@ -104,6 +104,14 @@ export const constantRoutes: RouteRecordRaw[] = [
         meta: { noCache: true }
       },
       {
+        // 资源查看器页（2026-11-30）：工作台资源 tab 右键「新窗体」的落点，
+        // 复用 ResourceViewerPane；:id 为附件主键，文件名/MIME/大小走 query 仅供展示
+        path: 'resource/:id',
+        component: () => import('@/views/databus/standalone/resource.vue'),
+        name: 'DatabusStandaloneResource',
+        meta: { noCache: true }
+      },
+      {
         // 资产只读分享页（§11 定案#7 编辑器类分享页）：/editor/:kind/:id，kind=detail|canvas
         path: 'editor/:kind/:id',
         component: () => import('@/views/databus/standalone/editor.vue'),

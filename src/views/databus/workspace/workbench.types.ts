@@ -46,7 +46,10 @@ export type WorkspaceTabKind =
   // 新建向导（单例 tab，顶部 filetype 分段四合一，2026-10-21 新建入口收敛）
   | 'create'
   // 试运行结果（终端行「详情」打开；tab 只存 runId，结果本体在内存 useRunConsole，刷新即失效）
-  | 'preview-result';
+  | 'preview-result'
+  // 资源查看器（2026-11-30）：AI 附件「查看原图/查看文件」与文件卡缩略图共用，
+  // 图片/文档同 kind，按 attachmentId 单例；文件字节由 pane 按 id 走鉴权接口取
+  | 'resource-view';
 
 /** 新建向导可选的资源类型（向导 tab 顶部分段，CreatePane 按 filetype 分发表单体） */
 export type CreateFileType = 'chain' | 'component' | 'directory' | 'connection';
@@ -114,6 +117,14 @@ export interface WorkspaceTab extends WorkbenchTab {
   formId?: number | 'new';
   /** execution-record：执行记录主键（雪花 id 超 2^53，故与 VO 同宽用字符串兜底） */
   recordId?: number | string;
+  /** resource-view：后端附件主键（雪花 id 超 2^53，后端下发字符串，原样透传不要转 Number） */
+  attachmentId?: number | string;
+  /** resource-view：原始文件名（viewer 按后缀选渲染器，也是 tab 标题） */
+  fileName?: string;
+  /** resource-view：MIME 类型（缺失时 viewer 按后缀推断） */
+  mimeType?: string;
+  /** resource-view：字节数（工具栏「大小」展示用） */
+  fileSize?: number;
 }
 
 /** 连接表单保存回报（新增时后端不回填主键，宿主据 isNew 关对象 tab 并刷新连接列表） */

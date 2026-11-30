@@ -88,6 +88,10 @@ export function connectionFormKey(id: number | 'new'): string {
 export function executionRecordKey(id: number | string): string {
   return `execution:record:${id}`;
 }
+/** 资源查看 tab key（同附件单例，图片/文档共用）；雪花 id 是字符串，拼 key 前不要转 Number */
+export function resourceViewKey(attachmentId: number | string): string {
+  return `resource:${attachmentId}`;
+}
 
 export function useWorkspaceTabs() {
   const wb = useWorkbenchTabs<WorkspaceTab>();
@@ -541,6 +545,36 @@ export function useWorkspaceTabs() {
     });
   }
 
+  /**
+   * 打开/聚焦附件资源查看 tab（kind resource-view，同附件单例）。
+   * tab 只存身份（附件 id + 文件名/MIME/大小），文件本体由 pane 按 id 走鉴权接口拉；
+   * 刷新恢复后重新取，附件已删则 pane 显示失效占位。
+   */
+  function openResourceView(target: {
+    attachmentId: number | string;
+    fileName: string;
+    mimeType?: string;
+    size?: number;
+  }): string {
+    const key = resourceViewKey(target.attachmentId);
+    const title = target.fileName || `附件 ${target.attachmentId}`;
+    const existed = wb.tabs.value.find((t) => t.key === key);
+    if (existed) {
+      existed.title = title; // 文件名可能带版本变化，聚焦时顺手刷新
+    }
+    return wb.open({
+      key,
+      kind: 'resource-view',
+      title,
+      code: '',
+      attachmentId: target.attachmentId,
+      fileName: target.fileName,
+      mimeType: target.mimeType,
+      fileSize: target.size,
+      dirty: false
+    });
+  }
+
   /** 关闭同组件的全部 tab（删除组件后调用） */
   function closeByCode(code: string): void {
     const remain = wb.tabs.value.filter((t) => t.code !== code);
@@ -670,6 +704,7 @@ export function useWorkspaceTabs() {
     openAlertRecord,
     openRuntimeHealth,
     openSettings,
+    openResourceView,
     closeByCode,
     closeOthers,
     closeLeft,

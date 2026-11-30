@@ -1,4 +1,5 @@
 import vue from '@vitejs/plugin-vue';
+import { fileViewerRenderers } from '@file-viewer/vite-plugin';
 
 import createUnoCss from './unocss';
 import createAutoImport from './auto-import';
@@ -18,5 +19,8 @@ export default (viteEnv: any, isBuild = false): [] => {
   vitePlugins.push(createSvgIconsPlugin());
   vitePlugins.push(createSetupExtend());
   vitePlugins.push(viteCheckTransitionPlugin())
+  // 资源查看器（@file-viewer）：worker/wasm/字体复制到 <base>/file-viewer/，否则 Office 预览缺资源。
+  // preset 由业务代码显式引入（lite + office），这里不自动注入 import。
+  vitePlugins.push(fileViewerRenderers({ inject: false, copyAssets: true }));
   return vitePlugins;
 };

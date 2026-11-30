@@ -46,9 +46,12 @@ export interface AgentAttachmentMedia {
   mimeType?: string;
   size?: number;
   tokenCount?: number;
+  /** PARSING / READY / FAILED */
   status?: string;
   /** 文档解析引擎：DOCLING 远程解析 / LOCAL 本地降级 */
   parseEngine?: string;
+  /** 解析失败原因，仅 status=FAILED 时有值 */
+  failReason?: string;
 }
 
 export interface AgentContextItem {
@@ -108,6 +111,13 @@ export const PASTE_FOLD_MAX_LINES = 50;
 
 /** 单条消息图片上限，与 SnailAI 的 3 张一致 */
 export const MAX_IMAGES_PER_MESSAGE = 3;
+
+/** 单个附件大小上限（MB），作为后端类型接口不可用时的兜底值 */
+export const MAX_ATTACHMENT_MB = 10;
+
+/** 兜底 accept：类型接口不可用时仍能选到常用文件 */
+export const FALLBACK_ATTACHMENT_ACCEPT =
+  'image/jpeg,image/png,image/webp,.pdf,.docx,.xlsx,.txt,.md,.csv,.html,.json';
 
 /** 未注册类型兜底成中性名，漏配也不会渲染空白卡片 */
 const FALLBACK: AgentContextMeta = { label: '上下文' };

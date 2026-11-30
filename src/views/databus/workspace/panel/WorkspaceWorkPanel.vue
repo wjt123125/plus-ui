@@ -279,6 +279,15 @@
             @open-component="(code: string, name: string) => emit('open-component', code, name)"
             @edit="(code: string, name: string) => emit('health-edit', code, name)"
           />
+          <!-- 资源查看器（2026-11-30）：AI 附件「查看原图/查看文件」与文件卡缩略图共用；
+               同附件单例，pane 自己按 attachmentId 走鉴权接口取流，不把文件本体塞进 tab -->
+          <ResourceViewerPane
+            v-else-if="tab.kind === 'resource-view' && tab.attachmentId"
+            :attachment-id="tab.attachmentId"
+            :file-name="tab.fileName"
+            :mime-type="tab.mimeType"
+            :file-size="tab.fileSize"
+          />
           <SettingsPane
             v-else-if="tab.kind === 'settings'"
             :refresh-token="refreshTokens[tab.key] ?? 0"
@@ -302,7 +311,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import modal from '@/plugins/modal';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import { checkPermi } from '@/utils/permission';
@@ -339,6 +348,10 @@ import ConnectorPackagePane from '../market/ConnectorPackagePane.vue';
 
 defineOptions({ name: 'WorkspaceWorkPanel' });
 
+// 资源查看器整包（viewer 内核 + 两个 preset + 样式）按需异步加载：
+// 只有点开「查看原图/查看文件」才拉，工作台首屏不背这部分体积
+const ResourceViewerPane = defineAsyncComponent(() => import('./ResourceViewerPane.vue'));
+
 /**
  * tab 图标与配色（图标一律走 lucide，离线注入，不用 @element-plus/icons-vue）。
  * 色板对齐 launcherEntries（同一入口在「+」菜单与 tab 上同色，只维护一份口径）；
@@ -373,6 +386,8 @@ const TAB_META: Record<WorkspaceTabKind, { icon: string; color: string }> = {
   'alert-record': { icon: 'lucide:circle-alert', color: '#FF8A5B' },
   // 运行健康（2026-11-26）：启动期失败件诊断页，与告警记录同色系但图标区分（gauge＝运行状态）
   'runtime-health': { icon: 'lucide:gauge', color: '#FF8A5B' },
+  // 资源查看器（2026-11-30）：AI 附件图片/文档共用，图标取照片语义，与详情 tab 的文档语义错开
+  'resource-view': { icon: 'lucide:image', color: '#22B8CF' },
   settings: { icon: 'lucide:settings', color: '#2DD288' },
   // 新建向导（2026-10-21 新建入口收敛，decisions §10）
   create: { icon: 'lucide:file-plus', color: '#2DD288' }
@@ -543,7 +558,9 @@ const STANDALONE_KINDS: WorkspaceTabKind[] = [
   'execution-record',
   'monitor-overview',
   'alert-record',
-  'settings'
+  'settings',
+  // 资源查看器：裸页 /databus/standalone/resource/:id，只带附件身份，同源免登录
+  'resource-view'
 ];
 const tabMenuCanOpenNew = computed(() => STANDALONE_KINDS.includes(tabMenu.kind as WorkspaceTabKind));
 

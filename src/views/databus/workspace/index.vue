@@ -64,6 +64,7 @@
           @agent-rolled-back="onAgentRolledBack"
           @ref-open="onAgentRefOpen"
           @ref-preview="onAgentRefPreview"
+          @open-attachment="onAgentAttachmentOpen"
         />
       </AiAssistantRail>
       <Splitter
@@ -240,6 +241,7 @@ import ContextSelectionBubble from '@/views/databus/workbench/ai/ContextSelectio
 import AiHistoryRail from '@/views/databus/workbench/ai/AiHistoryRail.vue';
 import { HISTORY_MAX_WIDTH, HISTORY_MIN_WIDTH, useAiSessionHistory } from '@/views/databus/workbench/ai/useAiSessionHistory';
 import { type AgentRefItem } from '@/views/databus/workbench/ai/useAgentRefs';
+import type { AgentContextItem } from '@/views/databus/workbench/ai/contextTypes';
 import { useAgentContext } from '@/views/databus/workbench/ai/useAgentContext';
 import { useAgentChat } from '@/views/databus/workbench/ai/useAgentChat';
 import type { AiSession } from '@/views/databus/workbench/ai/ai.types';
@@ -397,7 +399,7 @@ function onTabAction(cmd: TabMenuCommand, key: string) {
 
 /* ---------- 窗口族（§6.4 standalone 逃生 / 全屏 / 专注） ---------- */
 
-/** 锚点 tab ✗kind → standalone 逃生 URL（七管理 kind 全带；编辑态 kind 返回 null 置灰菜单） */
+/** 锚点 tab ✗kind → standalone 逃生 URL（七管理 kind + 资源查看器全带；编辑态 kind 返回 null 置灰菜单） */
 function buildStandaloneUrl(tab: WorkspaceTab): string | null {
   switch (tab.kind) {
     case 'connection-list':
@@ -416,6 +418,16 @@ function buildStandaloneUrl(tab: WorkspaceTab): string | null {
       return '/databus/standalone/alert';
     case 'settings':
       return '/databus/standalone/settings';
+    // 资源查看器：附件主键进路径，文件名/MIME/大小进 query（只影响工具栏展示与渲染器选择）
+    case 'resource-view': {
+      if (tab.attachmentId == null) return null;
+      const q = new URLSearchParams();
+      if (tab.fileName) q.set('fileName', tab.fileName);
+      if (tab.mimeType) q.set('mimeType', tab.mimeType);
+      if (tab.fileSize != null) q.set('size', String(tab.fileSize));
+      const qs = q.toString();
+      return `/databus/standalone/resource/${tab.attachmentId}${qs ? `?${qs}` : ''}`;
+    }
     default:
       return null;
   }
@@ -1170,6 +1182,24 @@ function onAgentRefOpen(item: AgentRefItem) {
     return;
   }
   void openComponentRef(item);
+}
+
+/**
+ * 附件「查看原图 / 查看文件」与文件卡缩略图：在工作台开资源查看 tab。
+ * 同附件单例；tab 只存身份，文件本体由 pane 按 attachmentId 走鉴权接口取。
+ */
+function onAgentAttachmentOpen(item: AgentContextItem) {
+  const media = item.media;
+  if (!media?.attachmentId) {
+    ElMessage.warning('附件还没有落盘，暂时无法查看');
+    return;
+  }
+  wb.openResourceView({
+    attachmentId: media.attachmentId,
+    fileName: item.title,
+    mimeType: media.mimeType,
+    size: media.size
+  });
 }
 
 /**

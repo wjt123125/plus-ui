@@ -1,18 +1,28 @@
 <!--
   文件附件卡（图片 / 文档 / 粘贴文本）：对齐 Trae 的块状文件卡。
   左侧图标块（图片用缩略图，文档用系统彩色文件类型图标），右侧两行「文件名 + 类型 · 大小」；
-  点卡片本体打开详情（评论编辑留在详情浮层），hover 露出删除按钮。
+  点卡片本体打开详情（评论编辑留在详情浮层），点图片缩略图交给宿主开工作台资源查看 tab；hover 露出删除按钮。
   删除只给输入区用：已发消息里的卡片不传 removable，附件随消息一起归档。
 -->
 <template>
-  <div class="file-card" :title="item.title">
+  <div class="file-card" :title="cardTitle">
     <button
       type="button"
       class="file-card__body"
       @click="emit('open', $event.currentTarget as HTMLElement)"
     >
-      <span class="file-card__tile">
-        <img v-if="showThumb" class="file-card__thumb" :src="thumb" alt="" @error="thumbFailed = true" />
+      <span
+        class="file-card__tile"
+        :class="{ 'file-card__tile--zoom': showThumb, 'file-card__tile--parsing': parsing }"
+      >
+        <img
+          v-if="showThumb"
+          class="file-card__thumb"
+          :src="thumb"
+          alt=""
+          @click.stop="emit('preview')"
+          @error="thumbFailed = true"
+        />
         <SvgIcon v-else class="file-card__glyph" :icon-class="glyphIcon" />
       </span>
       <span class="file-card__text">
@@ -20,8 +30,23 @@
           <span class="file-card__stem">{{ fileName }}</span>
           <span v-if="fileExt" class="file-card__ext">.{{ fileExt }}</span>
         </span>
-        <span class="file-card__meta">{{ meta }}</span>
+        <span class="file-card__meta">
+          <span v-if="parsing" class="file-card__skeleton" aria-label="解析中" />
+          <span v-else class="file-card__meta-text" :class="{ 'file-card__meta-text--failed': failed }">
+            {{ failed ? '解析失败' : meta }}
+          </span>
+        </span>
       </span>
+    </button>
+    <button
+      v-if="failed && removable"
+      type="button"
+      class="file-card__retry"
+      title="重试"
+      aria-label="重试"
+      @click.stop="emit('retry')"
+    >
+      <SvgIcon icon-class="lucide:rotate-ccw" />
     </button>
     <button
       v-if="removable"
@@ -37,6 +62,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { buildAgentAttachmentContentUrl } from '@/api/databus/agent';
 import { attachmentExt, attachmentMetaText, type AgentContextItem } from './contextTypes';
 import './fileIcons';
 
@@ -51,8 +77,21 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 带上触发元素，详情浮层贴在这张卡片旁边 */
   open: [anchor: HTMLElement];
+  /** 点缩略图看原图：由宿主在工作台开资源查看 tab */
+  preview: [];
   remove: [];
+  /** 解析失败后重试：只给输入区暂存件，已发消息不重试 */
+  retry: [];
 }>();
+
+/** 解析状态：只有文档会经历 PARSING → READY / FAILED，图片与粘贴文本直接 READY */
+const status = computed(() => props.item.media?.status);
+const parsing = computed(() => status.value === 'PARSING');
+const failed = computed(() => status.value === 'FAILED');
+const failReason = computed(() => props.item.media?.failReason ?? '');
+const cardTitle = computed(() =>
+  failed.value ? `${props.item.title}\n${failReason.value || '解析失败，可点击重试'}` : props.item.title
+);
 
 /**
  * 图标取 vscode-icons（VS Code 官方彩色文件类型图标，见 fileIcons.ts），按扩展名匹配；
@@ -105,8 +144,18 @@ const nameParts = computed(() => {
 });
 const fileName = computed(() => nameParts.value.stem);
 const fileExt = computed(() => nameParts.value.extension);
-const thumb = computed(() => (props.item.type === 'image' ? props.item.media?.accessUrl ?? '' : ''));
-/** 刷新后恢复的图片卡可能拿到已过期的地址：加载失败就退回文件类型图标，不留破图 */
+/**
+ * 缩略图走后端鉴权接口，不直连对象存储：桶是私有的，签名地址 120 秒就过期，
+ * 刷新回放后只有附件 id 可靠。
+ */
+const thumb = computed(() => {
+  if (props.item.type !== 'image') {
+    return '';
+  }
+  const id = props.item.media?.attachmentId;
+  return id ? buildAgentAttachmentContentUrl(id) : '';
+});
+/** 刷新后恢复的图片卡可能已无权读取：加载失败就退回文件类型图标，不留破图 */
 const thumbFailed = ref(false);
 watch(thumb, () => {
   thumbFailed.value = false;
@@ -164,6 +213,13 @@ const glyphIcon = computed(() => {
   height: 32px;
 }
 
+/* 图片缩略图按 40px 见方展示，比图标块略大，缩略图才看得清 */
+.file-card__tile--zoom {
+  width: 40px;
+  height: 40px;
+  cursor: zoom-in;
+}
+
 .file-card__thumb {
   width: 100%;
   height: 100%;
@@ -205,12 +261,92 @@ const glyphIcon = computed(() => {
 }
 
 .file-card__meta {
+  display: flex;
+  min-height: 14px;
+  align-items: center;
   overflow: hidden;
   color: var(--db-ink-muted, #71717a);
   font-size: 11px;
   line-height: 1.3;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.file-card__meta-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 失败态：文字与重试图标同一警示色，别和正常 meta 的灰色混在一起 */
+.file-card__meta-text--failed {
+  color: var(--db-red, #ff3b30);
+}
+
+/* 解析中骨架：一条流动的灰条，比「解析中…」更像占位而不抢注意力 */
+.file-card__skeleton {
+  display: inline-block;
+  width: 72px;
+  height: 8px;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    rgba(120, 120, 128, 0.14) 25%,
+    rgba(120, 120, 128, 0.28) 37%,
+    rgba(120, 120, 128, 0.14) 63%
+  );
+  background-size: 400% 100%;
+  animation: file-card-shimmer 1.2s ease-in-out infinite;
+}
+
+.file-card__tile--parsing {
+  animation: file-card-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes file-card-shimmer {
+  from {
+    background-position: 100% 50%;
+  }
+
+  to {
+    background-position: 0 50%;
+  }
+}
+
+@keyframes file-card-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* 重试：失败态常驻图标钮，hover 走原生 title 提示，不跟删除钮抢右上角 */
+.file-card__retry {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--db-ink-muted, #6e6e73);
+  line-height: 0;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+
+  :deep(svg) {
+    display: block;
+    width: 13px;
+    height: 13px;
+  }
+
+  &:hover {
+    background: var(--db-accent-soft, rgba(120, 120, 128, 0.12));
+    color: var(--db-ink, #1c1c1e);
+  }
 }
 
 /* 删除钮与截图一致：黑色圆底 + 白色叉，浮在右上角，静止隐藏、hover 才出现 */
