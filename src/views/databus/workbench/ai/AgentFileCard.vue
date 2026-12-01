@@ -5,7 +5,7 @@
   删除只给输入区用：已发消息里的卡片不传 removable，附件随消息一起归档。
 -->
 <template>
-  <div class="file-card" :title="cardTitle">
+  <div class="file-card">
     <button
       type="button"
       class="file-card__body"
@@ -88,10 +88,6 @@ const emit = defineEmits<{
 const status = computed(() => props.item.media?.status);
 const parsing = computed(() => status.value === 'PARSING');
 const failed = computed(() => status.value === 'FAILED');
-const failReason = computed(() => props.item.media?.failReason ?? '');
-const cardTitle = computed(() =>
-  failed.value ? `${props.item.title}\n${failReason.value || '解析失败，可点击重试'}` : props.item.title
-);
 
 /**
  * 图标取 vscode-icons（VS Code 官方彩色文件类型图标，见 fileIcons.ts），按扩展名匹配；
