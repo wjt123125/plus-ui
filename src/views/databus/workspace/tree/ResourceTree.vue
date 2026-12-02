@@ -170,32 +170,45 @@
       />
     </el-drawer>
 
-    <!-- 归属移动：链路/自建组件通用（选 0=移出为未归组） -->
-    <el-dialog v-model="moveDialog.visible" title="移动到目录" width="480px" append-to-body class="db-scope">
-      <div class="res-move">
-        <div class="res-move__name">{{ moveDialog.name }}</div>
-        <div class="res-move__from">{{ moveDialog.fromLabel }}</div>
+    <!-- 归属移动：锚定右键的那一行就地展开（单字段选择＝微交互，走锚定冒泡，不再开居中弹窗；选 0=移出为未归组） -->
+    <el-popover
+      :visible="movePop.visible"
+      :virtual-ref="moveAnchor"
+      virtual-triggering
+      trigger="manual"
+      placement="left-start"
+      popper-class="db-scope res-tree__move-pop"
+      :width="320"
+      :persistent="false"
+    >
+      <div v-click-outside="closeMovePop" class="res-move">
+        <div class="res-move__head">
+          <span class="res-move__name">{{ movePop.name }}</span>
+          <span class="res-move__from">{{ movePop.fromLabel }}</span>
+        </div>
+        <!-- teleported=false：下拉留在浮层内，避免点选项被 click-outside 判成「点了外面」 -->
         <el-tree-select
-          v-model="moveDialog.target"
+          v-model="movePop.target"
           :data="moveOptions"
           node-key="value"
           check-strictly
           default-expand-all
+          :teleported="false"
           style="width: 100%"
           placeholder="选择目标目录"
         />
+        <div class="res-move__actions">
+          <el-button size="small" text @click="closeMovePop">取消</el-button>
+          <el-button size="small" type="primary" :loading="movePop.saving" @click="submitMove">确定</el-button>
+        </div>
       </div>
-      <template #footer>
-        <el-button @click="moveDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="moveDialog.saving" @click="submitMove">确定</el-button>
-      </template>
-    </el-dialog>
+    </el-popover>
   </aside>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch, type CSSProperties } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox, ClickOutside as vClickOutside } from 'element-plus';
 import { listChain } from '@/api/databus/chain';
 import type { DatabusChainVo } from '@/api/databus/chain/types';
 import type { CmpProperty } from '@/api/databus/el/types';
@@ -941,6 +954,10 @@ function onNodeContextMenu(event: MouseEvent, data: ResourceTreeNode) {
   }
   const x = Math.max(8, Math.min(event.clientX, window.innerWidth - MENU_W - 8));
   const y = Math.max(8, Math.min(event.clientY, window.innerHeight - MENU_H - 8));
+  // 「移动到目录」气泡锚点＝右键命中的树行：菜单关掉后行还在，浮层贴行展开
+  const el = event.target instanceof HTMLElement ? event.target : null;
+  const row = el?.closest('.tree-node');
+  moveAnchor.value = row instanceof HTMLElement ? row : ((treeRef.value?.$el as HTMLElement | undefined) ?? null);
   menu.value = { visible: true, x, y, node: data };
 }
 
@@ -963,7 +980,7 @@ function favTargetOf(
 function onMenuCommand(command: ResourceMenuCommand, node: ResourceTreeNode) {
   switch (command) {
     case 'move':
-      openMoveDialog(node);
+      openMovePop(node);
       break;
     case 'add-child':
       emit('add-directory', { directoryId: node.directoryId ?? null });
@@ -1093,9 +1110,12 @@ async function removeDirectory(node: ResourceTreeNode) {
   }
 }
 
-/* ---------------- 归属移动（链路/组件通用） ---------------- */
+/* ---------------- 归属移动（链路/组件通用，锚定行内浮层） ---------------- */
 
-const moveDialog = reactive<{
+/** 浮层锚点：右键时捕获的树行 DOM */
+const moveAnchor = ref<HTMLElement | null>(null);
+
+const movePop = reactive<{
   visible: boolean;
   saving: boolean;
   kind: 'chain' | 'component' | 'install';
@@ -1113,52 +1133,60 @@ const moveDialog = reactive<{
   target: 0
 });
 
+/** 保存中不响应「点外面」：失败时浮层留在原地给出错 */
+function closeMovePop(): void {
+  if (movePop.saving) {
+    return;
+  }
+  movePop.visible = false;
+}
+
 const moveOptions = computed<DirOption[]>(() => [
   { value: 0, label: '未归组', children: buildDirOptions(0, new Set<string>()) }
 ]);
 
-function openMoveDialog(node: ResourceTreeNode) {
+function openMovePop(node: ResourceTreeNode) {
   const dir = directories.value.find((d) => String(d.id) === String(node.directoryId));
   // 市场引用叶子：id=安装记录主键（改 install.directory_id，不动源组件）
   if (node.type === DATABUS_RESOURCE_TYPE_MARKET_REF) {
-    moveDialog.kind = 'install';
-    moveDialog.id = node.installId as string | number;
+    movePop.kind = 'install';
+    movePop.id = node.installId as string | number;
   } else if (node.dbId != null) {
     // 组件按 DB 行 id 移动（收藏/最近里的组件条目同样带 dbId）
-    moveDialog.kind = DATABUS_RESOURCE_TYPE_COMPONENT;
-    moveDialog.id = node.dbId;
+    movePop.kind = DATABUS_RESOURCE_TYPE_COMPONENT;
+    movePop.id = node.dbId;
   } else {
-    moveDialog.kind = DATABUS_RESOURCE_TYPE_CHAIN;
-    moveDialog.id = node.chainId as string | number;
+    movePop.kind = DATABUS_RESOURCE_TYPE_CHAIN;
+    movePop.id = node.chainId as string | number;
   }
-  moveDialog.name = node.label;
-  moveDialog.fromLabel = `当前归属：${dir ? dir.directoryName : '未归组'}`;
-  moveDialog.target = dir ? dir.id : 0;
-  moveDialog.visible = true;
+  movePop.name = node.label;
+  movePop.fromLabel = `当前归属：${dir ? dir.directoryName : '未归组'}`;
+  movePop.target = dir ? dir.id : 0;
+  movePop.visible = true;
 }
 
 async function submitMove() {
-  if (moveDialog.id == null) {
+  if (movePop.id == null) {
     return;
   }
-  moveDialog.saving = true;
+  movePop.saving = true;
   try {
-    const target = moveDialog.target;
+    const target = movePop.target;
     const directoryId = target === 0 || target === DATABUS_DIRECTORY_ROOT_ID ? null : target;
-    if (moveDialog.kind === 'install') {
-      await moveInstallDirectory(moveDialog.id, directoryId);
-    } else if (moveDialog.kind === DATABUS_RESOURCE_TYPE_COMPONENT) {
-      await moveComponentToDirectory({ componentId: moveDialog.id, directoryId });
+    if (movePop.kind === 'install') {
+      await moveInstallDirectory(movePop.id, directoryId);
+    } else if (movePop.kind === DATABUS_RESOURCE_TYPE_COMPONENT) {
+      await moveComponentToDirectory({ componentId: movePop.id, directoryId });
     } else {
-      await moveChainToDirectory({ chainId: moveDialog.id, directoryId });
+      await moveChainToDirectory({ chainId: movePop.id, directoryId });
     }
     ElMessage.success('归属已更新');
-    moveDialog.visible = false;
+    movePop.visible = false;
     await reload();
   } catch {
     /* 拦截器已提示 */
   } finally {
-    moveDialog.saving = false;
+    movePop.saving = false;
   }
 }
 
@@ -1846,6 +1874,12 @@ defineExpose({ reload, focusSection });
   flex-direction: column;
   gap: 10px;
 
+  &__head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
   &__name {
     font-size: 14px;
     font-weight: 600;
@@ -1855,6 +1889,12 @@ defineExpose({ reload, focusSection });
   &__from {
     font-size: 12px;
     color: var(--el-text-color-secondary);
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
   }
 }
 

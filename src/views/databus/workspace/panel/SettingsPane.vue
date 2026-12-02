@@ -1,10 +1,10 @@
-<!--
-  设置 pane：左导航 + 右内容，四组：
-  - 告警规则：分页表格 + 类型/状态筛选 + 新增/编辑/删除（AlertRuleForm 弹窗管理）。
+﻿<!--
+  设置 pane：左导航 + 右内容，三组：
   - 通知渠道 / 静默期：后端尚无独立配置接口，占位空态。
   - 系统与偏好：主题切换（复用项目 useDark）、日志保留天数（本地存储）。
-  「告警记录」不在此承载 —— 它已独立成 AlertPane tab。
-  红线：无路由依赖、不 import Layout、不自行 router.push；表单弹窗只在此 pane 内部管（AlertRuleForm）。
+  「告警规则」已独立成 alert-rule-list tab（列表）与 alert-rule-form tab（表单）；
+  「告警记录」已独立成 AlertPane tab。
+  红线：无路由依赖、不 import Layout、不自行 router.push；本 pane 只承载配置项。
 -->
 <template>
   <div class="settings-pane">
@@ -38,137 +38,7 @@
     </aside>
 
     <div class="settings-content">
-      <div v-if="group === 'alert-rule'" class="settings-content__inner">
-        <div class="page-header">
-          <div class="page-title-wrap">
-            <h2 class="page-title">告警规则</h2>
-            <p class="page-subtitle">规则命中后按渠道通知，恢复后自动收线。</p>
-          </div>
-          <div class="header-actions">
-            <el-button
-              v-hasPermi="['databus:alert:add']"
-              type="primary"
-              @click="handleAdd"
-            >
-              <el-icon><Plus /></el-icon>
-              <span>新增规则</span>
-            </el-button>
-          </div>
-        </div>
-
-        <div class="filter-bar">
-          <el-input
-            v-model="ruleQuery.ruleName"
-            class="filter-item"
-            placeholder="规则名称"
-            clearable
-            @keyup.enter="handleRuleQuery"
-            @clear="handleRuleQuery"
-          />
-          <el-select
-            v-model="ruleQuery.ruleType"
-            class="filter-item"
-            placeholder="全部类型"
-            clearable
-            @change="handleRuleQuery"
-          >
-            <el-option
-              v-for="item in ALERT_RULE_TYPE_OPTIONS"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-          <!-- 状态分段：统一走 DbSeg（全局 .db-seg 轨道 + 滑动滑块） -->
-          <DbSeg
-            :options="ENABLED_OPTIONS"
-            :model-value="ruleQuery.enabled"
-            @change="(v) => changeEnabled(String(v))"
-          />
-        </div>
-
-        <div class="table-card">
-          <div v-if="ruleLoading && ruleList.length === 0" class="table-skeleton">
-            <el-skeleton animated :rows="7" />
-          </div>
-          <el-table v-else v-loading="ruleLoading" :data="ruleList">
-            <el-table-column prop="ruleName" label="规则名称" min-width="160" show-overflow-tooltip />
-            <el-table-column label="目标链路" min-width="150" show-overflow-tooltip>
-              <template #default="{ row }"><span class="mono">#{{ row.chainCode }}</span></template>
-            </el-table-column>
-            <el-table-column label="类型" width="130">
-              <template #default="{ row }">
-                <el-tag size="small" effect="plain">{{ ruleTypeLabel(row.ruleType) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="触发条件" min-width="170">
-              <template #default="{ row }">{{ ruleConditionText(row as DatabusAlertRuleVo) }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="84" align="center">
-              <template #default="{ row }">
-                <el-tag :type="row.enabled === FLAG.YES ? 'success' : 'info'" size="small">
-                  {{ row.enabled === FLAG.YES ? '启用' : '停用' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="通知渠道" min-width="150">
-              <template #default="{ row }">
-                <el-tag
-                  v-for="t in notifyTypeList(row.notifyType)"
-                  :key="t"
-                  size="small"
-                  effect="plain"
-                  class="channel-tag"
-                >
-                  {{ notifyTypeLabel(t) }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="130" align="center" fixed="right">
-              <template #default="{ row }">
-                <el-button
-                  v-hasPermi="['databus:alert:edit']"
-                  link
-                  type="primary"
-                  size="small"
-                  @click="handleUpdate(row as DatabusAlertRuleVo)"
-                >
-                  编辑
-                </el-button>
-                <DbConfirmBubble
-                  title="删除确认"
-                  :content="`确认删除告警规则「${row.ruleName}」？已产生的告警记录会保留，便于历史追溯。`"
-                  confirm-text="删除"
-                  danger
-                  @confirm="handleDelete(row as DatabusAlertRuleVo)"
-                >
-                  <el-button
-                    v-hasPermi="['databus:alert:remove']"
-                    link
-                    type="danger"
-                    size="small"
-                  >
-                    删除
-                  </el-button>
-                </DbConfirmBubble>
-              </template>
-            </el-table-column>
-            <template #empty>
-              <el-empty description="暂无告警规则（点「新增规则」创建第一条）" />
-            </template>
-          </el-table>
-        </div>
-
-        <pagination
-          v-show="ruleTotal > 0"
-          v-model:page="ruleQuery.pageNum"
-          v-model:limit="ruleQuery.pageSize"
-          :total="ruleTotal"
-          @pagination="getRuleList()"
-        />
-      </div>
-
-      <div v-else-if="group === 'system-pref'" class="settings-content__inner">
+      <div v-if="group === 'system-pref'" class="settings-content__inner">
         <div class="page-header">
           <div class="page-title-wrap">
             <h2 class="page-title">系统与偏好</h2>
@@ -222,53 +92,34 @@
         <el-empty description="该设置项暂未开放" :image-size="72" />
       </div>
     </div>
-
-    <AlertRuleForm ref="ruleFormRef" @success="getRuleList" />
   </div>
 </template>
 
 <script setup name="SettingsPane" lang="ts">
-import { Plus } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { useDark, useStorage } from '@vueuse/core';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import { useUserStore } from '@/store/modules/user';
-import {
-  ALERT_NOTIFY_TYPE_OPTIONS,
-  ALERT_RULE_TYPE_OPTIONS,
-  delAlertRule,
-  listAlertRule
-} from '@/api/databus/alert';
-import type { DatabusAlertRuleQuery, DatabusAlertRuleVo } from '@/api/databus/alert/types';
-import { useLoading } from '@/hooks/async/useLoading';
-import AlertRuleForm from '@/views/databus/alert/AlertRuleForm.vue';
-import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
-import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
-import { FLAG } from '@/constants/databus';
-import { usePaneRefresh } from '../composables/usePaneRefresh';
 
 /**
  * 设置 pane：左导航 + 右内容。
- * 分组：告警规则（实表）/ 通知渠道（空态）/ 静默期（空态）/ 系统与偏好（主题、保留天数）。
+ * 分组：通知渠道（空态）/ 静默期（空态）/ 系统与偏好（主题、保留天数）。
+ * 告警规则已独立成 alert-rule-list tab（列表）与 alert-rule-form tab（新增/编辑），不再挤在设置里。
  */
-
-const props = defineProps<{ refreshToken?: number }>();
 
 // settings pane 渲染 lucide 图标，需注入子集（幂等，与工作台其它组件共用一次注入）
 useLucideSubset();
 
 const userStore = useUserStore();
 
-/** 左导航分组。告警规则有真实内容；通知渠道/静默期后端尚无独立配置接口，落占位空态。 */
+/** 左导航分组。通知渠道/静默期后端尚无独立配置接口，落占位空态；告警规则已独立成 tab。 */
 const SETTINGS_GROUPS = [
-  { key: 'alert-rule', label: '告警规则', icon: 'lucide:circle-alert' },
   { key: 'notify-channel', label: '通知渠道', icon: 'lucide:send' },
   { key: 'silence-window', label: '静默期', icon: 'lucide:clock' },
   { key: 'system-pref', label: '系统与偏好', icon: 'lucide:settings' }
 ] as const;
 
-const group = ref<string>('alert-rule');
-const ruleFormRef = ref<InstanceType<typeof AlertRuleForm>>();
+const group = ref<string>('system-pref');
 
 /* ------------------------------ 用户卡 ------------------------------ */
 
@@ -319,97 +170,6 @@ const retentionDays = useStorage<number>('databus-retention-days', 30);
 const handleRetentionChange = () => {
   ElMessage.success(`保留天数已设为 ${retentionDays.value} 天`);
 };
-
-const ENABLED_OPTIONS = [
-  { value: '', label: '全部' },
-  { value: FLAG.YES, label: '启用' },
-  { value: FLAG.NO, label: '停用' }
-];
-
-/* ------------------------------ 规则 ------------------------------ */
-
-const ruleList = ref<DatabusAlertRuleVo[]>([]);
-const ruleTotal = ref(0);
-const { loading: ruleLoading, withLoading: withRuleLoading } = useLoading(true);
-
-const ruleQuery = ref<DatabusAlertRuleQuery>({
-  pageNum: 1,
-  pageSize: 10,
-  ruleName: '',
-  chainCode: '',
-  ruleType: '',
-  enabled: ''
-});
-
-const getRuleList = async (silent = false) => {
-  const task = async () => {
-    const res = await listAlertRule(ruleQuery.value);
-    ruleList.value = res.data?.rows ?? [];
-    ruleTotal.value = res.data?.total ?? 0;
-  };
-  // 静默（令牌刷新/轮询）不闪表格 loading，保留当前页数据直到新数据到达
-  if (silent) {
-    await task();
-  } else {
-    await withRuleLoading(task);
-  }
-};
-
-const handleRuleQuery = () => {
-  ruleQuery.value.pageNum = 1;
-  getRuleList();
-};
-
-const changeEnabled = (value: string) => {
-  ruleQuery.value.enabled = value;
-  handleRuleQuery();
-};
-
-const handleAdd = () => {
-  ruleFormRef.value?.openDialog();
-};
-
-const handleUpdate = (row: DatabusAlertRuleVo) => {
-  ruleFormRef.value?.openDialog(row.id);
-};
-
-const handleDelete = async (row: DatabusAlertRuleVo) => {
-  await delAlertRule(row.id as number | string);
-  await getRuleList();
-  ElMessage.success('删除成功');
-};
-
-/* ------------------------------ 展示辅助 ------------------------------ */
-
-const ruleTypeLabel = (type?: string) =>
-  ALERT_RULE_TYPE_OPTIONS.find((item) => item.value === type)?.label ?? type ?? '-';
-
-const ruleConditionText = (row: DatabusAlertRuleVo) => {
-  const window = row.windowMinutes ?? 5;
-  if (row.ruleType === 'CONSECUTIVE_FAILURE') {
-    return `窗口 ${window} 分钟内连续失败 ${row.thresholdCount ?? '-'} 次`;
-  }
-  if (row.ruleType === 'SUCCESS_RATE') {
-    return `窗口 ${window} 分钟内成功率 < ${row.thresholdRate ?? '-'}%`;
-  }
-  return `窗口 ${window} 分钟`;
-};
-
-const notifyTypeList = (notifyType?: string | null) =>
-  (notifyType ?? '')
-    .split(',')
-    .map((t) => t.trim())
-    .filter(Boolean);
-
-const notifyTypeLabel = (type: string) =>
-  ALERT_NOTIFY_TYPE_OPTIONS.find((item) => item.value === type)?.label ?? type;
-
-onMounted(() => {
-  getRuleList();
-});
-
-// 令牌刷新：告警规则是唯一实表数据，外部改动后重取
-usePaneRefresh(props, () => getRuleList(true), { immediate: false });
 </script>
 
 <style lang="scss" scoped>
@@ -571,47 +331,6 @@ usePaneRefresh(props, () => getRuleList(true), { immediate: false });
   margin: 0;
   font-size: 13px;
   color: var(--el-text-color-secondary);
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.filter-item {
-  width: 200px;
-  max-width: 100%;
-}
-
-/* 状态分段样式由全局 .db-seg / .db-seg__item 提供（databus-tabs），此处不再自造 tab 外观 */
-
-.table-card {
-  background: var(--app-surface-bg, #fff);
-  border: 1px solid var(--app-surface-border, #e5e7eb);
-  border-radius: var(--db-r-card, 14px);
-  padding: 8px;
-}
-
-.table-skeleton {
-  padding: 16px 16px 8px;
-}
-
-.mono {
-  font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 12px;
-}
-
-.channel-tag {
-  margin-right: 4px;
 }
 
 /* 系统与偏好：分区块展示（对齐 Trae 设置页） */

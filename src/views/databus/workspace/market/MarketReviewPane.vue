@@ -238,7 +238,7 @@ import { useMarketData } from './useMarketData';
 import { itemColor, itemIcon as itemIconOf, resourceTypeMeta } from './marketDisplay';
 import { usePaneRefresh } from '../composables/usePaneRefresh';
 
-defineOptions({ name: 'MarketReviewTab' });
+defineOptions({ name: 'MarketReviewPane' });
 
 useLucideSubset();
 

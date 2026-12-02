@@ -1,5 +1,7 @@
-<!--
-  告警规则新增/编辑弹窗（多渠道通知版）。
+﻿<!--
+  告警规则新增/编辑 pane（多渠道通知版，kind=alert-rule-form）。
+  容器选型 docs/databus-workspace-tabs.md §2.3：字段多、分组三 tab 属页面级表单，进 tab 常驻；
+  tab 只存 ruleId，回显由 pane 自取；保存后由宿主关闭本 tab 并刷新告警规则列表 tab（alert-rule-list）。
   - 规则类型决定阈值字段：连续失败填「次数阈值」，成功率低于阈值填「下限百分比」，切换时清空另一侧避免脏数据。
   - 通知渠道多选（EMAIL/WEBHOOK/CHAIN），勾选哪个渠道就出现哪个渠道的子表单；提交时组装 notify_config JSON。
   - CHAIN 执行参数按链路 input_params 动态生成表单（text→输入框/number→数字/boolean→开关/object·array→JSON 文本域），
@@ -9,103 +11,95 @@
     parse 后按声明分流回写并收起，切链路自动收起防脱节。
   - 编辑回显走 GET /databus/alert/rule/{id}（列表行字段不全，避免用列表行回填）。
 
-  UI 范式（2026-10-14 对齐 ConnectionForm 的 Vercel/Linear 极简留白）：
-    - 弹窗 520px + modal-class 假无遮罩；label-position="top"
+  UI 范式（对齐 ConnectionForm / SchedulePane 的 Vercel/Linear 极简留白）：
+    - 整页 pane：头部（状态点/标题/启用开关）+ 三 tab 表单 + 底部操作条；label-position="top"
     - el-tabs 3 分组压缩高度：基础（触发条件）/ 通知（渠道+子表单）/ 高级（备注）
-    - header：标题前状态点（绿=启用/灰=停用）+ 右上角 enabled 开关，去掉文字标签
     - 校验失败时按第一个失败字段自动切到所在 tab，避免错误藏在不可见分组里
     - Webhook 签名密钥用 mono 字体（credential 处理，对齐连接表单 Secret）
 -->
 <template>
-  <el-dialog
-    v-model="visible"
-    width="520px"
-    append-to-body
-    destroy-on-close
-    :show-close="false"
-    :close-on-click-modal="true"
-    modal-class="alert-rule-form-mask"
-    class="db-scope alert-rule-form"
-  >
-    <template #header>
-      <div class="alert-rule-form__header">
-        <div class="alert-rule-form__title-wrap">
-          <span class="alert-rule-form__rule">
-            <el-tooltip
-              :content="form.enabled === FLAG.YES ? '已启用' : '已停用'"
-              placement="top"
-              :show-after="200"
-            >
-              <span
-                class="alert-rule-form__status-dot"
-                :class="form.enabled === FLAG.YES ? 'is-enabled' : 'is-disabled'"
-                aria-hidden="true"
-              />
-            </el-tooltip>
-            {{ form.id ? '编辑告警规则' : '新增告警规则' }}
-          </span>
-        </div>
-        <div class="alert-rule-form__enabled" @click.stop>
-          <el-switch v-model="form.enabled" :active-value="FLAG.YES" :inactive-value="FLAG.NO" size="default" />
-        </div>
-      </div>
-    </template>
+  <div class="alert-rule-pane">
+    <header class="alert-rule-pane__head">
+      <el-tooltip
+        :content="form.enabled === FLAG.YES ? '已启用' : '已停用'"
+        placement="top"
+        :show-after="200"
+      >
+        <span
+          class="alert-rule-pane__dot"
+          :class="form.enabled === FLAG.YES ? 'is-enabled' : 'is-disabled'"
+          aria-hidden="true"
+        />
+      </el-tooltip>
+      <span class="alert-rule-pane__title">{{ isEdit ? '编辑告警规则' : '新增告警规则' }}</span>
+      <span v-if="form.chainCode" class="alert-rule-pane__code">#{{ form.chainCode }}</span>
+      <span class="alert-rule-pane__spacer" />
+      <span v-if="dirty" class="alert-rule-pane__dirty">有未保存的改动</span>
+      <el-tooltip content="停用后该规则不再参与评估" placement="top" :show-after="200">
+        <el-switch v-model="form.enabled" :active-value="FLAG.YES" :inactive-value="FLAG.NO" size="default" />
+      </el-tooltip>
+    </header>
 
-    <el-form
-      ref="formRef"
-      v-loading="detailLoading"
-      :model="form"
-      :rules="rules"
-      label-position="top"
-      class="alert-rule-form__body"
-    >
+    <div class="alert-rule-pane__scroll">
+      <!-- 内容列与其它 pane 同口径：全局 .db-pane-inner 限宽居中（对齐 SchedulePane） -->
+      <div v-loading="detailLoading" class="db-pane-inner">
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          label-position="top"
+          class="alert-rule-form__body"
+        >
       <el-tabs v-model="activeTab" class="alert-rule-form__tabs db-tabs">
         <el-tab-pane label="基础" name="basic">
-          <el-form-item label="规则名称" prop="ruleName">
-            <el-input v-model="form.ruleName" maxlength="100" placeholder="如：订单同步链路连续失败" />
-          </el-form-item>
+          <!-- 短字段两两一行：与 SchedulePane 的 Cron + 时区同口径 -->
+          <div class="alert-rule-form__row">
+            <el-form-item label="规则名称" prop="ruleName">
+              <el-input v-model="form.ruleName" maxlength="100" placeholder="如：订单同步链路连续失败" />
+            </el-form-item>
 
-          <el-form-item label="目标链路" prop="chainCode">
-            <el-select
-              v-model="form.chainCode"
-              filterable
-              allow-create
-              default-first-option
-              class="alert-rule-form__chain"
-              :loading="chainLoading"
-              placeholder="选择或输入链路编码"
-            >
-              <el-option
-                v-for="c in chainOptions"
-                :key="String(c.id)"
-                :label="`${c.chainName}（#${c.chainCode}）`"
-                :value="c.chainCode"
-              />
-            </el-select>
-          </el-form-item>
+            <el-form-item label="目标链路" prop="chainCode">
+              <el-select
+                v-model="form.chainCode"
+                filterable
+                allow-create
+                default-first-option
+                class="alert-rule-form__chain"
+                :loading="chainLoading"
+                placeholder="选择或输入链路编码"
+              >
+                <el-option
+                  v-for="c in chainOptions"
+                  :key="String(c.id)"
+                  :label="`${c.chainName}（#${c.chainCode}）`"
+                  :value="c.chainCode"
+                />
+              </el-select>
+            </el-form-item>
+          </div>
 
-          <el-form-item label="规则类型" prop="ruleType">
-            <el-select v-model="form.ruleType" class="alert-rule-form__full" @change="handleTypeChange">
-              <el-option
-                v-for="item in ALERT_RULE_TYPE_OPTIONS"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-          </el-form-item>
+          <div class="alert-rule-form__row">
+            <el-form-item label="规则类型" prop="ruleType">
+              <el-select v-model="form.ruleType" class="alert-rule-form__full" @change="handleTypeChange">
+                <el-option
+                  v-for="item in ALERT_RULE_TYPE_OPTIONS"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
+            </el-form-item>
 
-          <el-form-item label="评估窗口" prop="windowMinutes">
-            <el-input
-              :model-value="form.windowMinutes == null ? '' : String(form.windowMinutes)"
-              placeholder="5"
-              class="alert-rule-form__input-with-unit"
-              @update:model-value="handleNumberUpdate('windowMinutes', $event)"
-            >
-              <template #append>分钟</template>
-            </el-input>
-            <div class="alert-rule-form__hint">每次评估回扫最近该窗口内的执行记录</div>
-          </el-form-item>
+            <el-form-item label="评估窗口" prop="windowMinutes">
+              <el-input
+                :model-value="form.windowMinutes == null ? '' : String(form.windowMinutes)"
+                placeholder="5"
+                @update:model-value="handleNumberUpdate('windowMinutes', $event)"
+              >
+                <template #suffix><span class="alert-rule-form__unit">分钟</span></template>
+              </el-input>
+            </el-form-item>
+          </div>
 
           <el-form-item
             v-if="form.ruleType === 'CONSECUTIVE_FAILURE'"
@@ -115,12 +109,10 @@
             <el-input
               :model-value="form.thresholdCount == null ? '' : String(form.thresholdCount)"
               placeholder="3"
-              class="alert-rule-form__input-with-unit"
               @update:model-value="handleNumberUpdate('thresholdCount', $event)"
             >
-              <template #append>次</template>
+              <template #suffix><span class="alert-rule-form__unit">次</span></template>
             </el-input>
-            <div class="alert-rule-form__hint">窗口内最近该次数的执行全部失败即触发</div>
           </el-form-item>
 
           <el-form-item
@@ -131,48 +123,45 @@
             <el-input
               :model-value="form.thresholdRate == null ? '' : String(form.thresholdRate)"
               placeholder="95"
-              class="alert-rule-form__input-with-unit"
               @update:model-value="handleNumberUpdate('thresholdRate', $event)"
             >
-              <template #append>%</template>
+              <template #suffix><span class="alert-rule-form__unit">%</span></template>
             </el-input>
-            <div class="alert-rule-form__hint">窗口内成功率低于该值即触发（0-100）</div>
           </el-form-item>
         </el-tab-pane>
 
         <el-tab-pane label="通知" name="notify">
+          <!-- 校验错误只挂在渠道组上：子项不再复用 prop，避免同一条错误在每个输入框下重复渲染 -->
           <el-form-item label="通知渠道" prop="notifyType">
             <el-checkbox-group v-model="notifyTypes" class="alert-rule-form__channels" @change="handleChannelsChange">
               <el-checkbox v-for="item in ALERT_NOTIFY_TYPE_OPTIONS" :key="item.value" :value="item.value">
                 {{ item.label }}
               </el-checkbox>
             </el-checkbox-group>
-            <div class="alert-rule-form__hint">触发与恢复都会通知；可多渠道同时发送</div>
           </el-form-item>
 
-          <el-form-item v-if="notifyTypes.includes(ALERT_NOTIFY_TYPE.EMAIL)" label="收件邮箱" prop="notifyType">
+          <el-form-item v-if="notifyTypes.includes(ALERT_NOTIFY_TYPE.EMAIL)" label="收件邮箱">
             <el-input v-model="emailConfig.emails" maxlength="500" placeholder="多个用逗号分隔，如 a@x.com,b@y.com" />
-            <div class="alert-rule-form__hint">未启用邮件服务时只记录不发送</div>
           </el-form-item>
 
           <template v-if="notifyTypes.includes(ALERT_NOTIFY_TYPE.WEBHOOK)">
-            <el-form-item label="回调地址" prop="notifyType">
-              <el-input v-model="webhookConfig.url" maxlength="500" placeholder="https://example.com/alert" />
-              <div class="alert-rule-form__hint">告警事件以 JSON POST 到该地址（连接 5s / 读取 10s 超时）</div>
-            </el-form-item>
-            <el-form-item label="签名密钥（可选）" prop="notifyType" class="alert-rule-form__credential">
-              <el-input
-                v-model="webhookConfig.secret"
-                type="password"
-                show-password
-                maxlength="200"
-                placeholder="留空不签名"
-              />
-              <div class="alert-rule-form__hint">配置后请求头 X-Databus-Signature = HMAC-SHA256(请求体, 密钥)</div>
-            </el-form-item>
+            <div class="alert-rule-form__row">
+              <el-form-item label="回调地址">
+                <el-input v-model="webhookConfig.url" maxlength="500" placeholder="https://example.com/alert" />
+              </el-form-item>
+              <el-form-item label="签名密钥（可选）" class="alert-rule-form__credential">
+                <el-input
+                  v-model="webhookConfig.secret"
+                  type="password"
+                  show-password
+                  maxlength="200"
+                  placeholder="留空不签名"
+                />
+              </el-form-item>
+            </div>
           </template>
 
-          <el-form-item v-if="notifyTypes.includes(ALERT_NOTIFY_TYPE.CHAIN)" label="通知链路" prop="notifyType">
+          <el-form-item v-if="notifyTypes.includes(ALERT_NOTIFY_TYPE.CHAIN)" label="通知链路">
             <el-select
               v-model="chainConfig.chainCode"
               filterable
@@ -189,14 +178,12 @@
                 :value="c.chainCode"
               />
             </el-select>
-            <div class="alert-rule-form__hint">
-              告警时执行该链路，入参为告警事件 JSON。
-            </div>
           </el-form-item>
 
-          <!-- 链路声明入参：按 input_params 动态生成（列表数据即带 inputParams，无需二次拉详情） -->
-          <template v-if="notifyTypes.includes(ALERT_NOTIFY_TYPE.CHAIN)">
-            <el-form-item v-for="def in rootParamDefs" :key="def.key" prop="notifyType">
+          <!-- 链路声明入参：按 input_params 动态生成（列表数据即带 inputParams，无需二次拉详情）；
+               两列流式排布，逐个自动折行 -->
+          <div v-if="notifyTypes.includes(ALERT_NOTIFY_TYPE.CHAIN)" class="alert-rule-form__param-grid">
+            <el-form-item v-for="def in rootParamDefs" :key="def.key">
               <template #label>
                 {{ def.key }}<span v-if="def.required" class="alert-rule-form__req-star" aria-hidden="true">*</span>
               </template>
@@ -218,17 +205,13 @@
               />
               <el-input v-else v-model="paramValues[def.key]" :placeholder="def.placeholder" />
             </el-form-item>
-          </template>
+          </div>
 
-          <el-form-item v-if="notifyTypes.includes(ALERT_NOTIFY_TYPE.CHAIN)" label="附加参数（可选）" prop="notifyType">
+          <el-form-item v-if="notifyTypes.includes(ALERT_NOTIFY_TYPE.CHAIN)" label="附加参数（可选）">
             <div class="alert-rule-form__extra">
               <div v-for="(row, i) in extraParams" :key="i" class="alert-rule-form__extra-row">
                 <el-input v-model="row.key" placeholder="参数名" class="alert-rule-form__extra-key" />
-                <el-input
-                  v-model="row.value"
-                  class="alert-rule-form__extra-value"
-                  placeholder='值；对象写 JSON，如 {"password":"x"}'
-                />
+                <el-input v-model="row.value" class="alert-rule-form__extra-value" placeholder="值（对象用 JSON）" />
                 <el-button link type="danger" class="alert-rule-form__extra-del" @click="extraParams.splice(i, 1)">删除</el-button>
               </div>
               <!-- 操作行：左下增量加行，右下切 JSON 导入视图 -->
@@ -248,37 +231,43 @@
                 />
                 <div class="alert-rule-form__json-actions">
                   <el-button size="small" type="primary" @click="applyJsonToForm">应用到表单</el-button>
-                  <span class="alert-rule-form__hint">收起会丢弃未应用的编辑</span>
                 </div>
               </template>
             </div>
-            <div v-if="nestedParamPaths.length" class="alert-rule-form__hint">
-              本链路另有嵌套入参 {{ nestedParamPaths.join('、') }}：params 只补顶层键，请在附加参数以对象值补齐（键取首段，如 $.request.password → 参数名 request、值 {"password":"x"}）
-            </div>
-            <div class="alert-rule-form__hint" v-pre>
-              执行参数会并入告警事件（事件已有字段优先）；值支持 {{ $.ruleName }} 这类模板求值
-            </div>
+            <div v-if="nestedParamPaths.length" class="alert-rule-form__hint">嵌套入参请在附加参数中补对象值</div>
           </el-form-item>
         </el-tab-pane>
 
         <el-tab-pane label="高级" name="advanced">
           <el-form-item label="备注" prop="remark">
-            <el-input v-model="form.remark" type="textarea" :rows="6" maxlength="500" placeholder="请输入备注" />
+            <el-input v-model="form.remark" type="textarea" :rows="4" maxlength="500" placeholder="请输入备注" />
           </el-form-item>
         </el-tab-pane>
       </el-tabs>
     </el-form>
-
-    <template #footer>
-      <div class="alert-rule-form__footer">
-        <el-button @click="visible = false">取 消</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">确 定</el-button>
       </div>
-    </template>
-  </el-dialog>
+    </div>
+
+    <footer class="alert-rule-pane__footer">
+      <span class="hint">保存后立即生效，规则按评估窗口回扫执行记录。</span>
+      <span class="alert-rule-pane__spacer" />
+      <DbConfirmBubble
+        v-if="dirty"
+        title="放弃修改"
+        content="当前修改尚未保存，返回列表后本次编辑将丢失。"
+        confirm-text="放弃"
+        danger
+        @confirm="emit('close')"
+      >
+        <el-button>取 消</el-button>
+      </DbConfirmBubble>
+      <el-button v-else @click="emit('close')">取 消</el-button>
+      <el-button type="primary" :loading="submitting" @click="handleSubmit">确 定</el-button>
+    </footer>
+  </div>
 </template>
 
-<script setup lang="ts" name="AlertRuleForm">
+<script setup lang="ts" name="AlertRuleFormPane">
 import { EditPen, Fold } from '@element-plus/icons-vue';
 import {
   ALERT_NOTIFY_TYPE_OPTIONS,
@@ -292,15 +281,28 @@ import type { ChainInputType } from '@/api/databus/chain/types';
 import { useChainOptions } from '@/views/databus/editor/composables/useChainOptions';
 import JsonCodeEditor from '@/views/databus/editor/components/common/JsonCodeEditor.vue';
 import { ALERT_NOTIFY_TYPE, FLAG } from '@/constants/databus';
+import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import modal from '@/plugins/modal';
 
 /**
- * 告警规则新增/编辑弹窗。父组件持 ref，调用 openDialog() 新增、openDialog(id) 编辑，成功后 emit('success')。
+ * 告警规则新增/编辑 pane（kind=alert-rule-form）。
+ * 列表在 alert-rule-list tab，「新增/编辑」打开独立表单 tab（对齐「连接列表 + 连接表单」模式）；
+ * tab 只存 ruleId，回显由 pane 自取，刷新后可独立恢复。
  */
 
-const emit = defineEmits<{ (e: 'success'): void }>();
+const props = defineProps<{
+  /** 规则 id；空为新增 */
+  ruleId?: number | string;
+  /** 宿主自增触发重载 */
+  refreshToken?: number;
+}>();
 
-const visible = ref(false);
+const emit = defineEmits<{
+  (e: 'saved'): void;
+  (e: 'close'): void;
+  (e: 'dirty-change', dirty: boolean): void;
+}>();
+
 const detailLoading = ref(false);
 const submitting = ref(false);
 const formRef = ref<ElFormInstance>();
@@ -321,7 +323,9 @@ const buildInitFormData = (): DatabusAlertRuleBo => ({
 
 const form = ref<DatabusAlertRuleBo>(buildInitFormData());
 
-/** 当前激活的 tab；openDialog 时重置到「基础」，避免上次切到别的 tab 后新增仍停留原地 */
+const isEdit = computed(() => form.value.id != null);
+
+/** 当前激活的 tab；载入时重置到「基础」，避免上次停在高分组后新增仍停留原地 */
 const activeTab = ref<'basic' | 'notify' | 'advanced'>('basic');
 
 /** 字段 → tab 映射：校验失败时按第一个失败字段自动切 tab */
@@ -670,7 +674,7 @@ const rules = {
   notifyType: [{ validator: validateNotifyChannels, trigger: 'change' }]
 };
 
-/** el-input #append 需手动把字符串写回 number；空串→undefined */
+/** 单位收进输入框 suffix（同 CronExpressionField），保持输入框视觉完整 */
 function handleNumberUpdate(field: 'windowMinutes' | 'thresholdCount' | 'thresholdRate', value: string) {
   if (value === '') {
     form.value[field] = undefined;
@@ -702,28 +706,77 @@ function handleChannelsChange() {
   formRef.value?.validateField('notifyType').catch(() => {});
 }
 
-async function openDialog(id?: number | string) {
+/** 脏状态基线：表单 + 各渠道子表单的快照，与当前快照不等即为脏 */
+const dirty = ref(false);
+/** null=尚未完成初次基线（mount 初始化期间不上报，避免瞬时脏误报闪跳） */
+let baseline: string | null = null;
+
+/** JSON 导入区是临时视图，不进快照：展开/收起/未应用的编辑不算脏 */
+function snapshot(): string {
+  return JSON.stringify({
+    form: form.value,
+    notifyTypes: notifyTypes.value,
+    email: emailConfig,
+    webhook: webhookConfig,
+    chain: chainConfig,
+    params: paramValues,
+    extra: extraParams
+  });
+}
+
+function markBaseline() {
+  baseline = snapshot();
+  dirty.value = false;
+  emit('dirty-change', false);
+}
+
+watch(
+  () => snapshot(),
+  (val) => {
+    if (baseline === null) {
+      return;
+    }
+    const next = val !== baseline && !detailLoading.value;
+    if (next !== dirty.value) {
+      dirty.value = next;
+      emit('dirty-change', next);
+    }
+  }
+);
+
+/** 复位为新增表单并（编辑态）拉详情回显 */
+async function load() {
+  // 复位期间置空基线：watch 跳过上报，避免旧基线对比新表单造成脏点闪跳
+  baseline = null;
   form.value = buildInitFormData();
   syncChannelState(ALERT_NOTIFY_TYPE.EMAIL, '');
   activeTab.value = 'basic';
-  const isEdit = id !== undefined && id !== null && id !== '';
-  visible.value = true;
-  ensureChainOptions().catch(() => {});
-  if (!isEdit) {
+  // 链路列表先就绪再回填：否则 rootParamDefs 迟到触发的参数归位会改快照、把基线误判成脏
+  const chainReady = ensureChainOptions().catch(() => {});
+  if (props.ruleId == null || props.ruleId === '') {
+    void chainReady;
+    await nextTick();
+    markBaseline();
     return;
   }
   detailLoading.value = true;
   try {
-    const { data } = await getAlertRule(id);
+    await chainReady;
+    const { data } = await getAlertRule(props.ruleId);
     form.value = { ...buildInitFormData(), ...data };
     syncChannelState(data.notifyType, data.notifyConfig);
+    await nextTick();
+    markBaseline();
   } catch {
     // 错误提示由 request 拦截器统一弹出
-    visible.value = false;
   } finally {
     detailLoading.value = false;
   }
 }
+
+onMounted(load);
+
+watch(() => [props.ruleId, props.refreshToken], load);
 
 function handleSubmit() {
   formRef.value?.validate(async (valid: boolean, invalidFields?: Record<string, unknown>) => {
@@ -746,50 +799,106 @@ function handleSubmit() {
         await addAlertRule(form.value);
       }
       modal.msgSuccess(isEdit ? '修改成功' : '新增成功');
-      visible.value = false;
-      emit('success');
+      markBaseline();
+      emit('saved');
     } finally {
       submitting.value = false;
     }
   });
 }
-
-defineExpose({ openDialog });
 </script>
 
 <style lang="scss" scoped>
+/* pane 壳与 SchedulePane 同口径（2026-12-02 对齐）：头部条 + 居中内容列 + 底部操作条 */
+.alert-rule-pane {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.alert-rule-pane__head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5);
+}
+
+.alert-rule-pane__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary, #1d2129);
+  white-space: nowrap;
+}
+
+.alert-rule-pane__code {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.alert-rule-pane__spacer {
+  flex: 1;
+}
+
+.alert-rule-pane__dirty {
+  font-size: 12px;
+  color: var(--el-color-warning, #e6a23c);
+}
+
+.alert-rule-pane__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.alert-rule-pane__dot.is-enabled {
+  background-color: var(--el-color-success);
+  box-shadow: 0 0 0 3px var(--el-color-success-light-9);
+}
+
+.alert-rule-pane__dot.is-disabled {
+  background-color: var(--el-text-color-placeholder);
+  box-shadow: 0 0 0 3px var(--el-fill-color);
+}
+
+.alert-rule-pane__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.alert-rule-pane__footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  border-top: 1px solid var(--el-border-color-lighter, #ebeef5);
+}
+
+.hint {
+  margin-left: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
 .alert-rule-form {
-  :deep(.el-dialog__header) {
-    margin-right: 0;
-  }
-
-  :deep(.el-dialog__body) {
-    padding-top: 8px;
-    padding-bottom: 4px;
-  }
-
-  :deep(.el-dialog__footer) {
-    padding-top: 4px;
-  }
-
-  &__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-  }
-
-  &__enabled {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
-  }
-
   &__body {
     :deep(.el-form-item) {
-      margin-bottom: 10px;
+      margin-bottom: 18px;
+    }
+
+    /* 校验反馈只留红框：错误文案不占位、不叠加，保持表单简洁 */
+    :deep(.el-form-item__error) {
+      display: none;
     }
 
     :deep(.el-form-item__label) {
@@ -804,36 +913,26 @@ defineExpose({ openDialog });
     }
   }
 
-  &__title-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-  }
+  /* 两列一行（同 SchedulePane 的 Cron + 时区）：短字段不再各占一行 */
+  &__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
 
-  &__rule {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-    letter-spacing: 0.1px;
-  }
-
-  &__status-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    transition: background-color 0.2s ease, box-shadow 0.2s ease;
-
-    &.is-enabled {
-      background-color: var(--el-color-success);
-      box-shadow: 0 0 0 3px var(--el-color-success-light-9);
+    > .el-form-item {
+      flex: 1 1 0;
+      min-width: 0;
     }
+  }
 
-    &.is-disabled {
-      background-color: var(--el-text-color-placeholder);
-      box-shadow: 0 0 0 3px var(--el-fill-color);
+  /* 动态入参：两列流式，奇数个时末项占半列 */
+  &__param-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+
+    > .el-form-item {
+      width: calc(50% - 8px);
     }
   }
 
@@ -914,14 +1013,12 @@ defineExpose({ openDialog });
     }
   }
 
-  &__input-with-unit {
-    :deep(.el-input-group__append) {
-      min-width: 56px;
-      padding: 0 12px;
-      font-size: 13px;
-      color: var(--el-text-color-secondary);
-      background-color: var(--el-fill-color-light);
-    }
+  /* 单位作为 suffix 收进同一个输入框，不另起灰块（对齐 CronExpressionField） */
+  &__unit {
+    padding-left: 6px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    line-height: 1;
   }
 
   &__hint {
@@ -935,28 +1032,13 @@ defineExpose({ openDialog });
   &__tabs {
     :deep(.el-tab-pane) {
       padding: 0 2px;
-      /* 以最高的「基础」tab 实际高度为基准兜底：切 tab 弹窗高度不再跳变
-        （勾满 CHAIN 的通知 tab 内容更高属正常撑开，常规切换不缩放） */
-      min-height: 352px;
 
       .el-form-item:last-child {
         margin-bottom: 0;
       }
     }
   }
-
-  &__footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
 }
 </style>
 
-<style>
-/* 假无遮罩:保留 modal 元素以拦截外部点击(close-on-click-modal 生效),但背景透明看起来像无遮罩。
-   class 名特定(alert-rule-form-mask),不影响其他 dialog。 */
-.alert-rule-form-mask {
-  background: transparent;
-}
-</style>
+

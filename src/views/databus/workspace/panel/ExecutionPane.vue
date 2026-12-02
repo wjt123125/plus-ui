@@ -82,6 +82,20 @@
               clearable
               @change="handleDateChange"
             />
+            <el-select
+              v-model="queryParams.triggerSource"
+              class="source-select"
+              clearable
+              placeholder="全部来源"
+              @change="handleTriggerChange"
+            >
+              <el-option
+                v-for="o in TRIGGER_OPTIONS"
+                :key="o.value"
+                :label="o.label"
+                :value="o.value"
+              />
+            </el-select>
           </div>
 
           <!-- 状态分段：统一走 DbSeg（全局 .db-seg 轨道 + 滑动滑块） -->
@@ -118,6 +132,9 @@
                   <div class="db-row__line">
                     <span class="db-row__name db-mono">#{{ row.chainCode }}</span>
                     <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+                    <el-tag v-if="row.triggerSource" type="info" effect="plain" size="small">
+                      {{ triggerLabel(row.triggerSource) }}
+                    </el-tag>
                   </div>
                   <div
                     class="db-row__summary"
@@ -230,6 +247,8 @@ const emit = defineEmits<{
   (e: 'open', recordId: number | string, title?: string): void;
   /** 非 embedded：请求宿主刷新执行列表 tab */
   (e: 'refresh'): void;
+  /** 非 embedded：打开「手动执行」tab（不再弹窗）；embedded 独立窗口无 tab 容器，仍走本地弹窗 */
+  (e: 'manual-execute'): void;
 }>();
 
 interface StatusOption {
@@ -243,6 +262,21 @@ const STATUS_OPTIONS: StatusOption[] = [
   { value: EXECUTION_STATUS.FAILED, label: '失败' },
   { value: EXECUTION_STATUS.RUNNING, label: '进行中' }
 ];
+
+/** 触发来源选项（与后端 TriggerSourceEnum 对齐；定时调度来源为本轮新增） */
+const TRIGGER_OPTIONS: StatusOption[] = [
+  { value: 'MANUAL', label: '手动执行' },
+  { value: 'SCHEDULED', label: '定时调度' },
+  { value: 'API', label: '接口调用' },
+  { value: 'ALERT', label: '告警通知' }
+];
+
+const TRIGGER_LABELS: Record<string, string> = {
+  MANUAL: '手动执行',
+  SCHEDULED: '定时调度',
+  API: '接口调用',
+  ALERT: '告警通知'
+};
 
 const dateShortcuts = [
   {
@@ -348,6 +382,12 @@ const handleDateChange = (val: [string, string] | null) => {
   handleQuery();
 };
 
+/** 来源筛选：el-select 清空给空串，统一归一成 undefined，避免把空串当精确条件 */
+const handleTriggerChange = (val?: string) => {
+  queryParams.value.triggerSource = val || undefined;
+  handleQuery();
+};
+
 /**
  * 链路选择/自由输入变化（el-select filterable + allow-create）：
  * 选中建议项 → 值为精确 chainCode；手动输入回车创建 → 值为编码片段走后端 LIKE。
@@ -358,8 +398,16 @@ const handleChainChange = (val: string | undefined) => {
   handleQuery();
 };
 
+/**
+ * 手动执行入口：工作台 tab 宿主上抛开 manual-exec:new tab；
+ * 独立窗口（embedded）没有 tab 容器，保留弹窗作为兜底。
+ */
 const handleManualExecute = () => {
-  executeDialogVisible.value = true;
+  if (props.embedded) {
+    executeDialogVisible.value = true;
+    return;
+  }
+  emit('manual-execute');
 };
 
 /** 保留期清理：就地气泡确认后调手动端点（与凌晨定时任务同入口），报删除行数并刷新 */
@@ -429,6 +477,9 @@ const statusLabel = (status: string) => {
   if (status === EXECUTION_STATUS.RUNNING) return '进行中';
   return status;
 };
+
+/** 触发来源展示名（未知来源原样透出，避免历史数据被吞） */
+const triggerLabel = (source: string) => TRIGGER_LABELS[source] ?? source;
 
 /** 行首状态图标（子集见 useLucideSubset，勿写未注入的图标名） */
 const statusIcon = (status: string) => {
@@ -654,8 +705,8 @@ watch(
   -webkit-backdrop-filter: var(--db-glass-filter);
 }
 
-.chain-select {
-  width: 320px;
+.chain-select,
+.source-select {
   max-width: 100%;
 
   :deep(.el-select__wrapper) {
@@ -664,6 +715,14 @@ watch(
     box-shadow: 0 0 0 1.5px var(--el-border-color, #e8eaec) inset;
     transition: box-shadow 0.2s ease;
   }
+}
+
+.chain-select {
+  width: 320px;
+}
+
+.source-select {
+  width: 160px;
 }
 
 /* el-option 内容在本 SFC 模板内编译（自带 scope id），下拉虽 teleport 到 body 仍可命中，故不用 :deep */

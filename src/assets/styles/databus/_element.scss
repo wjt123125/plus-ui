@@ -126,6 +126,13 @@
 .db-scope .el-button--primary:not(.is-disabled):hover {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
 }
+/* 文字/链接型 primary 没有填充底色：文字色不能沿用上面的 on-accent（白色），否则白字压白底 */
+.db-app .el-button--primary.is-text,
+.db-app .el-button--primary.is-link,
+.db-scope .el-button--primary.is-text,
+.db-scope .el-button--primary.is-link {
+  --el-button-text-color: var(--db-accent);
+}
 
 /* —— 输入 / 选择器：0.5px 内描边 —— */
 .db-app .el-input__wrapper,

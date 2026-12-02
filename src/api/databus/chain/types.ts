@@ -164,6 +164,64 @@ export interface ChainPublishResultVo {
 }
 
 /**
+ * 链路定时调度配置入参，与后端 org.dromara.databus.domain.bo.DatabusChainScheduleBo 对齐。
+ * 保存与预览共用：保存时 chainId 由路径提供，预览只取 cronExpression + timezone。
+ */
+export interface ChainScheduleBo {
+  /** Cron 表达式（Spring 6 段，秒在前；5 段自动补秒） */
+  cronExpression: string;
+  /** Cron 解释时区（空值按 Asia/Shanghai 处理） */
+  timezone?: string;
+  /** 启停（1启用 0停用） */
+  enabled?: string;
+  /** 调度入参 JSON（按链路最新 inputParams 定义校验必填） */
+  inputParams?: string;
+  /** 备注 */
+  remark?: string;
+}
+
+/**
+ * 链路定时调度配置视图对象，与后端 org.dromara.databus.domain.vo.DatabusChainScheduleVo 对齐。
+ * 时间为 UTC 墙钟（后端统一 utc_timestamp），展示时只做字符串替换不做时区换算。
+ */
+export interface ChainScheduleVo {
+  /** 主键 id */
+  id?: number | string;
+  /** 链路 id */
+  chainId?: number | string;
+  /** 链路编码 */
+  chainCode?: string;
+  /** Cron 表达式 */
+  cronExpression?: string;
+  /** Cron 解释时区 */
+  timezone?: string;
+  /** 启停（1启用 0停用） */
+  enabled?: string;
+  /** 错过策略（本期只支持 SKIP） */
+  misfirePolicy?: string;
+  /** 调度入参 JSON */
+  inputParams?: string;
+  /** 下次计划触发时间（UTC 墙钟） */
+  nextFireTime?: string;
+  /** 上次计划触发时间（UTC 墙钟） */
+  lastFireTime?: string;
+  /** 上次实际开始执行时间（UTC 墙钟） */
+  lastStartTime?: string;
+  /** 上次执行记录 id（OFF 档为空） */
+  lastRecordId?: number | string | null;
+  /** 上次触发结果（RUNNING/SUCCESS/FAILED/SKIPPED_*） */
+  lastResult?: string;
+  /** 版本号（保存时乐观锁） */
+  version?: number;
+  /** 备注 */
+  remark?: string;
+  /** 创建时间 */
+  createTime?: string;
+  /** 更新时间 */
+  updateTime?: string;
+}
+
+/**
  * 链路管理页顶部统计块，与后端 org.dromara.databus.domain.vo.ChainStatsVo 对齐。
  * 分页 list 无法前端聚合准确计数，故后端补轻量统计接口。
  */

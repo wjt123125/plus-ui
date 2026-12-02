@@ -43,6 +43,8 @@ export const CONNECTION_LIST_KEY = 'connection:list';
 export const EXECUTION_LIST_KEY = 'execution:list';
 export const MONITOR_OVERVIEW_KEY = 'monitor:overview';
 export const ALERT_RECORD_KEY = 'alert:record';
+/** 告警规则列表（全局单例；表单仍按规则 id 单例） */
+export const ALERT_RULE_LIST_KEY = 'alert:rule-list';
 /** 运行健康：库存脚本件启动期编译/注册状态（全局单例诊断页） */
 export const RUNTIME_HEALTH_KEY = 'runtime:health';
 export const SETTINGS_KEY = 'settings';
@@ -87,6 +89,21 @@ export function connectionFormKey(id: number | 'new'): string {
 }
 export function executionRecordKey(id: number | string): string {
   return `execution:record:${id}`;
+}
+/** 定时调度 tab key（同链路单例，2026-12-02 由树右键弹窗改 tab） */
+export function scheduleKey(chainId: number | string): string {
+  return `schedule:${chainId}`;
+}
+/**
+ * 手动执行 tab key（2026-12-02 由弹窗改 tab）：
+ * 锁定链路的树右键入口按链单例；记录页「手动执行」不带链，用 new 全局单例。
+ */
+export function manualExecKey(chainId?: number | string): string {
+  return chainId == null ? 'manual-exec:new' : `manual-exec:${chainId}`;
+}
+/** 告警规则表单 tab key（同规则单例；新增用 new） */
+export function alertRuleFormKey(ruleId?: number | string): string {
+  return ruleId == null || ruleId === '' ? 'alert-rule-form:new' : `alert-rule-form:${ruleId}`;
 }
 /** 资源查看 tab key（同附件单例，图片/文档共用）；雪花 id 是字符串，拼 key 前不要转 Number */
 export function resourceViewKey(attachmentId: number | string): string {
@@ -501,6 +518,75 @@ export function useWorkspaceTabs() {
     });
   }
 
+  /**
+   * 打开/聚焦定时调度 tab（kind schedule，同链路单例）。
+   * tab 只存 chainId，链路名称/状态由 pane 自取——刷新恢复后也能独立渲染。
+   */
+  function openSchedule(chainId: number | string, title?: string): string {
+    const key = scheduleKey(chainId);
+    const existed = wb.tabs.value.find((t) => t.key === key);
+    if (existed && title) {
+      existed.title = title; // 链路可能已改名，聚焦时顺手刷新
+    }
+    return wb.open({
+      key,
+      kind: 'schedule',
+      title: title ?? '定时调度',
+      code: '',
+      chainId,
+      dirty: false
+    });
+  }
+
+  /**
+   * 打开/聚焦手动执行 tab（kind manual-exec）。
+   * 带 chainId＝树右键锁链单例；不带＝记录页入口（manual-exec:new 全局单例，现场选链）。
+   */
+  function openManualExec(chainId?: number | string, title?: string): string {
+    return wb.open({
+      key: manualExecKey(chainId),
+      kind: 'manual-exec',
+      title: title ? `手动执行 · ${title}` : '手动执行',
+      code: '',
+      chainId,
+      dirty: false
+    });
+  }
+
+  /**
+   * 打开/聚焦告警规则表单 tab（kind alert-rule-form，同规则单例）。
+   * 不带 id＝新增（alert-rule-form:new）；编辑态聚焦时顺手刷新标题。pane 自取详情回显。
+   */
+  function openAlertRuleForm(ruleId?: number | string, title?: string): string {
+    const key = alertRuleFormKey(ruleId);
+    const existed = wb.tabs.value.find((t) => t.key === key);
+    if (existed && title) {
+      existed.title = title;
+    }
+    return wb.open({
+      key,
+      kind: 'alert-rule-form',
+      title: title ?? (ruleId == null ? '新增告警规则' : '编辑告警规则'),
+      code: '',
+      ruleId,
+      dirty: false
+    });
+  }
+
+  /**
+   * 打开/聚焦告警规则列表 tab（kind alert-rule-list，全局单例）。
+   * 新增/编辑仍走 openAlertRuleForm 开表单 tab；列表靠 refreshToken 回读。
+   */
+  function openAlertRules(): string {
+    return wb.open({
+      key: ALERT_RULE_LIST_KEY,
+      kind: 'alert-rule-list',
+      title: '告警规则',
+      code: '',
+      dirty: false
+    });
+  }
+
   /** 打开/聚焦监控大盘 tab（全局单例） */
   function openMonitorOverview(): string {
     return wb.open({
@@ -512,7 +598,7 @@ export function useWorkspaceTabs() {
     });
   }
 
-  /** 打开/聚焦告警记录 tab（全局单例；规则已收进 settings tab） */
+  /** 打开/聚焦告警记录 tab（全局单例；规则列表已独立成 alert-rule-list tab） */
   function openAlertRecord(): string {
     return wb.open({
       key: ALERT_RECORD_KEY,
@@ -700,6 +786,10 @@ export function useWorkspaceTabs() {
     openConnectionForm,
     openExecutionList,
     openExecutionRecord,
+    openSchedule,
+    openManualExec,
+    openAlertRuleForm,
+    openAlertRules,
     openMonitorOverview,
     openAlertRecord,
     openRuntimeHealth,

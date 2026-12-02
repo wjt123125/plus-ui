@@ -98,9 +98,10 @@ export const constantRoutes: RouteRecordRaw[] = [
         meta: { noCache: true }
       },
       {
-        path: 'settings',
-        component: () => import('@/views/databus/standalone/settings.vue'),
-        name: 'DatabusStandaloneSettings',
+        // 告警规则页：工作台 alert-rule-list tab 右键「新窗体」的落点，复用 AlertRulePane 的 embedded 模式
+        path: 'alert-rule',
+        component: () => import('@/views/databus/standalone/alertRule.vue'),
+        name: 'DatabusStandaloneAlertRule',
         meta: { noCache: true }
       },
       {

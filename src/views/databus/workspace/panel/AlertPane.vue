@@ -2,7 +2,7 @@
   告警记录 pane（2026-10-20 管理页 tab 化，databus-workspace-tabs.md §10 步骤4）。
   平移自原 alert/index.vue 的「告警记录」页签：只读历史告警（状态/类型/时间区间筛选），
   行内展示通知结果与恢复时间；「立即评估」入口随页头一起搬来。
-  告警规则的 CRUD 已收进设置 tab 的「告警规则」组（SettingsPane），此处不再承载。
+  告警规则的 CRUD 已独立为 alert-rule-list tab（列表）与 alert-rule-form tab（表单），此处不再承载。
   红线：无路由依赖、不 import Layout、不自行 router.push。
 -->
 <template>

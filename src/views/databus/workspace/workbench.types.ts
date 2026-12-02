@@ -15,7 +15,7 @@ import type { ChainFormSuccessPayload } from '../chain/ChainFormBody.vue';
  * （组件库 grid 已废 2026-10-18；连接器包查看 2026-10-29 由弹窗 tab 化；
  *   物料管理 2026-10-30 由 MarketPane 内部 view/scope 双 ref 提为独立 tab；
  *   物料上架 2026-11-01 由管理 pane 内部弹窗提为独立 tab）
- * + 连接列表/连接对象 / 执行列表/执行记录 / 监控大盘 / 告警记录 / 设置（七值，key 规则见 §4.1）
+ * + 连接列表/连接对象 / 执行列表/执行记录 / 监控大盘 / 告警记录 / 告警规则列表/表单 / 设置（key 规则见 §4.1）
  */
 export type WorkspaceTabKind =
   | 'canvas'
@@ -37,6 +37,14 @@ export type WorkspaceTabKind =
   | 'connection-form'
   | 'execution-list'
   | 'execution-record'
+  // 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，同链路单例
+  | 'schedule'
+  // 手动执行（2026-12-02 由弹窗改 tab）：树右键锁定链路单例，记录页入口为 manual-exec:new
+  | 'manual-exec'
+  // 告警规则表单：新增/编辑各开表单 tab
+  | 'alert-rule-form'
+  // 告警规则列表（全局单例，风格对齐连接管理）
+  | 'alert-rule-list'
   | 'monitor-overview'
   | 'alert-record'
   // 运行健康（2026-11-26）：库存脚本件启动期编译/注册状态。诊断页独立成 tab，
@@ -115,6 +123,8 @@ export interface WorkspaceTab extends WorkbenchTab {
   filetype?: CreateFileType;
   /** connection-form：连接主键（新建为 'new'） */
   formId?: number | 'new';
+  /** alert-rule-form：规则主键；空为新增（同 id 单例） */
+  ruleId?: number | string;
   /** execution-record：执行记录主键（雪花 id 超 2^53，故与 VO 同宽用字符串兜底） */
   recordId?: number | string;
   /** resource-view：后端附件主键（雪花 id 超 2^53，后端下发字符串，原样透传不要转 Number） */
@@ -178,6 +188,8 @@ export type LauncherCommand =
   | 'admin-execution'
   | 'admin-monitor'
   | 'admin-alert'
+  // 告警规则列表（管理区入口）
+  | 'admin-rule'
   // 运行健康（2026-11-26）：库存脚本件启动期失败件的诊断入口
   | 'admin-health'
   | 'admin-settings';
@@ -281,6 +293,7 @@ export type ResourceMenuCommand =
   | 'publish-chain'
   | 'offline-chain'
   | 'execute-chain'
+  | 'schedule-chain'
   | 'delete-chain'
   // 组件
   | 'view-component'

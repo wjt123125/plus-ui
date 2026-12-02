@@ -1,7 +1,7 @@
 <!--
   连接器包查看 tab 面板（工作台 kind `connector-package`，审核「看得见」§2.3）。
   2026-10-29 由 ConnectorPackageDialog 弹窗 tab 化：已装治理行（MarketPane）与物料审核 tab
-  （MarketReviewTab）两处「查看」按钮共用本 pane，两处审核者对同一个 zip 看同一份清单。
+  （MarketReviewPane）两处「查看」按钮共用本 pane，两处审核者对同一个 zip 看同一份清单。
   真·工作台 tab（非弹窗/抽屉），key `connector-pkg:{type}:{version}` 同 type+version 单例。
   pane 自取数（inspectConnectorPackage），不依赖来源列表已加载，刷新后单独恢复该 tab 也能渲染。
   区块：头部（图标 / 标题 / 引擎档与扫描结论 badge / 右侧下载原包）→ 内部 el-tabs

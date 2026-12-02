@@ -28,7 +28,7 @@
       <el-button
         v-if="scope === 'category' && canGovern"
         type="primary"
-        @click="categoryPaneRef?.openCreate()"
+        @click="openCategoryCreate"
       >
         <SvgIcon icon-class="lucide:plus" /><span>新增分类</span>
       </el-button>
@@ -429,8 +429,12 @@ const { installed, mine, pending, loading } = market;
 const scope = ref<MarketScope>(props.scope ?? 'installed');
 /** 管理页搜索（客户端过滤当前视角列表） */
 const manageKeyword = ref('');
-/** 分类子 pane：页头「新增分类」调它的 openCreate（弹窗与表单都在子组件内） */
+/** 分类子 pane：页头「新增分类」把按钮作为锚点传给子 pane，浮层贴按钮展开 */
 const categoryPaneRef = ref<InstanceType<typeof MarketCategoryPane> | null>(null);
+
+function openCategoryCreate(event: MouseEvent): void {
+  categoryPaneRef.value?.openCreate(event.currentTarget as HTMLElement);
+}
 
 /* 分组折叠：key = `${视角}:${类型}`（治理只有连接器一组，类型固定 'CONNECTOR'）。
    只记录「已折叠」，缺省即展开——新分组默认可见，切视角各自记住自己那几组的开合。 */
@@ -1031,7 +1035,7 @@ async function onDeleteItem(row: DatabusMarketItemVo) {
 
 /* ---------------- 待审核操作 ---------------- */
 /* 审核动作（通过/驳回、依赖知情确认、依赖查看留痕）已随详情 tab 化整体迁入
-   MarketReviewTab；本 pane 只负责开 tab 与审完刷新（refreshToken watch）。 */
+   MarketReviewPane；本 pane 只负责开 tab 与审完刷新（refreshToken watch）。 */
 </script>
 
 <style lang="scss" scoped>

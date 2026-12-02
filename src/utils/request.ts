@@ -15,6 +15,13 @@ import { saveBlob } from '@/utils/save';
 /** axios 1.13 + TS6：默认导出在类型上会被解析为不可调用的 export= 形态 */
 const axios = axiosModule as any;
 
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    /** 静默请求：失败时不弹全局提示，由调用方就地展示（如 cron 自动校验） */
+    silent?: boolean;
+  }
+}
+
 const encryptHeader = 'encrypt-key';
 let downloadLoadingInstance: LoadingInstance | undefined;
 // 是否显示重新登录
@@ -236,13 +243,19 @@ service.interceptors.response.use(
 			}
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。');
     } else if (code === HttpStatus.SERVER_ERROR) {
-      ElMessage({ message: msg, type: 'error' });
+      if (!res.config?.silent) {
+        ElMessage({ message: msg, type: 'error' });
+      }
       return Promise.reject(createHandledError(msg));
     } else if (code === HttpStatus.WARN) {
-      ElMessage({ message: msg, type: 'warning' });
+      if (!res.config?.silent) {
+        ElMessage({ message: msg, type: 'warning' });
+      }
       return Promise.reject(createHandledError(msg));
     } else if (code !== HttpStatus.SUCCESS) {
-      ElNotification.error({ title: msg });
+      if (!res.config?.silent) {
+        ElNotification.error({ title: msg });
+      }
       return Promise.reject(createHandledError(msg));
     } else {
       return Promise.resolve(res.data);
@@ -250,7 +263,9 @@ service.interceptors.response.use(
   },
   async (error: any) => {
     const message = (await extractErrorMessage(error)) || errorCode['default'];
-    ElMessage({ message: message, type: 'error', duration: 5 * 1000 });
+    if (!error?.config?.silent) {
+      ElMessage({ message: message, type: 'error', duration: 5 * 1000 });
+    }
     error.isHandled = true;
     return Promise.reject(error);
   }

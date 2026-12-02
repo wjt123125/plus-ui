@@ -4,6 +4,8 @@ import request from '@/utils/request';
 import type {
   ChainCopyBo,
   ChainPublishResultVo,
+  ChainScheduleBo,
+  ChainScheduleVo,
   ChainStatsVo,
   CopySuggestionVo,
   DatabusChainBo,
@@ -150,5 +152,42 @@ export function unmarkTemplate(id: number | string) {
   return request({
     url: '/databus/chain/template/' + id,
     method: 'delete'
+  });
+}
+
+/**
+ * 查询链路定时调度配置（未配置时后端返回停用骨架，前端据此直接编辑）。
+ * GET /databus/chain/{chainId}/schedule（权限 databus:editor:edit）
+ */
+export function getChainSchedule(chainId: number | string): AxiosPromise<ChainScheduleVo> {
+  return request({
+    url: `/databus/chain/${chainId}/schedule`,
+    method: 'get'
+  });
+}
+
+/**
+ * 保存链路定时调度配置；启用要求链路已发布（后端校验），保存走 version 乐观锁。
+ * PUT /databus/chain/{chainId}/schedule（权限 databus:editor:edit）
+ */
+export function saveChainSchedule(chainId: number | string, data: ChainScheduleBo) {
+  return request({
+    url: `/databus/chain/${chainId}/schedule`,
+    method: 'put',
+    data
+  });
+}
+
+/**
+ * 预览接下来 5 次触发时间（按配置时区格式化，cron 计算在后端统一做）。
+ * POST /databus/chain/schedule/preview（权限 databus:editor:edit）
+ * 输入时自动校验会频繁调用，故失败不弹全局提示，由表单就地展示错误。
+ */
+export function previewChainSchedule(data: ChainScheduleBo): AxiosPromise<string[]> {
+  return request({
+    url: '/databus/chain/schedule/preview',
+    method: 'post',
+    data,
+    silent: true
   });
 }

@@ -122,6 +122,10 @@
           @create-filetype="onCreateFiletype"
           @open-execution="onOpenExecutionRecord"
           @execution-refresh="onExecutionRefresh"
+          @manual-execute="wb.openManualExec()"
+          @manual-executed="onManualExecuted"
+          @open-alert-rule="onOpenAlertRule"
+          @alert-rule-saved="onAlertRuleSaved"
           @health-edit="onHealthEdit"
           @open-alert="wb.openAlertRecord"
         >
@@ -188,12 +192,8 @@
     <ChainForm ref="chainFormRef" @success="onChainFormSaved" />
     <!-- 复制链路/使用模板共用弹窗；created 后按模式决定只 reload 还是连副本画布 tab 一起开 -->
     <ChainCopyDialog ref="copyDialogRef" @created="onCopyCreated" />
-    <!-- 手动执行（lockedChainId 预选树节点链路，选择框禁用）；结果写终端，不再弹跳转询问 -->
-    <ManualExecuteDialog
-      v-model:visible="executeDialogVisible"
-      :locked-chain-id="executeCtx?.chainId"
-      @executed="onExecuted"
-    />
+    
+    
     <!-- 划字冒泡 + 角标：挂在页面根，AI 栏收起时也能用（§22.2） -->
     <ContextSelectionBubble />
   </div>
@@ -229,7 +229,7 @@ import { loadBrandIcons } from '@/views/databus/workbench/composables/useBrandIc
 import EditorDrawer, { type DrawerKind } from '@/views/databus/editor/components/drawer/EditorDrawer.vue';
 import { useActiveDrawerPort } from '@/views/databus/editor/composables/useDrawerPort';
 import { usePanelCollapse } from '@/views/databus/editor/composables/usePanelCollapse';
-import ManualExecuteDialog from '@/views/databus/execution/ManualExecuteDialog.vue';
+
 import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
 import { useCompileConsole } from '@/views/databus/workbench/composables/useCompileConsole';
 import Splitter from '@/views/databus/workbench/components/Splitter.vue';
@@ -355,6 +355,10 @@ function onLauncherCommand(cmd: LauncherCommand) {
     case 'admin-alert':
       wb.openAlertRecord();
       break;
+    // 告警规则列表：单例列表，新增/编辑在列表内开表单 tab
+    case 'admin-rule':
+      wb.openAlertRules();
+      break;
     // 运行健康（2026-11-26）：库存脚本件启动期失败件诊断页，树头角标同入口
     case 'admin-health':
       wb.openRuntimeHealth();
@@ -399,25 +403,23 @@ function onTabAction(cmd: TabMenuCommand, key: string) {
 
 /* ---------- 窗口族（§6.4 standalone 逃生 / 全屏 / 专注） ---------- */
 
-/** 锚点 tab ✗kind → standalone 逃生 URL（七管理 kind + 资源查看器全带；编辑态 kind 返回 null 置灰菜单） */
+/**
+ * 锚点 tab kind → standalone 逃生 URL。
+ * 只给「大屏 / 查看器 / 可分享列表」类 kind；编辑态与设置类返回 null（菜单置灰）。
+ * 深链 /connection/:id、/execution/:id 仍保留（外部可直达单条详情），只是不再由 tab 右键入口产生。
+ */
 function buildStandaloneUrl(tab: WorkspaceTab): string | null {
   switch (tab.kind) {
     case 'connection-list':
       return '/databus/standalone/connection';
-    case 'connection-form':
-      return `/databus/standalone/connection/${tab.formId ?? 'new'}`;
     case 'execution-list':
       return '/databus/standalone/execution';
-    case 'execution-record':
-      return tab.recordId != null
-        ? `/databus/standalone/execution/${tab.recordId}`
-        : '/databus/standalone/execution';
     case 'monitor-overview':
       return '/databus/standalone/monitor';
     case 'alert-record':
       return '/databus/standalone/alert';
-    case 'settings':
-      return '/databus/standalone/settings';
+    case 'alert-rule-list':
+      return '/databus/standalone/alert-rule';
     // 资源查看器：附件主键进路径，文件名/MIME/大小进 query（只影响工具栏展示与渲染器选择）
     case 'resource-view': {
       if (tab.attachmentId == null) return null;
@@ -1567,8 +1569,16 @@ function onTreeCommand(command: ResourceMenuCommand, node: ResourceTreeNode) {
     case 'execute-chain': {
       const chainId = nodeChainId(node);
       if (chainId != null) {
-        executeCtx.value = { chainId, chainCode: node.chainCode ?? String(chainId) };
-        executeDialogVisible.value = true;
+        // 2026-12-02 由弹窗改 tab（容器选型 §2.3）：锁链单例，执行结果仍写运行终端
+        wb.openManualExec(chainId, node.label);
+      }
+      break;
+    }
+    case 'schedule-chain': {
+      const chainId = nodeChainId(node);
+      if (chainId != null) {
+        // 2026-12-02 由弹窗改 tab（容器选型 §2.3）：页面级配置常驻，同链路单例
+        wb.openSchedule(chainId, `定时调度 · ${node.label}`);
       }
       break;
     }
@@ -1695,9 +1705,6 @@ async function onChainFormSaved(payload?: ChainFormSuccessPayload) {
   }
 }
 
-/** 手动执行弹窗状态 + 发起执行的链路上下文（结果写终端时需要 chainCode 展示） */
-const executeDialogVisible = ref(false);
-const executeCtx = ref<{ chainId: number | string; chainCode: string } | null>(null);
 
 /** 复制链路成功：副本按其 directoryId 归位，刷新树即可（不替用户强开画布） */
 function onCopyCreated(_newId: number | string, newName: string) {
@@ -1826,19 +1833,38 @@ async function handleDeleteChain(node: ResourceTreeNode) {
   void reloadTree();
 }
 
-/** 执行完成：成败概要写入运行终端（自动弹出），行尾自带「详情 ↗」跳执行记录 */
-function onExecuted(result: DatabusExecutionResult) {
-  const ctx = executeCtx.value;
+/**
+ * 手动执行 tab 执行完成：成败概要写入运行终端（自动弹出），行尾自带「详情 ↗」跳执行记录；
+ * 同时刷新执行列表 tab（未打开时 refresh 为 no-op，下次打开自会取数）。
+ */
+function onManualExecuted(result: DatabusExecutionResult, chainCode: string) {
   run.appendChain({
     level: result.success ? 'success' : 'error',
-    code: ctx?.chainCode ?? String(ctx?.chainId ?? result.chainId ?? ''),
+    code: chainCode || String(result.chainId ?? ''),
     text: result.message ?? '',
     costMs: result.costTime,
     recordId: result.recordId ?? null
   });
   // 显式切「运行」：容器此前若被收起过（open 残留 true）watch 不会触发
   switchTerminalTab('run');
-  executeCtx.value = null;
+  refresh(EXECUTION_LIST_KEY);
+}
+
+/**
+ * 告警规则新增/编辑：开 alert-rule-form tab（不带 id＝新增）。
+ * pane 自取详情回显，tab 只存 ruleId。
+ */
+function onOpenAlertRule(ruleId?: number | string, title?: string) {
+  wb.openAlertRuleForm(ruleId, title);
+}
+
+/**
+ * 告警规则表单保存成功：关闭表单 tab 并刷新告警规则列表 tab
+ * （列表 tab 未打开时 refresh 为 no-op，下次打开自会取数）。
+ */
+function onAlertRuleSaved(tab: WorkspaceTab) {
+  wb.close(tab.key);
+  refreshByKind('alert-rule-list');
 }
 
 /**

@@ -64,7 +64,7 @@
         </ul>
       </template>
       <el-empty v-if="!categories.length" description="还没有分类" :image-size="72">
-        <el-button @click="openCreate">
+        <el-button @click="openCreateFromEvent">
           <SvgIcon icon-class="lucide:plus" /><span>新增分类</span>
         </el-button>
       </el-empty>
@@ -151,37 +151,60 @@
       </div>
     </el-popover>
 
-    <!-- 新增：字段含「适用类型」，且由页头主按钮触发，继续用弹窗 -->
-    <el-dialog v-model="dialogVisible" title="新增分类" width="420px" append-to-body class="db-scope">
-      <el-form label-width="80px">
-        <el-form-item label="名称" required>
-          <el-input v-model="form.name" maxlength="100" show-word-limit placeholder="例如：数据处理" />
-        </el-form-item>
-        <el-form-item label="适用类型">
-          <el-select v-model="form.resourceType" class="mcat__field">
-            <el-option label="通用（组件 / 链路 / 连接器都出现）" value="" />
-            <el-option label="组件" value="COMPONENT" />
-            <el-option label="链路" value="CHAIN" />
-            <el-option label="连接器" value="CONNECTOR" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="排序">
-          <el-input-number v-model="form.sort" :min="0" :max="9999" />
-        </el-form-item>
-        <el-form-item label="推荐标签">
-          <TagSelect
-            v-model="form.defaultTags"
-            :options="tagPool"
-            allow-create
-            empty-text="暂无同类型推荐，可直接输入"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="onCreate">保存</el-button>
-      </template>
-    </el-dialog>
+    <!-- 新增：锚定触发按钮就地展开（名称+类型+排序+标签，单资源微交互走锚定冒泡，不再开弹窗） -->
+    <el-popover
+      :visible="createVisible"
+      :virtual-ref="createAnchor"
+      virtual-triggering
+      trigger="manual"
+      popper-class="db-scope mcat__pop"
+      placement="bottom-end"
+      :width="300"
+      :persistent="false"
+    >
+      <div v-click-outside="closeCreate" class="mcat__create">
+        <el-form label-position="top" size="small" @submit.prevent>
+          <el-form-item label="名称" required>
+            <el-input
+              v-model="form.name"
+              maxlength="100"
+              placeholder="例如：数据处理"
+              @keyup.enter="onCreate"
+            />
+          </el-form-item>
+          <el-form-item label="适用类型">
+            <el-select v-model="form.resourceType" class="mcat__field" :teleported="false">
+              <el-option label="通用（组件 / 链路 / 连接器都出现）" value="" />
+              <el-option label="组件" value="COMPONENT" />
+              <el-option label="链路" value="CHAIN" />
+              <el-option label="连接器" value="CONNECTOR" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="排序">
+            <el-input-number
+              v-model="form.sort"
+              :min="0"
+              :max="9999"
+              :controls="false"
+              size="small"
+              class="mcat__sort"
+            />
+          </el-form-item>
+          <el-form-item label="推荐标签">
+            <TagSelect
+              v-model="form.defaultTags"
+              :options="tagPool"
+              allow-create
+              empty-text="暂无同类型推荐，可直接输入"
+            />
+          </el-form-item>
+        </el-form>
+        <div class="mcat__panel-actions">
+          <el-button size="small" text @click="closeCreate">取消</el-button>
+          <el-button size="small" type="primary" :loading="saving" @click="onCreate">保存</el-button>
+        </div>
+      </div>
+    </el-popover>
   </div>
 </template>
 
@@ -303,7 +326,9 @@ function onPanelVisible(visible: boolean): void {
 
 /* ---------------- 新增 / 改名 ---------------- */
 
-const dialogVisible = ref(false);
+/** 新增分类浮层：锚点＝触发它的按钮（页头主按钮由宿主传入，空态按钮取事件源） */
+const createVisible = ref(false);
+const createAnchor = ref<HTMLElement | null>(null);
 const form = reactive<MarketCategoryForm>({ name: '', resourceType: '', sort: 0, defaultTags: [] });
 
 /** 推荐标签候选：同适用类型（含通用）分类已配的标签，避免同一类型内词汇漂移 */
@@ -322,12 +347,28 @@ const tagPool = computed(() => {
   return [...pool].map((t) => ({ value: t, label: t }));
 });
 
-function openCreate(): void {
+function openCreate(anchor?: HTMLElement): void {
+  if (anchor instanceof HTMLElement) {
+    createAnchor.value = anchor;
+  }
   form.name = '';
   form.resourceType = '';
   form.sort = (categories.value.at(-1)?.sort ?? 0) + 1;
   form.defaultTags = [];
-  dialogVisible.value = true;
+  createVisible.value = true;
+}
+
+/** 空态按钮：以按钮自身为锚点 */
+function openCreateFromEvent(event: MouseEvent): void {
+  openCreate(event.currentTarget as HTMLElement);
+}
+
+/** 保存中不响应「点外面」：失败时浮层留在原地给出错 */
+function closeCreate(): void {
+  if (saving.value) {
+    return;
+  }
+  createVisible.value = false;
 }
 
 /** 改名：不走弹窗，填完表直接以「⋯」为根就地展开 */
@@ -353,7 +394,7 @@ async function onCreate(): Promise<void> {
       defaultTags: form.defaultTags ?? []
     });
     ElMessage.success('已新增');
-    dialogVisible.value = false;
+    createVisible.value = false;
     await load();
     emit('changed');
   } catch {
@@ -505,6 +546,18 @@ usePaneRefresh(props, () => load(true), { immediate: false });
 /* 行动作浮层：宽度随锚点，内容自己排版，不再借用 dialog 的 label 栅格 */
 .mcat__panel {
   min-width: 0;
+}
+
+/* 新增分类浮层：紧凑表单，label 在上，字段间距收窄 */
+.mcat__create {
+  :deep(.el-form-item) {
+    margin-bottom: 10px;
+  }
+
+  :deep(.el-form-item__label) {
+    padding-bottom: 2px;
+    line-height: 20px;
+  }
 }
 
 /* 玻璃加强：全局那条玻璃（78% 白 + blur 20）压在白列表上等于白，看不出材质。

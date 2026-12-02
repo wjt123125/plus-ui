@@ -1,6 +1,6 @@
 <!--
   standalone 告警记录页（databus-workspace-tabs.md §6.3 写法 1 子路由）：/databus/standalone/alert。
-  复用 AlertPane（告警记录）；告警规则管理在工作台壳 / settings 独立页承载，与此页同源可互跳。
+  复用 AlertPane（告警记录）；告警规则管理在 alert-rule-list tab 与其 standalone 页承载。
 -->
 <template>
   <div class="sa-page">

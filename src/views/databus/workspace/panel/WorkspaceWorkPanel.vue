@@ -195,7 +195,7 @@
           />
           <!-- 物料审核 tab（2026-10-24 审核详情弹窗 tab 化）：审完关 tab 并刷市场 pane 冒泡；
                「查看」同市场 pane 口径（链开画布、组件开详情） -->
-          <MarketReviewTab
+          <MarketReviewPane
             v-else-if="tab.kind === 'market-review' && tab.marketReviewItemId != null"
             :item-id="tab.marketReviewItemId"
             :refresh-token="refreshTokens[tab.key] ?? 0"
@@ -251,6 +251,7 @@
             :refresh-token="refreshTokens[tab.key] ?? 0"
             @open="(id: number | string, title?: string) => emit('open-execution', id, title)"
             @refresh="emit('execution-refresh')"
+            @manual-execute="emit('manual-execute')"
           />
           <ExecutionPane
             v-else-if="tab.kind === 'execution-record'"
@@ -258,6 +259,36 @@
             :refresh-token="refreshTokens[tab.key] ?? 0"
             @open="(id: number | string, title?: string) => emit('open-execution', id, title)"
             @refresh="emit('execution-refresh')"
+            @manual-execute="emit('manual-execute')"
+          />
+          <!-- 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，pane 自取链路状态 -->
+          <SchedulePane
+            v-else-if="tab.kind === 'schedule' && tab.chainId != null"
+            :chain-id="tab.chainId"
+            :refresh-token="refreshTokens[tab.key] ?? 0"
+            @dirty-change="(dirty: boolean) => emit('dirty-change', tab.key, dirty)"
+          />
+          <!-- 手动执行（2026-12-02 由弹窗改 tab）：树右键锁链 / 记录页入口现场选链 -->
+          <ManualExecutePane
+            v-else-if="tab.kind === 'manual-exec'"
+            :chain-id="tab.chainId"
+            @dirty-change="(dirty: boolean) => emit('dirty-change', tab.key, dirty)"
+            @executed="(result: DatabusExecutionResult, code: string) => emit('manual-executed', result, code)"
+          />
+          <!-- 告警规则表单（kind=alert-rule-form）：新增/编辑各开表单 tab -->
+          <AlertRuleFormPane
+            v-else-if="tab.kind === 'alert-rule-form'"
+            :rule-id="tab.ruleId"
+            :refresh-token="refreshTokens[tab.key] ?? 0"
+            @saved="emit('alert-rule-saved', tab)"
+            @close="emit('close', tab.key)"
+            @dirty-change="(dirty: boolean) => emit('dirty-change', tab.key, dirty)"
+          />
+          <!-- 告警规则列表（kind=alert-rule-list，风格对齐连接管理）：新增/编辑仍开表单 tab -->
+          <AlertRulePane
+            v-else-if="tab.kind === 'alert-rule-list'"
+            :refresh-token="refreshTokens[tab.key] ?? 0"
+            @open="(id?: number | string, title?: string) => emit('open-alert-rule', id, title)"
           />
           <!-- 管理页 pane（2026-10-20 tab 化，§10 步骤4）：监控大盘 / 告警记录 / 设置 -->
           <MonitorPane
@@ -288,10 +319,7 @@
             :mime-type="tab.mimeType"
             :file-size="tab.fileSize"
           />
-          <SettingsPane
-            v-else-if="tab.kind === 'settings'"
-            :refresh-token="refreshTokens[tab.key] ?? 0"
-          />
+          <SettingsPane v-else-if="tab.kind === 'settings'" />
           <el-empty v-else description="资源已不在台账中" :image-size="80" />
         </div>
       </template>
@@ -317,6 +345,7 @@ import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import { checkPermi } from '@/utils/permission';
 import { DATABUS_RESOURCE_TYPE_CHAIN } from '@/constants/databus-common';
 import type { ScriptSaveResult } from '@/api/databus/component/types';
+import type { DatabusExecutionResult } from '@/api/databus/execution/types';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import ChainCanvasPane from '@/views/databus/editor/ChainCanvasPane.vue';
 import type { ComponentRegistryRow } from '@/views/databus/component/model/registry';
@@ -334,6 +363,10 @@ import ComponentReviewPane from './ComponentReviewPane.vue';
 import PreviewResultPane from './PreviewResultPane.vue';
 import ConnectionPane from './ConnectionPane.vue';
 import ExecutionPane from './ExecutionPane.vue';
+import SchedulePane from './SchedulePane.vue';
+import ManualExecutePane from './ManualExecutePane.vue';
+import AlertRuleFormPane from './AlertRuleFormPane.vue';
+import AlertRulePane from './AlertRulePane.vue';
 import MonitorPane from './MonitorPane.vue';
 import AlertPane from './AlertPane.vue';
 import RuntimeHealthPane from './RuntimeHealthPane.vue';
@@ -343,7 +376,7 @@ import MarketPane from '../market/MarketPane.vue';
 import MarketManagePane from '../market/MarketManagePane.vue';
 import MarketPublishPane from '../market/MarketPublishPane.vue';
 import MarketItemPane from '../market/MarketItemPane.vue';
-import MarketReviewTab from '../market/MarketReviewTab.vue';
+import MarketReviewPane from '../market/MarketReviewPane.vue';
 import ConnectorPackagePane from '../market/ConnectorPackagePane.vue';
 
 defineOptions({ name: 'WorkspaceWorkPanel' });
@@ -382,6 +415,14 @@ const TAB_META: Record<WorkspaceTabKind, { icon: string; color: string }> = {
   'connection-form': { icon: 'lucide:file-pen', color: '#2DD288' },
   'execution-list': { icon: 'lucide:play', color: '#4F8EF7' },
   'execution-record': { icon: 'lucide:clock', color: '#A371F7' },
+  // 定时调度（2026-12-02 由树右键弹窗改 tab）：alarm-clock＝按 cron 定时触发的语义
+  schedule: { icon: 'lucide:alarm-clock', color: '#A371F7' },
+  // 手动执行（2026-12-02 由弹窗改 tab）：play 与执行语义一致
+  'manual-exec': { icon: 'lucide:play', color: '#A371F7' },
+  // 告警规则表单：与告警记录同色系，circle-alert＝规则语义
+  'alert-rule-form': { icon: 'lucide:circle-alert', color: '#FF8A5B' },
+  // 告警规则列表：bell 与 launcher 入口同图标同色
+  'alert-rule-list': { icon: 'lucide:bell', color: '#F59E0B' },
   'monitor-overview': { icon: 'lucide:layout-grid', color: '#A371F7' },
   'alert-record': { icon: 'lucide:circle-alert', color: '#FF8A5B' },
   // 运行健康（2026-11-26）：启动期失败件诊断页，与告警记录同色系但图标区分（gauge＝运行状态）
@@ -462,6 +503,14 @@ const emit = defineEmits<{
   /** 执行记录：列表/记录视图点「查看记录」开新记录 tab；重跑后请宿主刷新列表 tab */
   (e: 'open-execution', recordId: number | string, title?: string): void;
   (e: 'execution-refresh'): void;
+  /** 执行记录页「手动执行」入口：宿主开 manual-exec:new tab（不再弹窗） */
+  (e: 'manual-execute'): void;
+  /** 手动执行 tab 执行完成：宿主写运行终端并刷新执行列表 tab */
+  (e: 'manual-executed', result: DatabusExecutionResult, chainCode: string): void;
+  /** 告警规则新增/编辑：宿主开 alert-rule-form tab（不带 id＝新增） */
+  (e: 'open-alert-rule', ruleId?: number | string, title?: string): void;
+  /** 告警规则保存成功：宿主关表单 tab 并刷新 alert-rule-list tab */
+  (e: 'alert-rule-saved', tab: WorkspaceTab): void;
   /** 监控大盘「告警中」卡片：开告警记录 tab（路由壳下由宿主自己跳转，不在此 emit 语义内） */
   (e: 'open-alert'): void;
   /** 运行健康：去修复（宿主按 code 找台账行开编辑 tab，找不到则退化为详情） */
@@ -550,15 +599,17 @@ const tabsRef = ref<HTMLElement>();
 /** tab 右键菜单浮层状态（锚点 key 留宿主，菜单只收序号/总数） */
 const tabMenu = reactive({ visible: false, x: 0, y: 0, key: '', index: 0, kind: '' as WorkspaceTabKind | '' });
 
-/** 是否有 standalone 逃生页（§6.4 七项全带；画布/组件编辑等编辑态 kind 无 path → 置灰「新窗体」） */
+/**
+ * 是否有 standalone 逃生页（§6.4）：只给「大屏 / 查看器 / 可分享列表」类 kind。
+ * 编辑态表单（connection-form、alert-rule-form）与纯偏好设置（settings）不提供，
+ * 右键「新窗体」置灰；需要时从对应列表 standalone 页内切换。
+ */
 const STANDALONE_KINDS: WorkspaceTabKind[] = [
   'connection-list',
-  'connection-form',
   'execution-list',
-  'execution-record',
   'monitor-overview',
   'alert-record',
-  'settings',
+  'alert-rule-list',
   // 资源查看器：裸页 /databus/standalone/resource/:id，只带附件身份，同源免登录
   'resource-view'
 ];

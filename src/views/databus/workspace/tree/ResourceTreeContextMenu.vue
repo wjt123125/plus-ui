@@ -46,6 +46,13 @@
         >
           <SvgIcon icon-class="lucide:play" /><span>执行</span>
         </li>
+        <li
+          v-hasPermi="['databus:editor:edit']"
+          class="res-tree-ctx__item is-primary"
+          @click="onCommand('schedule-chain')"
+        >
+          <SvgIcon icon-class="lucide:clock" /><span>定时调度</span>
+        </li>
         <li class="res-tree-ctx__divider" />
         <li v-hasPermi="['databus:directory:edit']" class="res-tree-ctx__item is-primary" @click="onCommand('move')">
           <SvgIcon icon-class="lucide:folder-input" /><span>移动到目录…</span>

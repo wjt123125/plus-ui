@@ -29,6 +29,8 @@ export interface DatabusExecutionVo {
   responseData?: string;
   /** 执行状态 RUNNING/SUCCESS/FAILED */
   status: string;
+  /** 触发来源 MANUAL/API/ALERT/SCHEDULED（定时调度为 SCHEDULED） */
+  triggerSource?: string;
   /** 失败时错误信息 */
   errorMsg?: string | null;
   /** 执行开始时间 */
@@ -88,6 +90,8 @@ export interface DatabusExecutionQuery extends PageQuery {
   chainCode?: string;
   /** 执行状态精确匹配 */
   status?: string;
+  /** 触发来源精确匹配（MANUAL/API/ALERT/SCHEDULED） */
+  triggerSource?: string;
   /** 开始时间区间-起 yyyy-MM-dd HH:mm:ss */
   beginTime?: string;
   /** 开始时间区间-止 yyyy-MM-dd HH:mm:ss */

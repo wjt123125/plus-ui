@@ -1,15 +1,15 @@
 <!--
-  试运行结果弹窗：仅独立编辑器窗口（host=editor，无终端）使用。
-  工作台宿主改走「终端行摘要 + 结果 tab」，正文与这里共用 PreviewResultBody。
+  试运行结果弹窗：仅独立编辑器窗口（host=editor，无 tab 容器）使用。
+  工作台宿主的结果走「终端行摘要 + 结果 tab」，不弹窗；独立窗口没有 tab 可开，保留弹窗承载。
 -->
 <template>
   <el-dialog
     :model-value="visible"
     title="试运行结果"
-    width="860px"
+    width="880px"
     append-to-body
     class="db-scope"
-    :close-on-click-modal="true"
+    :close-on-click-modal="false"
     @update:model-value="emit('update:visible', $event)"
   >
     <PreviewResultBody
@@ -20,8 +20,10 @@
       :chat-enabled="chatEnabled"
     />
     <template #footer>
-      <el-button @click="emit('update:visible', false)">关闭</el-button>
-      <el-button type="success" @click="emit('reopen')">再跑一次</el-button>
+      <div class="preview-result-dialog__footer">
+        <el-button @click="emit('update:visible', false)">关闭</el-button>
+        <el-button type="success" @click="emit('reopen')">再跑一次</el-button>
+      </div>
     </template>
   </el-dialog>
 </template>
@@ -48,3 +50,11 @@ const emit = defineEmits<{
   reopen: [];
 }>();
 </script>
+
+<style scoped>
+.preview-result-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+</style>

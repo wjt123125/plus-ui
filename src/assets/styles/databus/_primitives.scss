@@ -360,6 +360,13 @@
   transition: opacity var(--db-dur-fast) var(--db-ease);
 }
 
+/* el-dropdown 包裹「更多」时会自带 position:relative 并收缩为零宽，
+   绝对定位锚点就从「行」变成下拉壳 → 三点掉到行下方。下拉式「更多」
+   统一按行内动作排（显隐仍沿用下方 hover / focus 规则）。 */
+.db-row .el-dropdown > .db-row__more {
+  position: static;
+}
+
 .db-row:hover .db-row__more,
 .db-row:focus-within .db-row__more {
   opacity: 1;
