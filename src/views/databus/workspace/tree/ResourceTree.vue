@@ -12,8 +12,23 @@
       （导航面 ↔ 诊断面分离，长 javac 错误不再挤占导航位）。
       装饰（VS Code git decorations 惯例）：行尾色点承担生命周期（草稿/已发布/已下线），
       字母码承担装饰（E 异常/M 会话脏/D 废弃）可与色点并存；目录色点继承后代最差生命周期。
+      类型视角（2026-12-03）：树头「全部／链路／组件」只筛叶子，目录不删——
+      目录始终是唯一组织轴，切到单一类型后仍可拖入/新建。
     -->
     <div class="res-tree__head">
+      <div class="res-tree__scope" role="group" aria-label="资源类型">
+        <button
+          v-for="opt in SCOPE_OPTIONS"
+          :key="opt.value"
+          type="button"
+          class="res-tree__scope-btn"
+          :class="{ 'is-active': scope === opt.value }"
+          :aria-pressed="scope === opt.value"
+          @click="scope = opt.value"
+        >
+          {{ opt.label }}
+        </button>
+      </div>
       <span class="res-tree__tools">
         <!-- 「+」直达新建向导 tab，资源类型在向导内按权限分段点选 -->
         <el-tooltip v-if="canCreate" content="新建" placement="bottom">
@@ -240,6 +255,7 @@ import { groupLabel } from '@/views/databus/component/model/labels';
 import type { ComponentRegistryRow } from '@/views/databus/component/model/registry';
 import { useComponentTaxonomy } from '@/views/databus/editor/composables/useComponentTaxonomy';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
+import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
 import { useFavorites } from '../composables/useFavorites';
 import type {
   FormPreset,
@@ -310,6 +326,30 @@ const chains = ref<DatabusChainVo[]>([]);
 const installs = ref<DatabusMarketInstallVo[]>([]);
 const localLoading = ref(false);
 const keyword = ref('');
+
+/**
+ * 树头类型视角（2026-12-03）：只筛叶子类型，目录一律保留——
+ * 目录是唯一组织轴，切到单一类型后仍可拖入归属、右键新建。
+ * 选择落 localStorage（`databus.ws.tree-scope`），刷新/重进工作台沿用上次视角。
+ */
+type ResourceScope = 'all' | typeof DATABUS_RESOURCE_TYPE_CHAIN | typeof DATABUS_RESOURCE_TYPE_COMPONENT;
+const SCOPE_OPTIONS: { value: ResourceScope; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: DATABUS_RESOURCE_TYPE_CHAIN, label: '链路' },
+  { value: DATABUS_RESOURCE_TYPE_COMPONENT, label: '组件' }
+];
+const scope = usePersisted<ResourceScope>('databus.ws.tree-scope', 'all');
+// 脏值防御：旧版本/手工改过的值不在选项内时回退「全部」
+if (!SCOPE_OPTIONS.some((opt) => opt.value === scope.value)) {
+  scope.value = 'all';
+}
+const showChains = computed(() => scope.value !== DATABUS_RESOURCE_TYPE_COMPONENT);
+const showComponents = computed(() => scope.value !== DATABUS_RESOURCE_TYPE_CHAIN);
+
+/** 类型视角命中：all 全放行；chain/component 只留对应资源的叶子 */
+function scopeMatches(type: string): boolean {
+  return scope.value === 'all' || type === scope.value;
+}
 
 const { groups } = useComponentTaxonomy();
 const { favorites, reload: reloadFavorites, isFavorited, add: addFav, remove: removeFav } =
@@ -726,8 +766,10 @@ function inheritLifecycle(node: ResourceTreeNode): ResourceLifecycle | undefined
 const treeData = computed<ResourceTreeNode[]>(() => {
   const roots: ResourceTreeNode[] = [];
 
-  // 1. 我的收藏（平铺，不复制目录层级）
-  const favChildren = favorites.value.map(favoriteLeaf);
+  // 1. 我的收藏（平铺，不复制目录层级；随类型视角只留对应资源）
+  const favChildren = favorites.value
+    .filter((f) => scopeMatches(f.resourceType))
+    .map(favoriteLeaf);
   roots.push({
     id: 'fav-root',
     type: 'favorite-root',
@@ -737,8 +779,9 @@ const treeData = computed<ResourceTreeNode[]>(() => {
     children: favChildren
   });
 
-  // 2. 最近访问（最多 10 个，跨类型；已删资源剔除）
+  // 2. 最近访问（最多 10 个，跨类型；已删资源剔除，随类型视角只留对应资源）
   const recentChildren = props.recent
+    .filter((item) => scopeMatches(item.type))
     .map(recentLeaf)
     .filter((n): n is ResourceTreeNode => n != null);
   roots.push({
@@ -791,16 +834,20 @@ const treeData = computed<ResourceTreeNode[]>(() => {
     }
   }
   for (const c of chains.value) {
-    place(chainLeaf(c), c.directoryId ?? null);
+    if (showChains.value) {
+      place(chainLeaf(c), c.directoryId ?? null);
+    }
   }
-  for (const r of selfBuiltRows.value) {
-    place(componentLeaf(r), r.db?.directoryId ?? null);
-  }
-  // 引用挂树：SHARED 组件安装按 install.directory_id 分桶（与本体归属解耦）
-  for (const it of installs.value) {
-    const leaf = marketLeaf(it);
-    if (leaf) {
-      place(leaf, leaf.directoryId);
+  if (showComponents.value) {
+    for (const r of selfBuiltRows.value) {
+      place(componentLeaf(r), r.db?.directoryId ?? null);
+    }
+    // 引用挂树：SHARED 组件安装按 install.directory_id 分桶（与本体归属解耦）
+    for (const it of installs.value) {
+      const leaf = marketLeaf(it);
+      if (leaf) {
+        place(leaf, leaf.directoryId);
+      }
     }
   }
   for (const [key, bucket] of buckets) {
@@ -816,8 +863,8 @@ const treeData = computed<ResourceTreeNode[]>(() => {
     });
   }
 
-  // 5. 系统组件：只读虚拟根，内部按面板分组二级（分组口径取字典序，兜底未分组）
-  if (systemRows.value.length) {
+  // 5. 系统组件：只读虚拟根，内部按面板分组二级（分组口径取字典序，兜底未分组；链路视角不展示）
+  if (showComponents.value && systemRows.value.length) {
     const orderedKeys = groups.value.length
       ? groups.value.map((g) => g.key)
       : [...new Set(systemRows.value.map((r) => r.group))];
@@ -883,6 +930,12 @@ function filterNode(value: string, data: ResourceTreeNode): boolean {
 }
 
 watch(keyword, (v) => treeRef.value?.filter(v));
+
+/** 切类型视角后重放关键字：树数据重建会清掉 el-tree 内部筛态 */
+watch(scope, async () => {
+  await nextTick();
+  treeRef.value?.filter(keyword.value);
+});
 
 /** 容器节点：单击展开/收起 */
 const EXPAND_TYPES = new Set([
@@ -1530,6 +1583,38 @@ defineExpose({ reload, focusSection });
     font-size: 13px;
     font-weight: 700;
     color: var(--el-text-color-primary, #1d2129);
+  }
+
+  &__scope {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* 树头类型视角：小尺寸文字分段，选中态用底色块，与整棵树的轻量导航语气一致 */
+  &__scope-btn {
+    height: 22px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 5px;
+    font-size: 12px;
+    color: var(--db-ink-secondary);
+    background: transparent;
+    cursor: pointer;
+    transition:
+      background 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      color: var(--el-text-color-primary);
+      background: var(--el-fill-color-light);
+    }
+
+    &.is-active {
+      font-weight: 600;
+      color: var(--el-text-color-primary);
+      background: var(--el-fill-color);
+    }
   }
 
   &__tools {
