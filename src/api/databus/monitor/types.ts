@@ -194,6 +194,108 @@ export interface MetricAggregateVo {
   nodeRows: number;
   /** 写入的错误聚合行数 */
   errorRows: number;
+  /** 写入的 AI 调用聚合行数（含模型合计行） */
+  aiRows?: number;
   /** 聚合耗时（毫秒） */
   costMillis: number;
+}
+
+/**
+ * AI 调用概览（当前窗口 + 上一等长窗口）。
+ */
+export interface AiMetricOverviewVo {
+  /** 当前窗口起点 */
+  begin?: string;
+  /** 当前窗口终点 */
+  end?: string;
+  /** 调用次数 */
+  calls: number;
+  /** 成功次数 */
+  successCount: number;
+  /** 输出不合 Schema 次数 */
+  invalidCount: number;
+  /** 调用失败次数 */
+  errorCount: number;
+  /** 成功率（百分比，两位）；无样本为 null */
+  successRate?: number | string | null;
+  /** 输入 token 合计 */
+  promptTokens: number;
+  /** 输出 token 合计 */
+  completionTokens: number;
+  /** 总 token 合计 */
+  totalTokens: number;
+  /** 平均耗时（毫秒） */
+  avgLatencyMs?: number | null;
+  /** 有调用的模型数 */
+  activeModelCount?: number | null;
+  /** 上一窗口调用次数 */
+  prevCalls?: number | null;
+  /** 上一窗口成功次数 */
+  prevSuccessCount?: number | null;
+  /** 上一窗口输出不合 Schema 次数 */
+  prevInvalidCount?: number | null;
+  /** 上一窗口调用失败次数 */
+  prevErrorCount?: number | null;
+  /** 上一窗口成功率 */
+  prevSuccessRate?: number | string | null;
+  /** 上一窗口输入 token */
+  prevPromptTokens?: number | null;
+  /** 上一窗口输出 token */
+  prevCompletionTokens?: number | null;
+  /** 上一窗口总 token */
+  prevTotalTokens?: number | null;
+  /** 上一窗口平均耗时（毫秒） */
+  prevAvgLatencyMs?: number | null;
+}
+
+/**
+ * AI 调用小时趋势点（跨模型合计）。
+ */
+export interface AiMetricTrendPointVo {
+  /** 小时桶 */
+  bucketHour: string;
+  /** 调用次数 */
+  calls: number;
+  /** 成功次数 */
+  successCount: number;
+  /** 输出不合 Schema 次数 */
+  invalidCount: number;
+  /** 调用失败次数 */
+  errorCount: number;
+  /** 成功率（百分比，两位） */
+  successRate?: number | string | null;
+  /** 输入 token 合计 */
+  promptTokens: number;
+  /** 输出 token 合计 */
+  completionTokens: number;
+  /** 总 token 合计 */
+  totalTokens: number;
+  /** 平均耗时（毫秒） */
+  avgLatencyMs?: number | null;
+}
+
+/**
+ * AI 模型调用排行行。
+ */
+export interface AiModelMetricRankVo {
+  /** 模型名（连接上的供应商模型名） */
+  model: string;
+  /** 调用次数 */
+  calls: number;
+  /** 成功次数 */
+  successCount: number;
+  /** 输出不合 Schema 次数 */
+  invalidCount: number;
+  /** 调用失败次数 */
+  errorCount: number;
+  /** 成功率（百分比，两位） */
+  successRate?: number | string | null;
+  /** 输入 token 合计 */
+  promptTokens: number;
+  /** 输出 token 合计 */
+  completionTokens: number;
+  /** 总 token 合计 */
+  totalTokens: number;
+  /** 平均耗时（毫秒） */
+  avgLatencyMs?: number | null;
 }

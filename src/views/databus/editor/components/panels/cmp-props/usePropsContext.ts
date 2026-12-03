@@ -41,6 +41,8 @@ export interface CmpPropsContext {
   switchModelId: ComputedRef<string | null>;
   /** switchRoute 手写表单（cases.target 吃画布 case 名）；其余叶子走 schema/JSON */
   isSwitchRouteLeaf: ComputedRef<boolean>;
+  /** AI 推理节点（aiChat）走专用面板 */
+  isAiLeaf: ComputedRef<boolean>;
   /** AND/OR/NOT 算子节点 */
   isBooleanOpNode: ComputedRef<boolean>;
   /** CHAIN 引用节点（算子形态，只选子链） */
@@ -79,6 +81,8 @@ export function createPropsContext(
       elNode.value?.componentCode === 'script' ||
       elNode.value?.componentCode === 'booleanScript'
   );
+
+  const isAiLeaf = computed(() => elNode.value?.componentCode === 'aiChat');
 
   const isConditionLeaf = computed(
     () =>
@@ -151,6 +155,7 @@ export function createPropsContext(
     isPlaceholder,
     virtualHint,
     isScriptLeaf,
+    isAiLeaf,
     isConditionLeaf,
     opNode,
     hasCondition,

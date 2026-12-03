@@ -55,6 +55,9 @@
         @data-change="emit('data-change')"
       />
 
+      <!-- AI 推理节点：模型 / Prompt / 输出 Schema / 测试专用面板 -->
+      <AiLeafFields v-else-if="ctx.isAiLeaf.value" @data-change="emit('data-change')" />
+
       <!-- 其他业务组件 / 已挂载的条件件：数据空间 + schema 表单/JSON 双模 -->
       <SchemaLeafFields v-else-if="!ctx.isScriptLeaf.value" @data-change="emit('data-change')" />
 
@@ -79,6 +82,7 @@ import type { Node } from '@vue-flow/core';
 import { ElAlert, ElButton, ElEmpty, ElTag } from 'element-plus';
 import type { CmpNodeData } from '../../composables/useElTreeModel';
 import ConditionGateFields from './cmp-props/ConditionGateFields.vue';
+import AiLeafFields from './cmp-props/AiLeafFields.vue';
 import NodeTitleField from './cmp-props/NodeTitleField.vue';
 import OperatorGateFields from './cmp-props/OperatorGateFields.vue';
 import ReplaceConditionDialog from './cmp-props/ReplaceConditionDialog.vue';

@@ -1,6 +1,9 @@
 import type { AxiosPromise } from '@/utils/api-types';
 import request from '@/utils/request';
 import type {
+  AiMetricOverviewVo,
+  AiMetricTrendPointVo,
+  AiModelMetricRankVo,
   ChainHealthVo,
   MetricAggregateVo,
   MonitorErrorStreamVo,
@@ -91,5 +94,48 @@ export function monitorAggregate(hour?: string): AxiosPromise<MetricAggregateVo>
     url: '/databus/monitor/aggregate',
     method: 'post',
     params: hour ? { hour } : undefined
+  });
+}
+
+/**
+ * AI 调用概览：窗口内调用量/成功率/token/平均耗时，附上一等长窗口口径
+ * GET /databus/monitor/ai/overview（权限 databus:monitor:query）
+ *
+ * @param hours 窗口小时数，默认 24、上限 720
+ */
+export function monitorAiOverview(hours = 24): AxiosPromise<AiMetricOverviewVo> {
+  return request({
+    url: '/databus/monitor/ai/overview',
+    method: 'get',
+    params: { hours }
+  });
+}
+
+/**
+ * AI 调用小时趋势（跨模型合计）
+ * GET /databus/monitor/ai/trend（权限 databus:monitor:query）
+ *
+ * @param hours 窗口小时数，默认 24、上限 720
+ */
+export function monitorAiTrend(hours = 24): AxiosPromise<AiMetricTrendPointVo[]> {
+  return request({
+    url: '/databus/monitor/ai/trend',
+    method: 'get',
+    params: { hours }
+  });
+}
+
+/**
+ * AI 模型调用排行（按调用次数倒序）
+ * GET /databus/monitor/ai/ranking（权限 databus:monitor:query）
+ *
+ * @param hours 窗口小时数，默认 24、上限 720
+ * @param topN  条数，默认 10、上限 50
+ */
+export function monitorAiRanking(hours = 24, topN = 10): AxiosPromise<AiModelMetricRankVo[]> {
+  return request({
+    url: '/databus/monitor/ai/ranking',
+    method: 'get',
+    params: { hours, topN }
   });
 }

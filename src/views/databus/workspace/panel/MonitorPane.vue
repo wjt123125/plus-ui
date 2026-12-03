@@ -287,6 +287,9 @@
             </li>
           </ul>
         </el-card>
+
+        <!-- AI 调用：概览 + 模型排行 + 小时趋势，跟随顶部时间窗 -->
+        <MonitorAiSection :hours="hours" :active="active" :refresh-token="refreshToken" />
       </div>
     </div>
   </div>
@@ -294,6 +297,7 @@
 
 <script setup name="MonitorPane" lang="ts">
 import { DataLine, Refresh } from '@element-plus/icons-vue';
+import MonitorAiSection from './MonitorAiSection.vue';
 import { Icon } from '@iconify/vue';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import * as echarts from 'echarts';
