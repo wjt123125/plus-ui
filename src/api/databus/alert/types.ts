@@ -68,6 +68,8 @@ export interface DatabusAlertRuleVo {
   chainCode: string;
   /** 规则类型 */
   ruleType: string;
+  /** 规则逻辑描述（后端按类型与阈值生成，前端直接展示） */
+  ruleDesc?: string | null;
   /** 评估窗口（分钟） */
   windowMinutes: number;
   /** 连续失败次数阈值（CONSECUTIVE_FAILURE 用） */
@@ -91,7 +93,7 @@ export interface DatabusAlertRuleVo {
 /**
  * 新增/修改告警规则入参，与后端 DatabusAlertRuleBo 对齐。
  */
-export type DatabusAlertRuleBo = Omit<DatabusAlertRuleVo, 'createTime' | 'updateTime'>;
+export type DatabusAlertRuleBo = Omit<DatabusAlertRuleVo, 'ruleDesc' | 'createTime' | 'updateTime'>;
 
 /**
  * 告警规则分页查询参数，与后端 list 端点支持的过滤字段对齐。

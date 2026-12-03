@@ -67,21 +67,28 @@
             </span>
             <div class="db-row__meta">
               <div class="db-row__line">
-                <span class="db-row__name">{{ row.ruleName }}</span>
-                <span class="db-row__code db-mono rule-code">#{{ row.chainCode }}</span>
+                <span class="db-row__name" :title="row.ruleName">{{ row.ruleName }}</span>
               </div>
-              <div class="db-row__summary rule-meta">
-                <span class="rule-badge">{{ ruleTypeLabel(row.ruleType) }}</span>
-                <span class="rule-cond">{{ ruleConditionText(row) }}</span>
-                <span class="rule-channels">{{ channelsText(row.notifyType) }}</span>
+              <div class="db-row__summary" :class="{ 'is-empty': !row.ruleDesc }">
+                <span class="db-row__code db-mono rule-code">#{{ row.chainCode }}</span>
+                <span
+                  v-if="notifyChannels(row.notifyType).length"
+                  class="rule-channels"
+                  role="img"
+                  :title="channelsText(row.notifyType)"
+                  :aria-label="channelsText(row.notifyType)"
+                >
+                  <SvgIcon
+                    v-for="channel in notifyChannels(row.notifyType)"
+                    :key="channel.value"
+                    class="rule-channel-icon"
+                    :icon-class="channel.icon"
+                  />
+                </span>
+                <span v-if="row.ruleDesc" class="rule-desc" :title="row.ruleDesc">{{ row.ruleDesc }}</span>
               </div>
             </div>
             <div class="db-row__aside rule-switch" @click.stop>
-              <span
-                class="status-dot"
-                :class="row.enabled === FLAG.YES ? 'status-online' : 'status-offline'"
-                :title="row.enabled === FLAG.YES ? '已启用' : '已停用'"
-              />
               <el-switch
                 v-model="row.enabled"
                 :active-value="FLAG.YES"
@@ -258,7 +265,7 @@ const onFormClose = () => {
   editingRuleId.value = undefined;
 };
 
-/** 行上开关：成功后刷新统计，失败回滚开关状态 */
+/** 行上开关：成功提示并保留新状态，失败回滚到原状态 */
 const toggleEnabled = async (row: DatabusAlertRuleVo) => {
   const next = row.enabled;
   togglingId.value = row.id;
@@ -286,19 +293,14 @@ const handleDelete = async (row: DatabusAlertRuleVo) => {
 
 /* ------------------------------ 展示辅助 ------------------------------ */
 
-const ruleTypeLabel = (type?: string) =>
-  ALERT_RULE_TYPE_OPTIONS.find((item) => item.value === type)?.label ?? type ?? '-';
-
-const ruleConditionText = (row: DatabusAlertRuleVo) => {
-  const window = row.windowMinutes ?? 5;
-  if (row.ruleType === 'CONSECUTIVE_FAILURE') {
-    return `窗口 ${window} 分钟内连续失败 ${row.thresholdCount ?? '-'} 次`;
-  }
-  if (row.ruleType === 'SUCCESS_RATE') {
-    return `窗口 ${window} 分钟内成功率 < ${row.thresholdRate ?? '-'}%`;
-  }
-  return `窗口 ${window} 分钟`;
-};
+/** 通知渠道 → 枚举项（含图标），未匹配的渠道直接丢弃 */
+const notifyChannels = (notifyType?: string | null) =>
+  (notifyType ?? '')
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => ALERT_NOTIFY_TYPE_OPTIONS.find((item) => item.value === t))
+    .filter((item): item is (typeof ALERT_NOTIFY_TYPE_OPTIONS)[number] => Boolean(item));
 
 const channelsText = (notifyType?: string | null) =>
   (notifyType ?? '')
@@ -465,65 +467,95 @@ usePaneRefresh(
   background: color-mix(in srgb, #f59e0b 14%, transparent);
 }
 
-.rule-code {
+/* 第二行：编码 + 通知渠道 + 逻辑描述，始终保持单行 */
+.db-row__meta .db-row__summary {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+
+/* 第二行：没有描述时整体收起，避免空行把标题顶偏 */
+.db-row__summary.is-empty {
   margin-top: 0;
 }
 
-.rule-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.db-row:hover .db-row__summary.is-empty,
+.db-row:focus-within .db-row__summary.is-empty {
+  margin-top: 3px;
 }
 
-.rule-badge {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 9999px;
-  font-size: 12px;
-  font-weight: 500;
-  background: var(--db-accent-soft);
-  color: var(--db-accent);
+/* 编码：默认完全收起（不占宽也不占高），行 hover / 键盘聚焦时淡入 */
+.rule-code {
+  flex: 0 0 auto;
+  max-width: 0;
+  max-height: 0;
+  margin-top: 0;
+  margin-right: 0;
+  overflow: hidden;
+  opacity: 0;
+  font-size: 11px;
+  line-height: 0;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+  transition: max-width 160ms ease, max-height 160ms ease, margin-right 160ms ease, opacity 160ms ease;
 }
 
-.rule-cond {
-  font-size: 12px;
-  color: var(--el-text-color-regular);
+.db-row:hover .rule-code,
+.db-row:focus-within .rule-code {
+  max-width: 240px;
+  max-height: 18px;
+  margin-right: 8px;
+  opacity: 1;
+  line-height: 1.5;
 }
 
-.rule-channels {
+/* 逻辑描述：剩余空间不足时截断 */
+.rule-desc {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   font-size: 12px;
   color: var(--el-text-color-secondary);
-
-  &:not(:empty)::before {
-    content: '·';
-    margin-right: 8px;
-  }
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 状态点 + 开关：基元的 __aside 是竖排，这里按一行排 */
+/* 通知渠道：跟在编码后面，与编码一起在第二行；默认完全收起 */
+.rule-channels {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 0;
+  max-height: 0;
+  margin-right: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  color: var(--el-text-color-secondary);
+  transition: max-width 160ms ease, max-height 160ms ease, margin-right 160ms ease, opacity 160ms ease;
+}
+
+.db-row:hover .rule-channels,
+.db-row:focus-within .rule-channels {
+  max-width: 200px;
+  max-height: 18px;
+  margin-right: 8px;
+  opacity: 1;
+}
+
+.rule-channel-icon {
+  flex: 0 0 auto;
+  font-size: 14px;
+}
+
+/* 开关：基元的 __aside 是竖排，这里按一行排 */
 .rule-switch {
   flex-direction: row;
   align-items: center;
   gap: 8px;
-}
-
-/* 状态彩色圆点（与连接列表同款） */
-.status-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
-  cursor: help;
-
-  &.status-online {
-    background: var(--el-color-success, #10b981);
-  }
-
-  &.status-offline {
-    background: var(--el-color-info, #9ca3af);
-  }
 }
 </style>

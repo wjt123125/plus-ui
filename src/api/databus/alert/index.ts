@@ -11,7 +11,7 @@ import type {
 } from './types';
 
 /**
- * 告警规则类型选项（与后端 AlertRuleTypeEnum 对齐，表单 select 与列表标签共用）。
+ * 告警规则类型选项（与后端 AlertRuleTypeEnum 对齐，列表筛选 / 表单 select / 告警记录共用）。
  */
 export const ALERT_RULE_TYPE_OPTIONS = [
   { value: 'CONSECUTIVE_FAILURE', label: '连续失败' },
@@ -20,11 +20,12 @@ export const ALERT_RULE_TYPE_OPTIONS = [
 
 /**
  * 通知渠道选项（与后端 AlertNotifyTypeEnum 对齐）。
+ * icon 为 lucide 子集里的图标名，列表 / 表单 / 告警记录共用同一份渠道枚举。
  */
 export const ALERT_NOTIFY_TYPE_OPTIONS = [
-  { value: 'EMAIL', label: '邮件' },
-  { value: 'WEBHOOK', label: 'Webhook' },
-  { value: 'CHAIN', label: '通知链路' }
+  { value: 'EMAIL', label: '邮件', icon: 'lucide:mail' },
+  { value: 'WEBHOOK', label: 'Webhook', icon: 'lucide:webhook' },
+  { value: 'CHAIN', label: '通知链路', icon: 'lucide:link' }
 ] as const;
 
 /**
