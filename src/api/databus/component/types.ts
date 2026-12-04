@@ -228,6 +228,8 @@ export interface DatabusComponentVo {
   deprecated?: string | null;
   /** 废弃提示文案 */
   deprecateNote?: string | null;
+  /** 归属类型（SYSTEM 官方件只读；USER 用户自建） */
+  ownerType?: string | null;
   /** 文档链接 */
   docUrl?: string | null;
   /** 备注 */

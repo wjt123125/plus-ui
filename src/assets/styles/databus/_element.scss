@@ -307,16 +307,29 @@
   flex-shrink: 0;
 }
 
-/* 语义色只染图标，文字保持常规色；危险项整体标红 */
-.db-menu-popper .db-menu-item.is-primary .svg-icon {
+/* 需要气泡/确认包裹的菜单项，图标与文字在触发节点内部，不参与上面 item 的 flex 布局；
+   给这层包裹节点补同一套 flex/gap，文字才和普通项同列。 */
+.db-menu-popper .el-dropdown-menu__item > .db-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 语义色只染图标，文字保持常规色；危险项整体标红。
+   Element 图标是 .el-icon 包裹的 svg，RuoYi 图标是 .svg-icon，两者都要覆盖。 */
+.db-menu-popper .db-menu-item.is-primary .svg-icon,
+.db-menu-popper .db-menu-item.is-primary .el-icon {
   color: var(--el-color-primary);
 }
 
-.db-menu-popper .db-menu-item.is-success .svg-icon {
+.db-menu-popper .db-menu-item.is-success .svg-icon,
+.db-menu-popper .db-menu-item.is-success .el-icon {
   color: var(--el-color-success);
 }
 
-.db-menu-popper .db-menu-item.is-warning .svg-icon {
+.db-menu-popper .db-menu-item.is-warning .svg-icon,
+.db-menu-popper .db-menu-item.is-warning .el-icon {
   color: var(--el-color-warning);
 }
 

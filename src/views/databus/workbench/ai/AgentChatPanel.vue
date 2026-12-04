@@ -362,6 +362,43 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+
+        <!-- 大模型连接：本轮只记住选择（SnailAI 会话绑定的智能体模型固定，不随此处切换），
+             选项来自连接管理里当前用户的大模型连接（type=llm） -->
+        <el-dropdown
+          trigger="click"
+          placement="top-end"
+          popper-class="db-scope db-decision-popper"
+          @command="changeChatConnection"
+        >
+          <button type="button" class="agent-chat__dock-btn" title="选择大模型连接（仅记住选择，暂不影响对话）">
+            <SvgIcon :icon-class="chatConnectionIcon" />
+            <span>{{ chatConnectionLabel }}</span>
+            <SvgIcon icon-class="lucide:chevron-down" class="agent-chat__dock-btn-caret" />
+          </button>
+          <template #dropdown>
+            <div class="db-decision__head">选择大模型连接</div>
+            <el-dropdown-menu v-if="chatConnections.length">
+              <el-dropdown-item
+                v-for="c in chatConnections"
+                :key="c.connectionId"
+                :command="c.connectionId"
+              >
+                <DbDecisionOption
+                  :icon="connectionIconOf(c)"
+                  :label="c.connectionName"
+                  :desc="c.connectionId"
+                  :checked="chatConnectionId === c.connectionId"
+                />
+              </el-dropdown-item>
+            </el-dropdown-menu>
+            <el-dropdown-menu v-else>
+              <el-dropdown-item disabled>
+                还没有大模型连接，请先到连接管理创建（type=llm）
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
 
@@ -413,6 +450,13 @@ import type {
   AgentRollbackVo
 } from '@/api/databus/agent/types';
 import { useLucideSubset } from '../composables/useLucideSubset';
+import { usePersisted } from '../composables/usePersisted';
+import { listConnectionOptions } from '@/api/databus/connection';
+import type { ConnectionOption } from '@/api/databus/connection/types';
+import {
+  useConnectorOptions,
+  DEFAULT_LLM_CONNECTION_ICON
+} from '@/views/databus/workspace/panel/useConnectorOptions';
 import { AGENT_APPROVAL_MODE } from '@/constants/databus';
 import DbDecisionOption from '@/views/databus/components/DbDecisionOption.vue';
 import { DATABUS_CARD_ACTION_CANCEL, DATABUS_CARD_KIND_CHOICE, DATABUS_CARD_KIND_REF } from '@/constants/databus-common';
@@ -1252,6 +1296,8 @@ function submit() {
 // 刷新后只问一句后端有没有还在跑的 run：旧 SSE 无法续接，这里只提示、不重放、也不停别的标签页
 onMounted(() => {
   void restore();
+  void loadChatConnections();
+  void loadConnectorOptions();
 });
 
 /* ---------------- 消息工具栏动作（删除 / 重试 / 回退） ---------------- */
@@ -1405,6 +1451,44 @@ const approvalModeIcon = computed(
   () =>
     approvalModeOptions.value.find((o) => o.value === approvalMode.value)?.icon ?? 'lucide:hand'
 );
+
+/* ---------------- 会话大模型连接（本轮只记住选择，不切 SnailAI 智能体） ---------------- */
+
+/** 选择的连接标识（databus_connection.connection_id）；仅本地持久化，暂不参与实际调用 */
+const chatConnectionId = usePersisted<string>('databus.agent.chatConnectionId', '');
+const chatConnections = ref<ConnectionOption[]>([]);
+
+/** 连接行图标：与连接管理同一套解析（连接器品牌图标 → 供应商识别 → 通用兜底） */
+const { loadConnectorOptions, connectionIconOf } = useConnectorOptions();
+
+const chatConnectionLabel = computed(
+  () =>
+    chatConnections.value.find((c) => c.connectionId === chatConnectionId.value)?.connectionName ??
+    '大模型连接'
+);
+
+/** 触发钮图标跟随当前选择，未选或未加载时退回通用图标 */
+const chatConnectionIcon = computed(() => {
+  const selected = chatConnections.value.find((c) => c.connectionId === chatConnectionId.value);
+  return selected ? connectionIconOf(selected) : DEFAULT_LLM_CONNECTION_ICON;
+});
+
+const changeChatConnection = (id: string) => {
+  chatConnectionId.value = id;
+  ElMessage.success(`已记住大模型连接：${chatConnectionLabel.value}`);
+};
+
+/** 拉当前用户的大模型连接；失败静默，只留「大模型连接」占位 */
+async function loadChatConnections() {
+  try {
+    const res = await listConnectionOptions();
+    chatConnections.value = (res.data ?? []).filter(
+      (c) => c.connectorFamily === 'llm' || c.connectorType === 'llm'
+    );
+  } catch {
+    chatConnections.value = [];
+  }
+}
 
 /** 读会话当前模式；无会话或读取失败都按「手动审批」展示，不打断对话 */
 async function loadApprovalMode(id: string) {

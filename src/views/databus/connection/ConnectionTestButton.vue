@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts" name="ConnectionTestButton">
-import type { SysDatabusConnectionBo } from '@/api/databus/connection/types';
+import type { DatabusConnectionBo } from '@/api/databus/connection/types';
 import type { ConnectorConfigField } from '@/api/databus/connector/types';
 import { testConnection, testResultMessage } from '@/api/databus/connection';
 import { ElMessage } from 'element-plus';
@@ -35,7 +35,7 @@ import { findMissingRequired } from '@/views/databus/workspace/panel/connectionS
  */
 const props = withDefaults(
   defineProps<{
-    formData: SysDatabusConnectionBo;
+    formData: DatabusConnectionBo;
     /** 所选连接器的 configSchema；空表示该包没提供 schema，降级为「config 非空」粗校验 */
     schema?: Record<string, ConnectorConfigField>;
     /** 编辑态：敏感字段留空即沿用库中旧值，不参与必填校验 */

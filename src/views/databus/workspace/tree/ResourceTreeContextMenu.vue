@@ -144,6 +144,18 @@
         <li class="res-tree-ctx__item is-primary" @click="onCommand('share-link')">
           <SvgIcon icon-class="lucide:share" /><span>复制分享链接</span>
         </li>
+        <!-- 官方件只读，但保留启停做运维止血（后端 updateStatus 不拦 SYSTEM） -->
+        <template v-if="menu.node.row?.db != null">
+          <div class="res-tree-ctx__divider" />
+          <li
+            v-hasPermi="['databus:component:toggle']"
+            class="res-tree-ctx__item"
+            :class="menu.node.disabled ? 'is-success' : 'is-warning'"
+            @click="onCommand('toggle-component')"
+          >
+            <SvgIcon icon-class="lucide:power" /><span>{{ menu.node.disabled ? '启用' : '停用' }}</span>
+          </li>
+        </template>
       </template>
 
       <!-- 市场引用叶（SHARED 安装组件）：打开 / 移动归属 / 收藏 / 卸载（不动源组件本体） -->

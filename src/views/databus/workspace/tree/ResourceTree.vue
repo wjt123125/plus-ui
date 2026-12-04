@@ -466,11 +466,17 @@ function isMine(createBy?: number | string | null): boolean {
 }
 /** 超级管理员不参与按人隔离（对齐后端 isSuperAdmin 豁免口径，admin 树全量） */
 const isSuperAdmin = computed(() => userStore.roles.includes('superadmin'));
-/** 自建组件按人隔离：只显示我创建的台账行（目录/链路过滤在后端，此处是组件侧客户端过滤） */
+/**
+ * 自建组件按人隔离：只显示我创建的台账行（目录/链路过滤在后端，此处是组件侧客户端过滤）。
+ * 官方件（owner_type=SYSTEM）即便有 DB 行也归系统区，不进自建区——否则会露出编辑/删除入口。
+ */
 const selfBuiltRows = computed(() =>
-  isSuperAdmin.value
-    ? props.rows.filter((r) => r.db != null)
-    : props.rows.filter((r) => r.db != null && isMine(r.db.createBy))
+  props.rows.filter(
+    (r) =>
+      r.db != null &&
+      r.source !== OWNER_TYPE.SYSTEM &&
+      (isSuperAdmin.value || isMine(r.db.createBy))
+  )
 );
 const systemRows = computed(() => props.rows.filter((r) => r.source === OWNER_TYPE.SYSTEM));
 const dirtySet = computed(() => new Set(props.dirtyCodes ?? []));
@@ -591,7 +597,7 @@ function componentLeaf(r: ComponentRegistryRow): ResourceTreeNode {
   };
 }
 
-/** 系统组件叶（纯内置只读，无 DB 行 → 不可收藏/移动） */
+/** 系统组件叶（只读；纯内置无 DB 行，官方脚本件有 DB 行但同样只读，仅保留启停） */
 function systemLeaf(r: ComponentRegistryRow): ResourceTreeNode {
   return {
     id: `sys:${r.code}`,
@@ -602,6 +608,7 @@ function systemLeaf(r: ComponentRegistryRow): ResourceTreeNode {
     icon: r.icon,
     color: r.color,
     source: r.source,
+    disabled: r.disabled,
     row: r,
     lifecycle: 'published',
     children: []

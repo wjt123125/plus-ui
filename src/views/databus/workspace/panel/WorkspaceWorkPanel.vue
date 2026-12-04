@@ -294,8 +294,13 @@
           <MonitorPane
             v-else-if="tab.kind === 'monitor-overview'"
             :active="tab.key === activeKey"
-            :refresh-token="refreshTokens[tab.key] ?? 0"
             @open-alert="emit('open-alert')"
+            @open-detail="emit('open-monitor-detail', $event)"
+          />
+          <!-- 监控详情（2026-12-04，§4.4）：总览瘦身后四域深挖落在这个全局单例 tab -->
+          <MonitorDetailPane
+            v-else-if="tab.kind === 'monitor-detail'"
+            :active="tab.key === activeKey"
           />
           <AlertPane
             v-else-if="tab.kind === 'alert-record'"
@@ -368,6 +373,8 @@ import ManualExecutePane from './ManualExecutePane.vue';
 import AlertRuleFormPane from './AlertRuleFormPane.vue';
 import AlertRulePane from './AlertRulePane.vue';
 import MonitorPane from './MonitorPane.vue';
+import MonitorDetailPane from './MonitorDetailPane.vue';
+import type { MonitorDetailTab } from '../composables/useMonitorWindow';
 import AlertPane from './AlertPane.vue';
 import RuntimeHealthPane from './RuntimeHealthPane.vue';
 import SettingsPane from './SettingsPane.vue';
@@ -424,6 +431,8 @@ const TAB_META: Record<WorkspaceTabKind, { icon: string; color: string }> = {
   // 告警规则列表：bell 与 launcher 入口同图标同色
   'alert-rule-list': { icon: 'lucide:bell', color: '#F59E0B' },
   'monitor-overview': { icon: 'lucide:layout-grid', color: '#A371F7' },
+  // 监控详情：与总览同色系，chart-line＝深挖指标语义
+  'monitor-detail': { icon: 'lucide:chart-line', color: '#A371F7' },
   'alert-record': { icon: 'lucide:circle-alert', color: '#FF8A5B' },
   // 运行健康（2026-11-26）：启动期失败件诊断页，与告警记录同色系但图标区分（gauge＝运行状态）
   'runtime-health': { icon: 'lucide:gauge', color: '#FF8A5B' },
@@ -513,6 +522,8 @@ const emit = defineEmits<{
   (e: 'alert-rule-saved', tab: WorkspaceTab): void;
   /** 监控大盘「告警中」卡片：开告警记录 tab（路由壳下由宿主自己跳转，不在此 emit 语义内） */
   (e: 'open-alert'): void;
+  /** 监控总览「查看详情 / 异常摘要」：开 monitor-detail 单例 tab，并指定落地页签 */
+  (e: 'open-monitor-detail', tab: MonitorDetailTab): void;
   /** 运行健康：去修复（宿主按 code 找台账行开编辑 tab，找不到则退化为详情） */
   (e: 'health-edit', code: string, name: string): void;
 }>();
@@ -582,12 +593,15 @@ function tabTitle(tab: WorkspaceTab): string {
   return tab.code ? `${tab.title}（${tab.code}）` : tab.title;
 }
 
+/** 未知/已下线 kind 的兜底样式：旧会话恢复的脏数据不能把渲染打崩 */
+const FALLBACK_TAB_META = { icon: 'lucide:file-text', color: '#4F8EF7' };
+
 function tabIcon(kind: WorkspaceTabKind): string {
-  return TAB_META[kind].icon;
+  return (TAB_META[kind] ?? FALLBACK_TAB_META).icon;
 }
 
 function tabColor(kind: WorkspaceTabKind): string {
-  return TAB_META[kind].color;
+  return (TAB_META[kind] ?? FALLBACK_TAB_META).color;
 }
 
 /* ---------------- tab 条：无滚动条横滚 / 右键菜单 / 激活入视 ---------------- */
@@ -608,6 +622,8 @@ const STANDALONE_KINDS: WorkspaceTabKind[] = [
   'connection-list',
   'execution-list',
   'monitor-overview',
+  // 详情页也提供裸页（?tab= 保留当前域），便于单独放大/上大屏
+  'monitor-detail',
   'alert-record',
   'alert-rule-list',
   // 资源查看器：裸页 /databus/standalone/resource/:id，只带附件身份，同源免登录

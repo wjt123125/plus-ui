@@ -3,9 +3,9 @@ import type { AxiosPromise } from '@/utils/api-types';
 import request from '@/utils/request';
 import type {
   ConnectionOption,
-  SysDatabusConnectionBo,
-  SysDatabusConnectionQuery,
-  SysDatabusConnectionVo,
+  DatabusConnectionBo,
+  DatabusConnectionQuery,
+  DatabusConnectionVo,
   TestConnectionResult
 } from './types';
 
@@ -14,8 +14,8 @@ import type {
  * GET /databus/connection/list（权限 databus:connection:list）
  */
 export function listConnection(
-  query?: SysDatabusConnectionQuery
-): AxiosPromise<PageResult<SysDatabusConnectionVo>> {
+  query?: DatabusConnectionQuery
+): AxiosPromise<PageResult<DatabusConnectionVo>> {
   return request({
     url: '/databus/connection/list',
     method: 'get',
@@ -38,7 +38,7 @@ export function listConnectionOptions(): AxiosPromise<ConnectionOption[]> {
  * 查询连接详情
  * GET /databus/connection/{id}（权限 databus:connection:query）
  */
-export function getConnection(id: number | string): AxiosPromise<SysDatabusConnectionVo> {
+export function getConnection(id: number | string): AxiosPromise<DatabusConnectionVo> {
   return request({
     url: '/databus/connection/' + id,
     method: 'get'
@@ -49,7 +49,7 @@ export function getConnection(id: number | string): AxiosPromise<SysDatabusConne
  * 新增连接
  * POST /databus/connection（权限 databus:connection:add）
  */
-export function addConnection(data: SysDatabusConnectionBo) {
+export function addConnection(data: DatabusConnectionBo) {
   return request({
     url: '/databus/connection',
     method: 'post',
@@ -61,7 +61,7 @@ export function addConnection(data: SysDatabusConnectionBo) {
  * 修改连接
  * PUT /databus/connection（权限 databus:connection:edit）
  */
-export function updateConnection(data: SysDatabusConnectionBo) {
+export function updateConnection(data: DatabusConnectionBo) {
   return request({
     url: '/databus/connection',
     method: 'put',
@@ -90,7 +90,7 @@ export function delConnection(ids: number | string | Array<number | string>) {
  * 调用方 catch 中无需再次弹窗，避免重复提示。
  */
 export function testConnection(
-  data: SysDatabusConnectionBo
+  data: DatabusConnectionBo
 ): AxiosPromise<TestConnectionResult | string> {
   return request({
     url: '/databus/connection/test',

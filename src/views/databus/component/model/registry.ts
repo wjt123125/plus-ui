@@ -93,10 +93,14 @@ export function buildRegistry(
       if (db?.id != null) {
         matchedDbIds.add(db.id);
       }
+      // 官方脚本件：DB 行有脚本但我方归官方（owner_type=SYSTEM），/options 只报 CUSTOM，
+      // 以台账归属为准——否则资源树会把它当自建件露出编辑/删除入口
+      const source: ComponentSource =
+        db?.ownerType === OWNER_TYPE.SYSTEM ? OWNER_TYPE.SYSTEM : opt.source;
       rows.push({
         code: opt.code,
         name: db?.componentName || opt.name,
-        source: opt.source,
+        source,
         option: opt,
         db,
         group: db?.groupName || opt.group || def?.group || '',
@@ -118,7 +122,12 @@ export function buildRegistry(
     if (db.id != null && matchedDbIds.has(db.id)) {
       continue;
     }
-    const source: ComponentSource = builtinCodes.has(db.componentCode) ? 'OVERLAY' : 'CUSTOM';
+    const source: ComponentSource =
+      db.ownerType === OWNER_TYPE.SYSTEM
+        ? OWNER_TYPE.SYSTEM
+        : builtinCodes.has(db.componentCode)
+          ? 'OVERLAY'
+          : 'CUSTOM';
     rows.push({
       code: db.componentCode,
       name: db.componentName,

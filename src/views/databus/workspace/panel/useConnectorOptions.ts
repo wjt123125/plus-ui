@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { listConnectorDefs, listMyConnectorDefs } from '@/api/databus/connector';
 import type { ConnectorConfigField, ConnectorConfigGroup, ConnectorDefVo } from '@/api/databus/connector/types';
 import { CONNECTOR_DEF_STATUS } from '@/constants/databus';
+import { isBrandIconName } from '@/views/databus/workbench/composables/useBrandIcons';
 import { connectorHealthMeta, versionLabel, type ConnectorHealthMeta } from '../market/marketDisplay';
 
 /**
@@ -42,6 +43,37 @@ export interface ConnectorDefOption extends ConnectorTypeOption {
   /** 构建号：同 type+version 下只有更大的 buildNo 才算升级 */
   buildNo: number;
 }
+
+/** 连接图标兜底：所有连接图标渲染处统一从这里取，不再各写一份字面量 */
+export const DEFAULT_CONNECTION_ICON = 'lucide:database';
+export const DEFAULT_LLM_CONNECTION_ICON = 'lucide:cpu';
+
+/** 大模型供应商品牌图标预设：连接器包只声明通用图标时，靠连接 ID / 名称认出供应商。
+ *  一律取 `-icon` / 方块图形，避免把品牌英文、中文字样带进图标；数组顺序即优先级，
+ *  会被父品牌关键词包含的先列（如 azure 先于 openai、kimi 先于 moonshot）。
+ *  无官方纯图形的厂商（智谱/豆包/文心/混元/百川等）不硬凑，继续走连接器声明的通用图标。 */
+const LLM_BRAND_ICONS: Array<[RegExp, string]> = [
+  [/qwen|tongyi|dashscope|bailian|aliyun|通义|千问|百炼/, 'logos:qwen-icon'],
+  [/deepseek|深度求索/, 'logos:deepseek-icon'],
+  [/azure/, 'logos:azure-icon'],
+  [/openrouter/, 'logos:openrouter-icon'],
+  [/openai|chatgpt|gpt|o1-|o3-|o4-/, 'logos:openai-icon'],
+  [/anthropic|claude|sonnet|opus|haiku/, 'logos:anthropic-icon'],
+  [/gemini|vertex/, 'logos:google-gemini-icon'],
+  [/kimi/, 'logos:kimi-icon'],
+  [/moonshot|月之暗面/, 'logos:moonshot-ai-icon'],
+  [/minimax|abab/, 'logos:minimax-icon'],
+  [/grok|xai|x-ai/, 'logos:grok-icon'],
+  [/mistral|codestral|mixtral/, 'logos:mistral-ai-icon'],
+  [/cohere|command-r/, 'logos:cohere-icon'],
+  [/perplexity|sonar/, 'logos:perplexity-icon'],
+  [/llama|meta-ai/, 'logos:meta-icon'],
+  [/ollama/, 'logos:ollama'],
+  [/bedrock/, 'logos:aws'],
+  [/fireworks/, 'logos:fireworks-ai'],
+  [/deepinfra/, 'logos:deepinfra-icon'],
+  [/togetherai|together-ai/, 'logos:togetherai-icon']
+];
 
 /** 同 type 多行时挑「当前最该用」的一行：已启用优先，其次构建号大，再按更新时间 */
 function preferDef(list: ConnectorDefVo[]): ConnectorDefVo | undefined {
@@ -165,6 +197,29 @@ export function useConnectorOptions() {
     return preferDef(defs.value.filter(match)) ?? preferDef(allDefs.value.filter(match));
   }
 
+  /**
+   * 连接实例的展示图标：连接器包声明了品牌图标就直接用；大模型连接器只有一个通用图标，
+   * 再按连接 ID / 名称识别常见供应商，避免所有大模型连接长一个样。
+   * 默认兜底按大模型取；普通连接展示处显式传 DEFAULT_CONNECTION_ICON。
+   */
+  function connectionIconOf(
+    conn: {
+      connectorType?: string;
+      connectionId?: string;
+      connectionName?: string;
+    },
+    def?: ConnectorDefVo,
+    fallback = DEFAULT_LLM_CONNECTION_ICON
+  ): string {
+    const declared = (def ?? defOf(conn.connectorType))?.icon;
+    if (isBrandIconName(declared)) {
+      return declared as string;
+    }
+    const key = `${conn.connectionId ?? ''} ${conn.connectionName ?? ''}`.toLowerCase();
+    const hit = LLM_BRAND_ICONS.find(([pattern]) => pattern.test(key));
+    return hit ? hit[1] : declared || fallback;
+  }
+
   /** def 主键 → def 行：连接行上锁定的 connectorDefId 用它精确回显类型与版本 */
   function defById(id?: number | string | null): ConnectorDefVo | undefined {
     if (id === undefined || id === null || id === '') {
@@ -206,6 +261,7 @@ export function useConnectorOptions() {
     connectorLabelOf,
     defOf,
     defById,
+    connectionIconOf,
     schemaOf,
     groupsOf,
     healthOf

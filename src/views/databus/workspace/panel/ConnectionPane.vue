@@ -69,8 +69,8 @@
 
           <!-- 连接列表：框与 16px 留白由 .db-list--framed 提供，行布局与浮起由 .db-row / .db-float 提供
                （见 _primitives.scss），本页不再自写卡片外观。
-               行点击＝编辑，沿用原卡片整卡点击的语义；行上只留高频控件（启用开关 + 测试），
-               编辑/删除收进「更多」——与物料治理同一套动作收纳方式。 -->
+               行点击＝编辑，沿用原卡片整卡点击的语义；行上只留最高频的启用开关，
+               测试/编辑/删除统一收进「更多」——与物料治理同一套动作收纳方式。 -->
           <ul v-if="connectionList.length > 0" class="db-list db-list--framed">
             <li
               v-for="row in connectionList"
@@ -80,10 +80,10 @@
             >
               <span
                 class="db-row__icon"
-                :class="isBrandIcon(row.connectorType) ? 'db-brand-icon' : 'conn-tile'"
+                :class="isBrandIcon(row) ? 'db-brand-icon' : 'conn-tile'"
                 :style="{ '--conn-tint': connectorTint(row.connectorType) }"
               >
-                <SvgIcon :icon-class="connectorIcon(row.connectorType)" />
+                <SvgIcon :icon-class="connectorIcon(row)" />
               </span>
               <div class="db-row__meta">
                 <div class="db-row__line">
@@ -93,10 +93,11 @@
                     <el-icon><CopyDocument /></el-icon>
                   </button>
                 </div>
-                <!-- 元信息只留类型：连接器零内置之后平台不认识任何具体字段（方案 §10.3），
+                <!-- 元信息只留类型：连接器零内置之后平台不认识任何具体字段，
                      原先平铺的 endpoint/accessKey/超时/重试都是 bpmHttp 专属，不在行上出现。
-                     类型只渲染一次：标签与原文相同（未装载）时不再重复画 tag；版本挂在同一个胶囊里。 -->
-                <div class="db-row__summary conn-meta">
+                     类型只渲染一次：标签与原文相同（未装载）时不再重复画 tag；版本挂在同一个胶囊里。
+                     第二行常态折叠（不占位），行内容因此纵向居中；hover 时才展开显示。 -->
+                <div class="conn-meta">
                   <span class="conn-badge">{{ typeLabel(row) }}</span>
                   <el-tag v-if="showRawType(row)" size="small" effect="plain" type="info">
                     {{ row.connectorType }}
@@ -121,20 +122,6 @@
                 />
               </div>
               <div class="db-row__ops" @click.stop>
-                <!-- 连接器本身不健康（缺驱动 / 未装载 / 未启用）时测试必然失败：
-                     直接禁用并把原因挂在 hover 上，比让人点一下再吃一个后端异常强（§4.2.1） -->
-                <el-button
-                  v-hasPermi="['databus:connection:test']"
-                  link
-                  type="success"
-                  size="small"
-                  :loading="testingId === row.id"
-                  :disabled="!!testBlockReason(row)"
-                  :title="testBlockReason(row)"
-                  @click="handleTest(row)"
-                >
-                  <el-icon><Connection /></el-icon>测试
-                </el-button>
                 <el-dropdown
                   trigger="click"
                   placement="bottom-end"
@@ -151,6 +138,18 @@
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
+                      <!-- 连接器本身不健康（缺驱动 / 未装载 / 未启用）时测试必然失败：
+                           直接禁用并把原因挂在 hover 上，比让人点一下再吃一个后端异常强（§4.2.1） -->
+                      <el-dropdown-item
+                        v-hasPermi="['databus:connection:test']"
+                        class="db-menu-item is-success"
+                        command="test"
+                        :disabled="testingId === row.id || !!testBlockReason(row)"
+                        :title="testBlockReason(row)"
+                      >
+                        <el-icon><Connection /></el-icon>
+                        <span>{{ testingId === row.id ? '测试中…' : '测试' }}</span>
+                      </el-dropdown-item>
                       <el-dropdown-item
                         v-hasPermi="['databus:connection:edit']"
                         class="db-menu-item is-primary"
@@ -172,7 +171,7 @@
                           danger
                           @confirm="handleDelete(row)"
                         >
-                          <span>
+                          <span class="db-menu-trigger">
                             <el-icon><Delete /></el-icon><span>删除</span>
                           </span>
                         </DbConfirmBubble>
@@ -209,15 +208,15 @@ import {
   updateConnection
 } from '@/api/databus/connection';
 import type {
-  SysDatabusConnectionBo,
-  SysDatabusConnectionQuery,
-  SysDatabusConnectionVo
+  DatabusConnectionBo,
+  DatabusConnectionQuery,
+  DatabusConnectionVo
 } from '@/api/databus/connection/types';
 import { useLoading } from '@/hooks/async/useLoading';
 import modal from '@/plugins/modal';
 import ConnectionFormBody from './ConnectionFormBody.vue';
 import { findMissingRequired } from './connectionSchema';
-import { useConnectorOptions } from './useConnectorOptions';
+import { useConnectorOptions, DEFAULT_CONNECTION_ICON } from './useConnectorOptions';
 import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import { versionLabel } from '../market/marketDisplay';
@@ -249,17 +248,25 @@ const objectId = computed<number | 'new' | undefined>(() =>
   props.embedded ? activeFormId.value : props.formId
 );
 
-const connectionList = ref<SysDatabusConnectionVo[]>([]);
+const connectionList = ref<DatabusConnectionVo[]>([]);
 const { loading, withLoading } = useLoading(true);
 const total = ref(0);
 const togglingId = ref<number | undefined>();
 const testingId = ref<number | undefined>();
 
 /* 连接器清单：动态 defs（唯一来源，§15.7），筛选 tab / label / configSchema 共用 */
-const { options: connectorOptions, loadConnectorOptions, connectorLabelOf, defOf, defById, schemaOf, healthOf } =
-  useConnectorOptions();
+const {
+  options: connectorOptions,
+  loadConnectorOptions,
+  connectorLabelOf,
+  defOf,
+  defById,
+  schemaOf,
+  healthOf,
+  connectionIconOf
+} = useConnectorOptions();
 
-const queryParams = ref<SysDatabusConnectionQuery>({
+const queryParams = ref<DatabusConnectionQuery>({
   pageNum: 1,
   pageSize: 10,
   connectionId: '',
@@ -284,25 +291,26 @@ const ENABLED_OPTIONS = [
 const connectorTypeLabel = (value?: string) => connectorLabelOf(value);
 
 /** 行上锁定的 def 行：优先 connectorDefId 精确命中，历史连接（未锁版本）按 type 兜底 */
-const rowDef = (row: SysDatabusConnectionVo) =>
+const rowDef = (row: DatabusConnectionVo) =>
   defById(row.connectorDefId) ?? defOf(row.connectorType);
 
 /** 行上的类型胶囊：类型标签 + 该行锁定的连接器版本（同 type 可多版本共存，版本随行走） */
-const typeLabel = (row: SysDatabusConnectionVo) => {
+const typeLabel = (row: DatabusConnectionVo) => {
   const label = connectorTypeLabel(row.connectorType);
   const ver = versionLabel(rowDef(row)?.version);
   return ver ? `${label} · ${ver}` : label;
 };
 
 /** 原文 type 只在标签与它不同时才画：未装载时 label 回退成原文，再画一遍就是纯重复 */
-const showRawType = (row: SysDatabusConnectionVo) =>
+const showRawType = (row: DatabusConnectionVo) =>
   connectorTypeLabel(row.connectorType) !== row.connectorType;
 
-/** 行图标取连接器包声明的 icon；未装载 / 未声明时兜底数据库圆柱（不是链环：链环与连接类型无关） */
-const connectorIcon = (value?: string) => defOf(value)?.icon || 'lucide:database';
+/** 行图标与对话面板、AI 节点属性共用一套解析：连接器品牌图标 → 供应商识别 → 数据库圆柱兜底 */
+const connectorIcon = (row: DatabusConnectionVo) =>
+  connectionIconOf(row, rowDef(row), DEFAULT_CONNECTION_ICON);
 
 /** 品牌彩色图标（logos:）：自带配色，行图标不再叠哈希底色/着色 */
-const isBrandIcon = (value?: string) => isBrandIconName(defOf(value)?.icon);
+const isBrandIcon = (row: DatabusConnectionVo) => isBrandIconName(connectorIcon(row));
 
 /** 兜底识别色板：按 type 哈希取色，稳定且不硬编码任何数据库类型；顺序即权重，首位为主色 */
 const TINT_KEYS = ['--db-accent', '--db-green', '--db-orange', '--db-purple', '--db-red'];
@@ -321,13 +329,13 @@ const connectorTint = (value?: string) => {
  * 连接器不可用时的人话原因（可用返回空串）：测试按钮据此禁用并说明为什么（§4.2.1）。
  * 健康是运行态、随时会变，故每次渲染现算，不缓存。
  */
-const testBlockReason = (row: SysDatabusConnectionVo) => {
+const testBlockReason = (row: DatabusConnectionVo) => {
   const health = healthOf(row.connectorType, rowDef(row)?.version);
   return health.usable ? '' : `${health.label}：${health.reason}`;
 };
 
 /** enabled → 状态圆点 class（绿=启用 / 灰=禁用） */
-const statusDotClass = (row: SysDatabusConnectionVo) =>
+const statusDotClass = (row: DatabusConnectionVo) =>
   row.enabled === FLAG.YES ? 'status-online' : 'status-offline';
 
 /** 查询连接分页列表 */
@@ -367,7 +375,7 @@ const handleAdd = () => {
 };
 
 /** 编辑（点行主体或「更多」菜单里的编辑）：embedded 切内部对象视图，否则上抛开新 tab */
-const handleUpdate = (row: Partial<SysDatabusConnectionVo>) => {
+const handleUpdate = (row: Partial<DatabusConnectionVo>) => {
   if (row.id == null) {
     return;
   }
@@ -401,7 +409,7 @@ const onObjectCancel = () => {
  * 启用/禁用切换：el-switch v-model 已先把 row.enabled 翻转，
  * 这里发请求，失败则回滚到上一状态。
  */
-const toggleEnabled = async (row: SysDatabusConnectionVo) => {
+const toggleEnabled = async (row: DatabusConnectionVo) => {
   if (!row.id || togglingId.value === row.id) {
     return;
   }
@@ -409,7 +417,7 @@ const toggleEnabled = async (row: SysDatabusConnectionVo) => {
   const prevEnabled = nextEnabled === FLAG.YES ? FLAG.NO : FLAG.YES;
   togglingId.value = row.id;
   try {
-    const bo: SysDatabusConnectionBo = { ...row, enabled: nextEnabled };
+    const bo: DatabusConnectionBo = { ...row, enabled: nextEnabled };
     await updateConnection(bo);
     modal.msgSuccess(nextEnabled === FLAG.YES ? '已启用' : '已禁用');
   } catch (e) {
@@ -421,14 +429,18 @@ const toggleEnabled = async (row: SysDatabusConnectionVo) => {
 };
 
 /** 删除（单行）：确认由「更多」菜单项上的就地气泡完成 */
-const handleDelete = async (row: Partial<SysDatabusConnectionVo>) => {
+const handleDelete = async (row: Partial<DatabusConnectionVo>) => {
   await delConnection(row.id as number);
   await getList();
   modal.msgSuccess('删除成功');
 };
 
-/** 行尾「更多」菜单：编辑。删除在菜单项上走就地气泡确认，不经 command。 */
-const handleMoreCommand = (cmd: string, row: SysDatabusConnectionVo) => {
+/** 行尾「更多」菜单：测试、编辑。删除在菜单项上走就地气泡确认，不经 command。 */
+const handleMoreCommand = (cmd: string, row: DatabusConnectionVo) => {
+  if (cmd === 'test') {
+    void handleTest(row);
+    return;
+  }
   if (cmd === 'edit') {
     handleUpdate(row);
   }
@@ -441,7 +453,7 @@ const handleMoreCommand = (cmd: string, row: SysDatabusConnectionVo) => {
  * mergeMissingSensitive 从库中补齐，不参与必填校验。
  * 成功返回体形态由连接器决定（String 或结构化 Map），一律经 testResultMessage 取文案。
  */
-const handleTest = async (row: SysDatabusConnectionVo) => {
+const handleTest = async (row: DatabusConnectionVo) => {
   if (!row.id || testingId.value === row.id) {
     return;
   }
@@ -459,7 +471,7 @@ const handleTest = async (row: SysDatabusConnectionVo) => {
   }
   testingId.value = row.id;
   try {
-    const bo: SysDatabusConnectionBo = { ...row };
+    const bo: DatabusConnectionBo = { ...row };
     const { data } = await testConnection(bo);
     ElMessage.success(testResultMessage(data));
   } catch {
@@ -472,7 +484,7 @@ const handleTest = async (row: SysDatabusConnectionVo) => {
 /**
  * 复制连接ID：组件层引用此值，复制到剪贴板方便粘贴到组件配置。
  */
-const copyConnectionId = async (row: SysDatabusConnectionVo) => {
+const copyConnectionId = async (row: DatabusConnectionVo) => {
   if (!row.connectionId) {
     return;
   }
@@ -664,12 +676,35 @@ watch(
 /* 连接ID与名称同一行：基元的 __code 默认是第三行，这里去掉上边距 */
 .conn-code {
   margin-top: 0;
+  flex-shrink: 0;
 }
 
 .conn-meta {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* 常态折叠为 0 高：不占第二行，名称行在行内纵向居中；hover / 键盘聚焦时展开 */
+  max-height: 0;
+  margin-top: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: opacity 0.15s ease, max-height 0.15s ease, margin-top 0.15s ease;
+}
+
+.db-row:hover .conn-meta,
+.db-row:focus-within .conn-meta {
+  max-height: 22px;
+  margin-top: 3px;
+  opacity: 1;
+}
+
+/* 触屏没有 hover：元信息直接展开，避免永远看不到类型/版本 */
+@media (hover: none) {
+  .conn-meta {
+    max-height: 22px;
+    margin-top: 3px;
+    opacity: 1;
+  }
 }
 
 .conn-badge {

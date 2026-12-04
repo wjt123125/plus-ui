@@ -193,7 +193,7 @@
 
     <!-- 底部操作条：面板常驻，无遮罩无「关闭抽屉」概念 -->
     <div class="detail-footer">
-      <template v-if="row.db">
+      <template v-if="row.db && row.source !== OWNER_TYPE.SYSTEM">
         <DbConfirmBubble
           title="删除组件"
           content="删除后不可恢复，引用该组件的链路需先调整。"
@@ -222,7 +222,7 @@
       </template>
       <div class="detail-footer-spacer" />
       <el-button
-        v-if="row.db"
+        v-if="row.db && row.source !== OWNER_TYPE.SYSTEM"
         v-hasPermi="['databus:component:edit']"
         type="primary"
         size="small"
@@ -231,7 +231,6 @@
       >
         编辑
       </el-button>
-      <el-tag v-else type="info" size="small" effect="plain">内置只读件，可在编辑器中另存为定制配置</el-tag>
     </div>
   </div>
 </template>

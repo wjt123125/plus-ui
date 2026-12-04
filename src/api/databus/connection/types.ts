@@ -1,10 +1,10 @@
 /**
- * 数据总线连接视图对象，与后端 org.dromara.databus.domain.vo.SysDatabusConnectionVo 对齐。
+ * 数据总线连接视图对象，与后端 org.dromara.databus.domain.vo.DatabusConnectionVo 对齐。
  *
  * 三层物料模型第二层（Connection 实例）：组件层通过 connectionId（业务键）引用，
  * id 仅为本表主键。
  */
-export interface SysDatabusConnectionVo {
+export interface DatabusConnectionVo {
   /** 主键 id（新增为空，编辑/删除用） */
   id?: number;
   /** 连接 ID（全局唯一，组件层通过此值引用） */
@@ -34,10 +34,10 @@ export interface SysDatabusConnectionVo {
 }
 
 /**
- * 新增/修改/测试连接入参，与后端 org.dromara.databus.domain.bo.SysDatabusConnectionBo 对齐。
+ * 新增/修改/测试连接入参，与后端 org.dromara.databus.domain.bo.DatabusConnectionBo 对齐。
  * 所有连接器一律走 config Map 直通（后端零硬编码，不认识任何具体字段）。
  */
-export type SysDatabusConnectionBo = Omit<SysDatabusConnectionVo, 'createTime' | 'updateTime'>;
+export type DatabusConnectionBo = Omit<DatabusConnectionVo, 'createTime' | 'updateTime'>;
 
 /**
  * 测试连接返回体（方案 §3.5 / §10.1：testConnection 返回类型 String → Object）。
@@ -81,7 +81,7 @@ export interface ConnectionOption {
 /**
  * 连接列表分页查询参数，与后端 list 端点支持的过滤字段对齐。
  */
-export interface SysDatabusConnectionQuery extends PageQuery {
+export interface DatabusConnectionQuery extends PageQuery {
   /** 连接 ID（后端模糊匹配） */
   connectionId?: string;
   /** 连接名称（后端模糊匹配） */

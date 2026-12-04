@@ -15,6 +15,7 @@ import { reactive, watch } from 'vue';
 import modal from '@/plugins/modal';
 import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
 import { useWorkbenchTabs } from '@/views/databus/workbench/composables/useWorkbenchTabs';
+import { focusMonitorDetailTab, type MonitorDetailTab } from './useMonitorWindow';
 import type { ComponentRegistryRow } from '@/views/databus/component/model/registry';
 import type { CreateFileType, FormPreset, MarketScope, WorkspaceTab } from '../workbench.types';
 import { versionLabel } from '../market/marketDisplay';
@@ -42,6 +43,8 @@ export const CREATE_TAB_KEY = 'create';
 export const CONNECTION_LIST_KEY = 'connection:list';
 export const EXECUTION_LIST_KEY = 'execution:list';
 export const MONITOR_OVERVIEW_KEY = 'monitor:overview';
+/** 监控详情（全局单例；总览瘦身后四域深挖都落在这里） */
+export const MONITOR_DETAIL_KEY = 'monitor:detail';
 export const ALERT_RECORD_KEY = 'alert:record';
 /** 告警规则列表（全局单例；表单仍按规则 id 单例） */
 export const ALERT_RULE_LIST_KEY = 'alert:rule-list';
@@ -163,9 +166,11 @@ export function useWorkspaceTabs() {
   });
 
   // 进页面先恢复上次会话；dirty 不还原（草稿体不落盘，标脏会与实际内容不符）
-  // 兼容旧会话：组件库（grid）tab 已废弃，恢复时剔除，避免残留指向已删 panel 的空 tab
+  // 兼容旧会话：已下线的 tab kind（组件库 grid、大模型管理 model/model-list）恢复时剔除，
+  // 避免残留指向已删 panel 的空 tab 把渲染层带崩。
+  const LEGACY_TAB_KINDS = new Set(['grid', 'model', 'model-list', 'ai-model', 'ai-model-list']);
   const restoredTabs = (Array.isArray(store.value.tabs) ? store.value.tabs : [])
-    .filter((t) => (t.kind as string) !== 'grid')
+    .filter((t) => !LEGACY_TAB_KINDS.has(t.kind as string))
     .map((t) => ({ ...t, dirty: false }));
   wb.tabs.value = restoredTabs;
   wb.activeKey.value = restoredTabs.some((t) => t.key === store.value.activeKey)
@@ -598,6 +603,18 @@ export function useWorkspaceTabs() {
     });
   }
 
+  /** 打开/聚焦监控详情 tab（全局单例；initialTab 指定落地页签，时间窗由 useMonitorWindow 与总览共享） */
+  function openMonitorDetail(initialTab: MonitorDetailTab = 'flow'): string {
+    focusMonitorDetailTab(initialTab);
+    return wb.open({
+      key: MONITOR_DETAIL_KEY,
+      kind: 'monitor-detail',
+      title: '监控详情',
+      code: '',
+      dirty: false
+    });
+  }
+
   /** 打开/聚焦告警记录 tab（全局单例；规则列表已独立成 alert-rule-list tab） */
   function openAlertRecord(): string {
     return wb.open({
@@ -791,6 +808,7 @@ export function useWorkspaceTabs() {
     openAlertRuleForm,
     openAlertRules,
     openMonitorOverview,
+    openMonitorDetail,
     openAlertRecord,
     openRuntimeHealth,
     openSettings,

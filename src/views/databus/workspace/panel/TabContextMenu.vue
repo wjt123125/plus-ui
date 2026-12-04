@@ -1,7 +1,8 @@
 <!--
   工作面板 tab 右键菜单（纯浮层 UI，对标 ResourceTreeContextMenu 的房内范式）。
-  mask 捕获外部点击 / Esc 关闭；ul 定位到指针处；本组件零业务：只声明五项 + 计算禁用态，
+  mask 捕获外部点击 / Esc 关闭；ul 定位到指针处；本组件零业务：只声明菜单项 + 计算禁用态，
   选中即 emit('command', cmd) 交宿主，关闭族语义（谁该被关 / 脏确认）归 useWorkspaceTabs。
+  只放作用于「某个 tab」的动作（关闭族 + 新窗体）。
   禁用规则：仅一条 tab 时「关闭其他」禁用；锚点是首/末条时「关闭左侧 / 右侧」禁用。
 -->
 <template>
@@ -15,19 +16,13 @@
         <SvgIcon icon-class="lucide:circle-x" /><span>关闭其他</span>
       </li>
       <li class="wb-tab-ctx__divider" />
-      <!-- 窗口族（§6.4）：新窗体 / 浏览器全屏 / 专注收栏 —— 无 standalone 路径的编辑态 tab 置灰 -->
+      <!-- 独立窗口（§6.4）：无 standalone 路径的编辑态 tab 置灰；大屏是窗口内的后续动作，不单列 -->
       <li
         class="wb-tab-ctx__item"
         :class="{ 'is-disabled': !canOpenNew }"
         @click="canOpenNew && pick('open-new')"
       >
         <SvgIcon icon-class="lucide:external-link" /><span>在新窗体打开</span>
-      </li>
-      <li class="wb-tab-ctx__item" @click="pick('toggle-full')">
-        <SvgIcon icon-class="lucide:maximize" /><span>全屏</span>
-      </li>
-      <li class="wb-tab-ctx__item" @click="pick('toggle-max')">
-        <SvgIcon icon-class="lucide:focus" /><span>专注（最大化）</span>
       </li>
       <li class="wb-tab-ctx__divider" />
       <li class="wb-tab-ctx__item is-warning" @click="pick('close-left')">

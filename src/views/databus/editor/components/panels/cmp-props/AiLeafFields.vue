@@ -2,7 +2,7 @@
   AI 推理节点专用表单（aiChat）：
   大模型连接下拉（来自连接管理 type=llm）+ 双段 Prompt（变量插入）+ 参数四列
   + 输出区（文本 / JSON：字段表、Schema、示例推断）。
-  一切以 ElNode.data 的 AiChatConfig JSON 为唯一数据源，改动即序列化写回；
+  一切以 ElNode.data 的配置 JSON（connectionId / prompts / outputMode / schema）为唯一数据源，改动即序列化写回；
   节点只存 connectionId，协议/地址/密钥与供应商模型名都在连接上。
 -->
 <template>
@@ -31,7 +31,7 @@
         >
           <div class="ai-leaf__opt">
             <span class="ai-leaf__opt-main">
-              <SvgIcon class="ai-leaf__opt-icon" icon-class="lucide:cpu" />
+              <SvgIcon class="ai-leaf__opt-icon" :icon-class="connectionIconOf(c)" />
               <span class="ai-leaf__opt-name">{{ c.connectionName }}</span>
             </span>
             <span class="ai-leaf__opt-id">{{ c.connectionId }}</span>
@@ -303,6 +303,7 @@ import {
 import { listConnectionOptions } from '@/api/databus/connection';
 import type { ConnectionOption } from '@/api/databus/connection/types';
 import SvgIcon from '@/components/SvgIcon/index.vue';
+import { useConnectorOptions } from '@/views/databus/workspace/panel/useConnectorOptions';
 import { useElTreeModelInject } from '../../../composables/useElTreeModel';
 import ConditionLeafBadge from './ConditionLeafBadge.vue';
 import DataSpaceField from './DataSpaceField.vue';
@@ -352,7 +353,7 @@ interface FieldRow {
 let fieldSeq = 0;
 const nextKey = () => ++fieldSeq;
 
-/** 大模型连接标识（sys_databus_connection.connection_id，协议/地址/密钥都在连接上） */
+/** 大模型连接标识（databus_connection.connection_id，协议/地址/密钥都在连接上） */
 const connectionId = ref('');
 const systemPrompt = ref('');
 const userPrompt = ref('');
@@ -405,8 +406,12 @@ const filteredTags = computed(() => {
   return kw ? upstreamTags.value.filter((t) => t.toLowerCase().includes(kw)) : upstreamTags.value;
 });
 
+/** 大模型连接图标：与连接管理、对话面板共用同一套解析，避免各处长不一样 */
+const { loadConnectorOptions, connectionIconOf } = useConnectorOptions();
+
 /** 拉启用连接的轻量选项：挂载时一次；下拉展开时再拉，保证新建的连接能立刻选到 */
 async function loadConnections() {
+  void loadConnectorOptions();
   try {
     const res = await listConnectionOptions();
     connectionOptions.value = res.data ?? [];

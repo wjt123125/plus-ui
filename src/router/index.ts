@@ -77,18 +77,28 @@ export const constantRoutes: RouteRecordRaw[] = [
         path: 'connection/:id?',
         component: () => import('@/views/databus/standalone/connection.vue'),
         name: 'DatabusStandaloneConnection',
-        meta: { noCache: true }
+        // 工作台派生的独立编辑页，没有监控父级，不套「返回总览」
+        meta: { noCache: true, hideBack: true }
       },
       {
         path: 'execution/:id?',
         component: () => import('@/views/databus/standalone/execution.vue'),
         name: 'DatabusStandaloneExecution',
-        meta: { noCache: true }
+        // 同连接页：工作台派生的独立页，不套「返回总览」
+        meta: { noCache: true, hideBack: true }
       },
       {
         path: 'monitor',
         component: () => import('@/views/databus/standalone/monitor.vue'),
         name: 'DatabusStandaloneMonitor',
+        meta: { noCache: true }
+      },
+      {
+        // 监控详情页（§4.4）：总览瘦身后四域深挖的独立窗体落点
+        path: 'monitor-detail',
+        component: () => import('@/views/databus/standalone/monitorDetail.vue'),
+        name: 'DatabusStandaloneMonitorDetail',
+        // 左下「返回总览」由壳默认提供（除总览外的二级页都有），此处无需声明
         meta: { noCache: true }
       },
       {

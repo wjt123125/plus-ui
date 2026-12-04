@@ -128,6 +128,7 @@
           @alert-rule-saved="onAlertRuleSaved"
           @health-edit="onHealthEdit"
           @open-alert="wb.openAlertRecord"
+          @open-monitor-detail="wb.openMonitorDetail"
         >
           <!-- tab 全关时的空白工作台：注入空态导航（打开/新建/树定位三类入口） -->
           <template #empty>
@@ -246,7 +247,7 @@ import { useAgentContext } from '@/views/databus/workbench/ai/useAgentContext';
 import { useAgentChat } from '@/views/databus/workbench/ai/useAgentChat';
 import type { AiSession } from '@/views/databus/workbench/ai/ai.types';
 import { useAgentPush } from '@/views/databus/workbench/ai/useAgentPush';
-import { AGENT_EVENT, COMPONENT_STATUS, MARKET_RESOURCE_TYPE } from '@/constants/databus';
+import { AGENT_EVENT, COMPONENT_STATUS, MARKET_RESOURCE_TYPE, OWNER_TYPE } from '@/constants/databus';
 import {
   DATABUS_RESOURCE_TYPE_CHAIN,
   DATABUS_RESOURCE_TYPE_COMPONENT,
@@ -263,6 +264,7 @@ import {
   componentReviewKey,
   EXECUTION_LIST_KEY
 } from './composables/useWorkspaceTabs';
+import { currentMonitorDetailTab } from './composables/useMonitorWindow';
 import { useRecentResources } from './composables/useRecentResources';
 import { useWorkspaceTerminal } from './composables/useWorkspaceTerminal';
 import WorkspaceWorkPanel from './panel/WorkspaceWorkPanel.vue';
@@ -384,24 +386,18 @@ function onTabAction(cmd: TabMenuCommand, key: string) {
     case 'close-all':
       void wb.closeAll();
       break;
-    // 窗口族（§6.4）：新窗体 / 浏览器全屏 / 壳内专注收栏
+    // 独立窗口（§6.4）：只负责脱离壳
     case 'open-new': {
       const tab = tabs.value.find((t) => t.key === key);
       if (tab) openStandalone(tab);
       break;
     }
-    case 'toggle-full':
-      toggleFullscreen();
-      break;
-    case 'toggle-max':
-      toggleFocus();
-      break;
     default:
       break;
   }
 }
 
-/* ---------- 窗口族（§6.4 standalone 逃生 / 全屏 / 专注） ---------- */
+/* ---------- 窗口族（§6.4 standalone 逃生） ---------- */
 
 /**
  * 锚点 tab kind → standalone 逃生 URL。
@@ -416,6 +412,9 @@ function buildStandaloneUrl(tab: WorkspaceTab): string | null {
       return '/databus/standalone/execution';
     case 'monitor-overview':
       return '/databus/standalone/monitor';
+    // 详情按当前落地页签拼 query；拉开新窗体后仍是同一个域
+    case 'monitor-detail':
+      return `/databus/standalone/monitor-detail?tab=${currentMonitorDetailTab()}`;
     case 'alert-record':
       return '/databus/standalone/alert';
     case 'alert-rule-list':
@@ -438,24 +437,6 @@ function buildStandaloneUrl(tab: WorkspaceTab): string | null {
 function openStandalone(tab: WorkspaceTab) {
   const url = buildStandaloneUrl(tab);
   if (url) window.open(url, '_blank');
-}
-
-/** 浏览器级全屏（toggle 切换），宿主根上即可 */
-function toggleFullscreen() {
-  if (document.fullscreenElement) {
-    void document.exitFullscreen();
-  } else {
-    void document.documentElement.requestFullscreen();
-  }
-}
-
-/** 壳内专注：收起 AI 栏/会话历史/右抽屉/底部终端，内容最大化 */
-function toggleFocus() {
-  aiCollapsed.value = true;
-  historyCollapsed.value = true;
-  setDrawerCollapsed(true);
-  // 走终端统一的 close：连带复位两条流的 open，避免只关容器导致下次 append 不自动弹出
-  closeTerminal();
 }
 
 /* ---------------- 前端偏好（开合与宽度） ---------------- */
@@ -679,6 +660,11 @@ function handleAdd(preset?: FormPreset) {
 
 function handleEdit(row: ComponentRegistryRow) {
   if (row.db?.id == null) {
+    return;
+  }
+  // 官方件只读：编辑入口退化为查看详情（后端 assertWritable 同样拒绝写入）
+  if (row.source === OWNER_TYPE.SYSTEM) {
+    openDetail(row);
     return;
   }
   // 草稿没有可编辑的正式配置：编辑入口同「查看」收敛到审阅 tab（源码可改由人改完采纳）

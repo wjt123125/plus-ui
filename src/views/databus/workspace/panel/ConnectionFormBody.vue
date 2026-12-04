@@ -152,7 +152,7 @@
 import type { FormInstance } from 'element-plus';
 import { ElMessage } from 'element-plus';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import type { SysDatabusConnectionBo } from '@/api/databus/connection/types';
+import type { DatabusConnectionBo } from '@/api/databus/connection/types';
 import {
   addConnection,
   getConnection,
@@ -191,10 +191,10 @@ const formRef = ref<FormInstance>();
 
 /**
  * 本地表单模型：config 收紧成非空对象。
- * SysDatabusConnectionBo.config 可空，但 ConnectionSchemaForm / SchemaField 是**原地读写** model，
+ * DatabusConnectionBo.config 可空，但 ConnectionSchemaForm / SchemaField 是**原地读写** model，
  * 传 undefined 进去会让用户填的值静默丢失，故表单内部一律保证 config 是对象。
  */
-type ConnectionFormModel = SysDatabusConnectionBo & { config: Record<string, unknown> };
+type ConnectionFormModel = DatabusConnectionBo & { config: Record<string, unknown> };
 
 const buildInitFormData = (): ConnectionFormModel => ({
   id: undefined,
@@ -305,16 +305,16 @@ function handleDefChange(defId: number | string) {
  * 降级模式下 config 由 JSON 文本持有，parse 失败置 undefined，由按钮提示「请先填写连接配置」。
  * 敏感字段留空**不剥离**：后端 isBlankValue 把 null 与空串同等看待，会自行从库中补齐旧值。
  */
-const testPayload = computed<SysDatabusConnectionBo>(() => {
+const testPayload = computed<DatabusConnectionBo>(() => {
   // 带上解析后的 def 主键：存量连接没锁版本时也要按当前回显的那一版测，不能测到别的版本
-  const base: SysDatabusConnectionBo = {
+  const base: DatabusConnectionBo = {
     ...form.value,
     connectorDefId: currentDefId.value ?? form.value.connectorDefId
   };
   if (hasSchema.value) {
     return base;
   }
-  const payload: SysDatabusConnectionBo = { ...base };
+  const payload: DatabusConnectionBo = { ...base };
   if (!configText.value.trim()) {
     payload.config = undefined;
     return payload;

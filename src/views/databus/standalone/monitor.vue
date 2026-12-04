@@ -4,19 +4,25 @@
 -->
 <template>
   <div class="sa-page">
-    <MonitorPane @open-alert="goAlert" />
+    <MonitorPane @open-alert="goAlert" @open-detail="goDetail" />
   </div>
 </template>
 
 <script setup name="DatabusStandaloneMonitor" lang="ts">
 import { useRouter } from 'vue-router';
 import MonitorPane from '@/views/databus/workspace/panel/MonitorPane.vue';
+import type { MonitorDetailTab } from '@/views/databus/workspace/composables/useMonitorWindow';
 
 const router = useRouter();
 
 /** 独立壳内点「告警中」：跳同壳的告警记录页（工作台壳内则由 WorkspaceWorkPanel 走 emit 开 tab） */
 function goAlert() {
   router.push('/databus/standalone/alert');
+}
+
+/** 独立壳内「查看详情 / 异常摘要」：跳同壳的监控详情页，tab 决定落地页签 */
+function goDetail(tab: MonitorDetailTab) {
+  router.push({ path: '/databus/standalone/monitor-detail', query: { tab } });
 }
 </script>
 

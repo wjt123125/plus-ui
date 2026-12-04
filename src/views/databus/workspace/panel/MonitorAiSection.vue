@@ -1,114 +1,111 @@
 <!--
   监控大盘 · AI 区块。
-  只读小时聚合宽表 databus_metric_ai_hourly：概览数字卡 + 模型调用排行 + AI 小时趋势简表。
+  只读小时聚合宽表 databus_metric_ai_hourly：玻璃指标卡 + 模型排行 + AI 小时趋势。
   与 MonitorPane 共用时间窗（hours）与刷新令牌；激活时重取（工作台 tab 保活，非激活不请求）。
+  视觉与大盘其它区块同源：指标卡走 metric-grid 发丝线分割，排行榜走 .db-list 行列表，
+  不另起 el-table / 独立小卡两套语法。
 -->
 <template>
-  <el-card shadow="never" class="panel ai-monitor">
-    <template #header>
-      <div class="panel-head">
-        <span class="panel-title">AI 调用</span>
-        <span class="panel-sub">窗口内 AI 节点的调用量、可控性（Schema 合规）与耗时；按小时聚合</span>
-        <el-button text size="small" :loading="loading" class="ai-monitor__refresh" @click="load">
-          <el-icon><Refresh /></el-icon>
-          <span>刷新</span>
-        </el-button>
-      </div>
-    </template>
-
-    <div v-loading="loading" class="ai-monitor__body">
-      <div class="ai-monitor__cards">
-        <div class="ai-monitor__card">
-          <div class="ai-monitor__label">调用次数</div>
-          <div class="ai-monitor__value">{{ formatNum(overview?.calls) }}</div>
-          <div class="ai-monitor__sub">上一窗口 {{ formatNum(overview?.prevCalls) }}</div>
+  <div class="ai-monitor">
+    <!-- 概览数字卡：与大盘指标区同款（一整块玻璃 + 0.5px 细线分割） -->
+    <div class="metric-grid db-glass">
+      <div v-for="card in cards" :key="card.key" class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">{{ card.label }}</span>
+          <Icon class="metric-icon" :icon="`lucide:${card.icon}`" />
         </div>
-        <div class="ai-monitor__card">
-          <div class="ai-monitor__label">成功率</div>
-          <div class="ai-monitor__value">{{ formatRate(overview?.successRate) }}</div>
-          <div class="ai-monitor__sub">上一窗口 {{ formatRate(overview?.prevSuccessRate) }}</div>
-        </div>
-        <div class="ai-monitor__card">
-          <div class="ai-monitor__label">输出不合 Schema</div>
-          <div class="ai-monitor__value" :class="{ 'is-warn': (overview?.invalidCount ?? 0) > 0 }">
-            {{ formatNum(overview?.invalidCount) }}
-          </div>
-          <div class="ai-monitor__sub">失败 {{ formatNum(overview?.errorCount) }} 次</div>
-        </div>
-        <div class="ai-monitor__card">
-          <div class="ai-monitor__label">平均耗时</div>
-          <div class="ai-monitor__value">{{ formatDuration(overview?.avgLatencyMs) }}</div>
-          <div class="ai-monitor__sub">活跃模型 {{ formatNum(overview?.activeModelCount) }} 个</div>
-        </div>
-        <div class="ai-monitor__card">
-          <div class="ai-monitor__label">Token</div>
-          <div class="ai-monitor__value">{{ formatNum(overview?.totalTokens) }}</div>
-          <div class="ai-monitor__sub">
-            入 {{ formatNum(overview?.promptTokens) }} · 出 {{ formatNum(overview?.completionTokens) }}
-          </div>
+        <div class="metric-value" :class="card.valueClass">{{ card.value }}</div>
+        <div class="metric-foot">
+          <span class="metric-foot-label">{{ card.footLabel }}</span>
+          <span class="metric-delta delta-flat">{{ card.footText }}</span>
         </div>
       </div>
-
-      <div class="ai-monitor__section-title">模型排行</div>
-      <el-empty v-if="!loading && ranking.length === 0" description="窗口内暂无 AI 调用" :image-size="70" />
-      <el-table v-else :data="ranking" size="small" class="ai-monitor__table">
-        <el-table-column prop="model" label="模型" min-width="160" show-overflow-tooltip />
-        <el-table-column label="调用" width="90" align="right">
-          <template #default="{ row }">{{ formatNum(row.calls) }}</template>
-        </el-table-column>
-        <el-table-column label="成功率" width="100" align="right">
-          <template #default="{ row }">
-            <span :class="{ 'is-warn': isLowRate(row.successRate) }">{{ formatRate(row.successRate) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="不合 Schema" width="110" align="right">
-          <template #default="{ row }">
-            <span :class="{ 'is-warn': (row.invalidCount ?? 0) > 0 }">{{ formatNum(row.invalidCount) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="平均耗时" width="110" align="right">
-          <template #default="{ row }">{{ formatDuration(row.avgLatencyMs) }}</template>
-        </el-table-column>
-        <el-table-column label="Token" width="110" align="right">
-          <template #default="{ row }">{{ formatNum(row.totalTokens) }}</template>
-        </el-table-column>
-      </el-table>
-
-      <template v-if="trend.length > 0">
-        <div class="ai-monitor__section-title">小时趋势</div>
-        <el-table :data="recentTrend" size="small" class="ai-monitor__table">
-          <el-table-column label="小时" min-width="140">
-            <template #default="{ row }">{{ formatHour(row.bucketHour) }}</template>
-          </el-table-column>
-          <el-table-column label="调用" width="90" align="right">
-            <template #default="{ row }">{{ formatNum(row.calls) }}</template>
-          </el-table-column>
-          <el-table-column label="成功率" width="100" align="right">
-            <template #default="{ row }">{{ formatRate(row.successRate) }}</template>
-          </el-table-column>
-          <el-table-column label="平均耗时" width="110" align="right">
-            <template #default="{ row }">{{ formatDuration(row.avgLatencyMs) }}</template>
-          </el-table-column>
-          <el-table-column label="Token" width="110" align="right">
-            <template #default="{ row }">{{ formatNum(row.totalTokens) }}</template>
-          </el-table-column>
-        </el-table>
-      </template>
     </div>
-  </el-card>
+
+    <!-- 模型排行 -->
+    <el-card shadow="never" class="panel">
+      <template #header>
+        <div class="panel-head">
+          <span class="panel-title">模型排行</span>
+          <span class="panel-sub">窗口内 AI 节点按调用量倒序（成功率低于 90% 标红）</span>
+        </div>
+      </template>
+      <el-empty v-if="!loading && ranking.length === 0" description="窗口内暂无 AI 调用" :image-size="80" />
+      <ul v-else-if="ranking.length > 0" class="db-list">
+        <li v-for="row in ranking" :key="row.model" class="db-row db-float">
+          <Icon
+            :icon="isBadRate(row.successRate) ? 'lucide:circle-alert' : 'lucide:circle-check'"
+            class="db-row__icon"
+            :class="isBadRate(row.successRate) ? 'is-bad' : 'is-ok'"
+          />
+          <div class="db-row__meta">
+            <div class="db-row__line">
+              <span class="db-row__name db-mono">{{ row.model }}</span>
+              <el-tag size="small" effect="plain" :type="isBadRate(row.successRate) ? 'danger' : 'success'">
+                {{ formatRate(row.successRate) }}
+              </el-tag>
+            </div>
+            <div class="db-row__summary">
+              调用 <span class="db-mono">{{ formatNum(row.calls) }}</span> · 不合 Schema
+              <span class="db-mono" :class="{ 'text-bad': (row.invalidCount ?? 0) > 0 }">
+                {{ formatNum(row.invalidCount) }}
+              </span>
+            </div>
+          </div>
+          <div class="db-row__aside db-mono">
+            <span>平均 {{ formatDuration(row.avgLatencyMs) }}</span>
+            <span>Token {{ formatNum(row.totalTokens) }}</span>
+          </div>
+        </li>
+      </ul>
+    </el-card>
+
+    <!-- 小时趋势 -->
+    <el-card shadow="never" class="panel">
+      <template #header>
+        <div class="panel-head">
+          <span class="panel-title">小时趋势</span>
+          <span class="panel-sub">最近 12 个有数据的小时：调用量、成功率与耗时</span>
+        </div>
+      </template>
+      <el-empty v-if="!loading && trend.length === 0" description="窗口内暂无 AI 调用" :image-size="80" />
+      <ul v-else-if="trend.length > 0" class="db-list">
+        <li v-for="row in recentTrend" :key="row.bucketHour" class="db-row db-float">
+          <Icon icon="lucide:clock" class="db-row__icon is-ok" />
+          <div class="db-row__meta">
+            <div class="db-row__line">
+              <span class="db-row__name db-mono">{{ formatHour(row.bucketHour) }}</span>
+              <el-tag size="small" effect="plain" :type="isBadRate(row.successRate) ? 'danger' : 'success'">
+                {{ formatRate(row.successRate) }}
+              </el-tag>
+            </div>
+            <div class="db-row__summary">
+              调用 <span class="db-mono">{{ formatNum(row.calls) }}</span> · Token
+              <span class="db-mono">{{ formatNum(row.totalTokens) }}</span>
+            </div>
+          </div>
+          <div class="db-row__aside db-mono">平均 {{ formatDuration(row.avgLatencyMs) }}</div>
+        </li>
+      </ul>
+    </el-card>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Refresh } from '@element-plus/icons-vue';
+import { Icon } from '@iconify/vue';
 import { monitorAiOverview, monitorAiRanking, monitorAiTrend } from '@/api/databus/monitor';
 import type {
   AiMetricOverviewVo,
   AiMetricTrendPointVo,
   AiModelMetricRankVo
 } from '@/api/databus/monitor/types';
+import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
+import { formatDuration, formatHour, formatRate, isBadRate } from './monitor/monitorFormat';
 
 defineOptions({ name: 'MonitorAiSection' });
+
+useLucideSubset();
 
 const props = withDefaults(
   defineProps<{
@@ -118,8 +115,10 @@ const props = withDefaults(
     active?: boolean;
     /** 外部刷新令牌（大盘刷新/手动聚合后自增） */
     refreshToken?: number;
+    /** 自动刷新令牌（60s 轮询），命中时静默重取、不闪骨架 */
+    autoRefreshToken?: number;
   }>(),
-  { hours: 24, active: true, refreshToken: 0 }
+  { hours: 24, active: true, refreshToken: 0, autoRefreshToken: 0 }
 );
 
 const loading = ref(false);
@@ -130,11 +129,66 @@ const trend = ref<AiMetricTrendPointVo[]>([]);
 /** 趋势只展示最近 12 个有数据的小时，避免长窗口把区块撑太高 */
 const recentTrend = computed(() => trend.value.slice(-12).reverse());
 
-async function load() {
+/** 概览数字卡：与大盘指标卡同结构（标签 + 图标 / 数值 / 底部环比位） */
+const cards = computed(() => {
+  const o = overview.value;
+  const rate = o?.successRate == null ? null : Number(o.successRate);
+  return [
+    {
+      key: 'calls',
+      label: '调用次数',
+      icon: 'chart-line',
+      value: formatNum(o?.calls),
+      valueClass: '',
+      footLabel: '上一窗口',
+      footText: formatNum(o?.prevCalls)
+    },
+    {
+      key: 'rate',
+      label: '成功率',
+      icon: 'circle-check',
+      value: formatRate(o?.successRate),
+      valueClass: rate == null ? '' : rate < 90 ? 'value-warn' : 'value-good',
+      footLabel: '上一窗口',
+      footText: formatRate(o?.prevSuccessRate)
+    },
+    {
+      key: 'invalid',
+      label: '不合 Schema',
+      icon: 'circle-alert',
+      value: formatNum(o?.invalidCount),
+      valueClass: (o?.invalidCount ?? 0) > 0 ? 'value-bad' : '',
+      footLabel: '失败',
+      footText: `${formatNum(o?.errorCount)} 次`
+    },
+    {
+      key: 'latency',
+      label: '平均耗时',
+      icon: 'timer',
+      value: formatDuration(o?.avgLatencyMs),
+      valueClass: '',
+      footLabel: '活跃模型',
+      footText: `${formatNum(o?.activeModelCount)} 个`
+    },
+    {
+      key: 'token',
+      label: 'Token',
+      icon: 'cpu',
+      value: formatNum(o?.totalTokens),
+      valueClass: '',
+      footLabel: '入 / 出',
+      footText: `${formatNum(o?.promptTokens)} / ${formatNum(o?.completionTokens)}`
+    }
+  ];
+});
+
+async function load(silent = false) {
   if (!props.active) {
     return;
   }
-  loading.value = true;
+  if (!silent) {
+    loading.value = true;
+  }
   try {
     const [overviewRes, rankingRes, trendRes] = await Promise.all([
       monitorAiOverview(props.hours),
@@ -149,96 +203,190 @@ async function load() {
   }
 }
 
-watch(() => [props.hours, props.refreshToken, props.active], load, { immediate: true });
+watch(() => [props.hours, props.refreshToken, props.active], () => load(), { immediate: true });
 
+// 全局自动刷新：只静默更新数据，loading 态保持不变
+watch(
+  () => props.autoRefreshToken,
+  (token, prev) => {
+    if (token && token !== prev) {
+      void load(true);
+    }
+  }
+);
+
+/** 数字卡需要千分位，故不复用大盘的整数直显 formatInt；空值口径一致 */
 function formatNum(value?: number | null): string {
   if (value == null) {
-    return '-';
+    return '—';
   }
   return value.toLocaleString('zh-CN');
-}
-
-function formatRate(value?: number | string | null): string {
-  if (value == null || value === '') {
-    return '-';
-  }
-  return `${Number(value).toFixed(2)}%`;
-}
-
-function isLowRate(value?: number | string | null): boolean {
-  return value != null && value !== '' && Number(value) < 90;
-}
-
-function formatDuration(value?: number | null): string {
-  if (value == null) {
-    return '-';
-  }
-  return value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${value} ms`;
-}
-
-/** 小时桶只展示 MM-dd HH:00，节省横向空间 */
-function formatHour(value?: string): string {
-  if (!value) {
-    return '-';
-  }
-  return value.replace('T', ' ').slice(5, 16);
 }
 </script>
 
 <style scoped>
-.ai-monitor__refresh {
-  margin-left: auto;
+.ai-monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.ai-monitor__cards {
+/* —— 指标卡：与 MonitorPane 的 metric-grid 同一套语法 —— */
+.metric-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  border-radius: var(--db-r-card, 14px);
+  box-shadow:
+    var(--db-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.06)),
+    inset 0 0 0 0.5px var(--db-rule, rgba(60, 60, 67, 0.12));
+}
+
+.metric-card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: relative;
+  /* 单行 5 列：只在卡片左侧画细线，第一张不画（顶边由容器自身描边提供） */
+  box-shadow: inset 1px 0 0 var(--db-rule, rgba(60, 60, 67, 0.12));
+  transition:
+    transform var(--db-dur-normal, 0.22s) var(--db-spring, cubic-bezier(0.34, 1.56, 0.64, 1)),
+    box-shadow var(--db-dur-normal, 0.22s) var(--db-spring, cubic-bezier(0.34, 1.56, 0.64, 1)),
+    background-color var(--db-dur-normal, 0.22s) var(--db-ease, ease);
+}
+
+.metric-card:first-child {
+  box-shadow: none;
+}
+
+/* hover 浮起：与大盘指标卡同档（浮起后补圆角 + 大阴影，不再叠描边） */
+.metric-card:hover {
+  transform: translateY(var(--db-lift, -2px)) scale(var(--db-zoom, 1.025));
+  border-radius: var(--db-r-card, 14px);
+  background: var(--db-bg-solid, #fff);
+  box-shadow:
+    0 0 0 1px var(--db-bg-solid, #fff),
+    var(--db-shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.12));
+  z-index: 5;
+}
+
+.metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.metric-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--db-ink-muted, #6e6e73);
+}
+
+.metric-icon {
+  font-size: 18px;
+  color: var(--db-ink-muted, #6e6e73);
+}
+
+.metric-value {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--db-ink, #1c1c1e);
+  line-height: 1;
+}
+
+.value-good {
+  color: var(--db-green, #34c759);
+}
+
+.value-warn {
+  color: var(--db-orange, #ff9500);
+}
+
+.value-bad {
+  color: var(--db-red, #ff3b30);
+}
+
+.metric-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.metric-foot-label {
+  color: var(--db-ink-muted, #6e6e73);
+}
+
+.metric-delta {
+  font-family: var(--db-font-mono, 'JetBrains Mono', 'SF Mono', monospace);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.delta-flat {
+  color: var(--db-ink-muted, #6e6e73);
+}
+
+/* —— 区块卡片：与大盘 el-card 同款（圆角 + 标题栏） —— */
+.panel {
+  border-radius: var(--db-r-card, 14px);
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
   gap: 12px;
-  margin-bottom: 16px;
 }
 
-.ai-monitor__card {
-  padding: 12px 14px;
-  background: var(--el-fill-color-lighter);
-  border-radius: 8px;
+.panel-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--db-ink);
 }
 
-.ai-monitor__label {
+.panel-sub {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
 
-.ai-monitor__value {
-  margin-top: 6px;
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
+.is-ok {
+  color: var(--el-color-success);
 }
 
-.ai-monitor__sub {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-}
-
-.ai-monitor__section-title {
-  margin: 16px 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.ai-monitor__table {
-  width: 100%;
-}
-
-.is-warn {
+.is-bad {
   color: var(--el-color-danger);
 }
 
+.text-bad {
+  color: var(--el-color-danger);
+  font-weight: 600;
+}
+
 @media (max-width: 1200px) {
-  .ai-monitor__cards {
+  .metric-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* 换行后重排网格线：每张卡补上线，第一列只留上线，左上角整张去线 */
+  .metric-card {
+    box-shadow:
+      inset 1px 0 0 var(--db-rule, rgba(60, 60, 67, 0.12)),
+      inset 0 1px 0 var(--db-rule, rgba(60, 60, 67, 0.12));
+  }
+
+  .metric-card:nth-child(3n + 1) {
+    box-shadow: inset 0 1px 0 var(--db-rule, rgba(60, 60, 67, 0.12));
+  }
+
+  .metric-card:first-child {
+    box-shadow: none;
   }
 }
 </style>

@@ -46,6 +46,8 @@ export type WorkspaceTabKind =
   // 告警规则列表（全局单例，风格对齐连接管理）
   | 'alert-rule-list'
   | 'monitor-overview'
+  // 监控详情（2026-12-04）：总览瘦身后，耗时/错误/AI 等深挖域收进这个全局单例 tab
+  | 'monitor-detail'
   | 'alert-record'
   // 运行健康（2026-11-26）：库存脚本件启动期编译/注册状态。诊断页独立成 tab，
   // 资源树只留树头角标，不再用警示条占用导航位（导航面 ↔ 诊断面分离）
@@ -194,17 +196,15 @@ export type LauncherCommand =
   | 'admin-health'
   | 'admin-settings';
 
-/** 工作面板 tab 右键菜单命令（WorkspaceWorkPanel 派发；关闭族语义由 useWorkspaceTabs 承接，「窗口」族由宿主承接，§6.4） */
+/** 工作面板 tab 右键菜单命令（WorkspaceWorkPanel 派发；关闭族语义由 useWorkspaceTabs 承接，独立窗由宿主承接，§6.4） */
 export type TabMenuCommand =
   | 'close'
   | 'close-others'
   | 'close-left'
   | 'close-right'
   | 'close-all'
-  // 窗口族（§6.4）：新窗体打开 / 浏览器级全屏 / 壳内专注最大化
-  | 'open-new'
-  | 'toggle-full'
-  | 'toggle-max';
+  // 独立窗口（§6.4）：脱离壳打开 standalone，不走 tab 菜单
+  | 'open-new';
 
 /** 最近访问条目（跨类型；localStorage，零后端） */
 export interface RecentResource {
@@ -261,7 +261,7 @@ export interface ResourceTreeNode {
   marks?: ResourceMark[];
 
   /* —— 组件（自建/系统）—— */
-  /** 组件 DB 行 id（自建件；系统件为 null，无 DB 行）；收藏/移动主键，故与资源 id 同宽 */
+  /** 组件 DB 行 id（自建件/官方脚本件有值，纯内置件为 null）；收藏/移动主键，故与资源 id 同宽 */
   dbId?: string | number | null;
   componentCode?: string;
   icon?: string;
