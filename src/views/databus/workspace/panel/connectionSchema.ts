@@ -152,6 +152,7 @@ export function resolveGroups(
         columns: resolveColumns(g.columns)
       }));
     if (groups.length) {
+      const declaredKeys = groups.map((g) => g.key);
       // 主组恒排第一个 tab（契约），其余保持声明顺序（sort 稳定）
       groups.sort((a, b) => Number(b.primary) - Number(a.primary));
       // 声明里漏掉的字段分组补在末尾：宁可多一个没起好名字的 tab，也不让字段静默消失
@@ -160,6 +161,7 @@ export function resolveGroups(
           groups.push({ key, title: key, primary: false, columns: 2 });
         }
       }
+      warnSchemaMismatch(schema, declaredKeys);
       return groups;
     }
   }
@@ -171,6 +173,39 @@ export function resolveGroups(
     primary: index === 0,
     columns: index === 0 ? 1 : 2
   }));
+}
+
+/**
+ * 开发态自检：分组声明和字段的 group 对不上时给出可读告警。
+ *
+ * 生产环境静默——后端装载连接器时 ConnectorDescriptor.validate() 已经打过 ERROR，
+ * 这里只是让前端开发者不用翻后端日志就能看到同一处错配。
+ */
+function warnSchemaMismatch(
+  schema: Record<string, ConnectorConfigField> | undefined,
+  declaredKeys: string[]
+): void {
+  if (!import.meta.env.DEV) {
+    return;
+  }
+  const declared = new Set(declaredKeys);
+  const orphans: string[] = [];
+  for (const [name, field] of schemaEntries(schema)) {
+    const key = field.group || DEFAULT_GROUP;
+    if (!declared.has(key)) {
+      orphans.push(`${name}→${key}`);
+    }
+  }
+  if (orphans.length) {
+    console.warn(
+      `[connectionSchema] 这些字段的分组未在 groups 中声明，会被兜底成额外 tab：${orphans.join(', ')}`
+    );
+  }
+  for (const key of declared) {
+    if (!fieldsOfGroup(schema, key).length) {
+      console.warn(`[connectionSchema] 分组 ${key} 没有任何字段，会渲染成空 tab`);
+    }
+  }
 }
 
 function keysOfGroups(schema: Record<string, ConnectorConfigField> | undefined): string[] {

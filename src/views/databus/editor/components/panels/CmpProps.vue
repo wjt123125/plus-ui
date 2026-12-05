@@ -55,10 +55,7 @@
         @data-change="emit('data-change')"
       />
 
-      <!-- AI 推理节点：模型 / Prompt / 输出 Schema / 测试专用面板 -->
-      <AiLeafFields v-else-if="ctx.isAiLeaf.value" @data-change="emit('data-change')" />
-
-      <!-- 其他业务组件 / 已挂载的条件件：数据空间 + schema 表单/JSON 双模 -->
+      <!-- 其他业务组件 / 已挂载的条件件 / AI 推理：数据空间 + schema 表单/JSON 双模 -->
       <SchemaLeafFields v-else-if="!ctx.isScriptLeaf.value" @data-change="emit('data-change')" />
 
       <!-- 脚本节点（script/booleanScript）：数据空间 + language + 脚本文本 -->
@@ -77,18 +74,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, provide } from 'vue';
 import type { Node } from '@vue-flow/core';
 import { ElAlert, ElButton, ElEmpty, ElTag } from 'element-plus';
 import type { CmpNodeData } from '../../composables/useElTreeModel';
 import ConditionGateFields from './cmp-props/ConditionGateFields.vue';
-import AiLeafFields from './cmp-props/AiLeafFields.vue';
 import NodeTitleField from './cmp-props/NodeTitleField.vue';
 import OperatorGateFields from './cmp-props/OperatorGateFields.vue';
 import ReplaceConditionDialog from './cmp-props/ReplaceConditionDialog.vue';
 import SchemaLeafFields from './cmp-props/SchemaLeafFields.vue';
 import ScriptLeafFields from './cmp-props/ScriptLeafFields.vue';
 import SwitchRouteFields from './cmp-props/SwitchRouteFields.vue';
+import { UPSTREAM_TAGS_KEY } from '@/views/databus/editor/components/schema-form/widgets/upstreamTags';
 import {
   createConditionSlotActions,
   provideConditionSlotActions
@@ -111,6 +108,8 @@ const emit = defineEmits<{
 // ── 面板上下文与共享动作：壳里各建一次，子分支组件 inject ──
 const ctx = createPropsContext(computed(() => props.node));
 providePropsContext(ctx);
+// schema 通用控件（Prompt 变量插入）需要的上游数据空间名
+provide(UPSTREAM_TAGS_KEY, ctx.upstreamTags);
 
 const notifyDataChange = () => emit('data-change');
 const conditionSlot = createConditionSlotActions(ctx, notifyDataChange);

@@ -43,7 +43,9 @@ export const WIDGET_LABELS: Record<WidgetKind, string> = {
   KEY_VALUE_MAP: '键值表',
   OBJECT_ROWS: '对象行表',
   OBJECT: '对象分组',
-  JSON: '高级 JSON'
+  JSON: '高级 JSON',
+  SEGMENTED: '分段选择',
+  CUSTOM: '自定义控件'
 };
 
 export function widgetLabel(widget?: string | null): string {

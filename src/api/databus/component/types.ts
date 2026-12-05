@@ -18,7 +18,11 @@ export type WidgetKind =
   | 'KEY_VALUE_MAP'
   | 'OBJECT_ROWS'
   | 'OBJECT'
-  | 'JSON';
+  | 'JSON'
+  /** 分段选择：候选少且互斥，渲染为分段按钮组（DbSeg） */
+  | 'SEGMENTED'
+  /** 自定义控件：按 ui.widgetKey 从控件注册表取组件，未注册降级文本输入 */
+  | 'CUSTOM';
 
 /** 字段表达式角色 */
 export type ExprRole = 'LITERAL' | 'DATA' | 'TARGET';
@@ -80,6 +84,19 @@ export interface PropShowWhen {
   empty?: boolean | null;
 }
 
+/**
+ * 字段展示补充约定（后端 PropSchema.ui，可空）。
+ * 只承载控件选型与布局，不参与取值/校验。
+ */
+export interface PropUi {
+  /** CUSTOM 控件的注册键（如 promptEditor / schemaBuilder） */
+  widgetKey?: string | null;
+  /** 表单分组名；连续同组字段收进一个分组块 */
+  group?: string | null;
+  /** 分组内栅格列数；空＝默认 2 列 */
+  columns?: number | null;
+}
+
 /** 物料配置字段 schema */
 export interface PropSchema {
   /** 字段名 */
@@ -122,6 +139,8 @@ export interface PropSchema {
    * ConnectionSelect 据此过滤连接下拉；为空表示不过滤（该字段不挑连接器）。
    */
   connectorFamily?: string | null;
+  /** 展示补充约定（自定义控件键/分组/栅格列数） */
+  ui?: PropUi | null;
 }
 
 /** schema 体 */

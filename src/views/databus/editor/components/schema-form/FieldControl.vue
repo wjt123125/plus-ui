@@ -3,9 +3,17 @@
       <!-- 单根容器：本组件在 <transition> 内被切换渲染，模板只能有一个根元素。
        纯控件分发（无 label/form-item/showWhen），SchemaField 表单字段与
        ObjectRowsEditor 行内单元格共用；OBJECT/OBJECT_ROWS/KEY_VALUE_MAP 走兜底只读输入。 -->
+    <!-- 自定义控件：按 ui.widgetKey 查注册表；未注册时落到末尾的文本输入降级 -->
+    <component
+      :is="customWidget"
+      v-if="customWidget"
+      :field="field"
+      :model-value="modelValue"
+      @update:model-value="emit('update:modelValue', $event)"
+    />
     <!-- 文本类：DATA → ExprInput，TARGET → PathInput，其余普通输入 -->
     <ExprInput
-      v-if="field.widget === 'TEXT' && field.exprRole === 'DATA'"
+      v-else-if="field.widget === 'TEXT' && field.exprRole === 'DATA'"
       :model-value="stringValue"
       :placeholder="field.placeholder ?? undefined"
       @update:model-value="emit('update:modelValue', $event)"
@@ -73,7 +81,7 @@
       @update:model-value="emit('update:modelValue', $event)"
     />
 
-    <!-- 带单位的数值：用普通输入框 + append 单位后缀，避免步进控件与居中数字 -->
+    <!-- 带单位的数值：单位放进输入框内右侧（suffix），不分段、不撑出第二个框 -->
     <el-input
       v-else-if="field.widget === 'NUMBER' && field.unit"
       class="field-control__numeric"
@@ -82,7 +90,7 @@
       inputmode="decimal"
       @update:model-value="updateNumberText"
     >
-      <template #append>{{ field.unit }}</template>
+      <template #suffix>{{ field.unit }}</template>
     </el-input>
 
     <el-input-number
@@ -90,6 +98,14 @@
       :model-value="numberValue"
       :controls="false"
       style="width: 100%"
+      @update:model-value="emit('update:modelValue', $event)"
+    />
+
+    <!-- SEGMENTED：候选少且互斥，渲染为分段按钮组 -->
+    <DbSeg
+      v-else-if="field.widget === 'SEGMENTED'"
+      :options="field.options ?? []"
+      :model-value="segmentValue"
       @update:model-value="emit('update:modelValue', $event)"
     />
 
@@ -131,6 +147,14 @@
       />
     </el-select>
 
+    <!-- 未注册的自定义控件：降级为普通文本输入，避免白屏 -->
+    <el-input
+      v-else-if="field.widget === 'CUSTOM'"
+      :model-value="stringValue"
+      :placeholder="field.placeholder ?? undefined"
+      @update:model-value="emit('update:modelValue', $event)"
+    />
+
     <!-- 容器控件不进单元格；兜底 -->
     <el-input v-else :model-value="''" readonly placeholder="该控件请在表单层配置或使用 JSON 高级模式" />
   </div>
@@ -144,6 +168,8 @@ import ExprInput from './widgets/ExprInput.vue';
 import PathInput from './widgets/PathInput.vue';
 import ExprValueEditor from './widgets/ExprValueEditor.vue';
 import ConnectionSelect from './widgets/ConnectionSelect.vue';
+import { resolveWidget } from './widgets/registry';
+import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
 
 defineOptions({ name: 'FieldControl' });
 
@@ -159,6 +185,21 @@ const emit = defineEmits<{
 const stringValue = computed(() => {
   const v = props.modelValue;
   return v == null ? '' : String(v);
+});
+
+/** CUSTOM 字段：按 ui.widgetKey 解析控件；未注册返回 undefined 走文本降级 */
+const customWidget = computed(() =>
+  props.field.widget === 'CUSTOM' ? resolveWidget(props.field.ui?.widgetKey) : undefined
+);
+
+/**
+ * SEGMENTED 取值（与 DbSeg 契约一致）：空值回落到首个候选仅用于展示，
+ * 不写模型——与后端字段默认值对齐，避免新建节点时整组按钮都不选中。
+ */
+const segmentValue = computed<string | number | undefined>(() => {
+  const v = props.modelValue;
+  if ((typeof v === 'string' && v !== '') || typeof v === 'number') return v;
+  return props.field.options?.[0]?.value;
 });
 
 const booleanValue = computed(() => props.modelValue === true);
@@ -224,10 +265,10 @@ function updateJsonText(text: string) {
   width: 100%;
 }
 
-/* 单位后缀：保留分段边框、去掉灰底，让它像输入框里的单位而不是一个按钮 */
-.field-control :deep(.el-input-group__append) {
-  padding: 0 10px;
-  background: transparent;
+/* 单位：放进输入框内右侧，小字次要色，视觉上属于输入值而不是独立控件 */
+.field-control :deep(.el-input__suffix) {
   color: var(--el-text-color-secondary);
+  font-size: 12px;
+  padding-right: 4px;
 }
 </style>

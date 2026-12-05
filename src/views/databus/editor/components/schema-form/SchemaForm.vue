@@ -10,14 +10,33 @@
     class="schema-form"
     @submit.prevent
   >
-    <SchemaField
-      v-for="field in fields"
-      :key="field.name"
-      :field="field"
-      :model="modelValue"
-      :name-path="field.name"
-      @change="emit('change')"
-    />
+    <template v-for="block in blocks" :key="block.key">
+      <!-- 命名分组：连续同 ui.group 的字段收进一个块，块内按 ui.columns 栅格排布 -->
+      <div v-if="block.group" class="schema-form__group">
+        <div class="schema-form__group-title">{{ block.group }}</div>
+        <div
+          class="schema-form__grid"
+          :style="{ gridTemplateColumns: `repeat(${block.columns}, minmax(0, 1fr))` }"
+        >
+          <SchemaField
+            v-for="field in block.fields"
+            :key="field.name"
+            :field="field"
+            :model="modelValue"
+            :name-path="field.name"
+            @change="emit('change')"
+          />
+        </div>
+      </div>
+      <SchemaField
+        v-else
+        :key="block.fields[0].name"
+        :field="block.fields[0]"
+        :model="modelValue"
+        :name-path="block.fields[0].name"
+        @change="emit('change')"
+      />
+    </template>
   </el-form>
 </template>
 
@@ -43,6 +62,33 @@ const emit = defineEmits<{
 }>();
 
 const formRef = ref<FormInstance | null>(null);
+
+/** 表单块：有 ui.group 的相邻字段合并为一块并走栅格，其余字段按单列平铺 */
+interface FormBlock {
+  key: string;
+  group?: string;
+  columns: number;
+  fields: PropSchema[];
+}
+
+const blocks = computed<FormBlock[]>(() => {
+  const result: FormBlock[] = [];
+  let seq = 0;
+  for (const field of props.fields) {
+    const group = field.ui?.group ?? undefined;
+    if (!group) {
+      result.push({ key: `f${seq++}`, columns: 1, fields: [field] });
+      continue;
+    }
+    const last = result[result.length - 1];
+    if (last?.group === group) {
+      last.fields.push(field);
+      continue;
+    }
+    result.push({ key: `g${seq++}`, group, columns: field.ui?.columns ?? 2, fields: [field] });
+  }
+  return result;
+});
 
 /** 必填校验：null/undefined/空白串/空数组视为空；对象存在即视为已填 */
 function isEmptyValue(value: unknown): boolean {
@@ -108,5 +154,21 @@ defineExpose({ validate, clearValidate });
 <style scoped>
 .schema-form {
   width: 100%;
+}
+
+.schema-form__group {
+  margin-top: 6px;
+}
+
+.schema-form__group-title {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+
+.schema-form__grid {
+  display: grid;
+  gap: 0 10px;
 }
 </style>
