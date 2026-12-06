@@ -1,8 +1,12 @@
 <!-- 试运行浮钮：右上浮层唯一的主操作（IDE 化去顶栏后，保存走 Ctrl+S/右键菜单，不设按钮） -->
 <template>
-  <el-tooltip content="试运行" placement="bottom">
+  <el-tooltip
+    content="试运行"
+    placement="bottom"
+    :disabled="act.previewVisible.value"
+  >
     <el-button
-      class="flow-tool-btn"
+      class="flow-tool-btn flow-preview-trigger"
       type="success"
       size="small"
       circle

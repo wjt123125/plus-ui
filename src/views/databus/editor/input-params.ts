@@ -71,6 +71,41 @@ export function setPathValue(root: Record<string, unknown>, full: string, value:
 }
 
 /**
+ * 按完整路径从 root 删除值：数组按下标 splice（保持紧凑），其余 delete 属性。
+ * 路径非法或中途缺失时静默返回。
+ */
+export function deletePathValue(root: Record<string, unknown>, full: string): void {
+  let tokens: string[];
+  try {
+    tokens = pathTokens(full);
+  } catch {
+    return;
+  }
+  if (!tokens.length) {
+    return;
+  }
+  let current: unknown = root;
+  for (const token of tokens.slice(0, -1)) {
+    if (current === null || current === undefined || typeof current !== 'object') {
+      return;
+    }
+    current = (current as Record<string, unknown>)[token];
+  }
+  if (current === null || current === undefined || typeof current !== 'object') {
+    return;
+  }
+  const last = tokens[tokens.length - 1];
+  if (Array.isArray(current)) {
+    const index = Number(last);
+    if (Number.isInteger(index) && index >= 0 && index < current.length) {
+      current.splice(index, 1);
+    }
+    return;
+  }
+  delete (current as Record<string, unknown>)[last];
+}
+
+/**
  * 按登记表默认值生成 JSON 对象：跳过无默认值（null/undefined）的条目。
  */
 export function buildDefaultsJson(params: ChainInputParam[]): Record<string, unknown> {

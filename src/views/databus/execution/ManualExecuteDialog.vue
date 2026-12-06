@@ -38,12 +38,7 @@
         />
       </el-form-item>
       <el-form-item label="执行入参">
-        <JsonCodeEditor
-          :model-value="requestJson"
-          height="300px"
-          placeholder='链路入参 JSON，作为上下文文档根 $，如 {"flag":true}'
-          @update:model-value="requestJson = $event"
-        />
+        <FileInputFields ref="fileFieldsRef" v-model="requestJson" :params="params" />
       </el-form-item>
     </el-form>
 
@@ -60,12 +55,13 @@
 import { VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { getChain } from '@/api/databus/chain';
+import type { ChainInputParam } from '@/api/databus/chain/types';
 import { CHAIN_STATUS } from '@/constants/databus';
 import { executeChain } from '@/api/databus/execution';
 import type { DatabusExecutionResult } from '@/api/databus/execution/types';
 import { buildDefaultsJson } from '@/views/databus/editor/input-params';
 import ChainSelect from '@/views/databus/editor/components/common/ChainSelect.vue';
-import JsonCodeEditor from '@/views/databus/editor/components/common/JsonCodeEditor.vue';
+import FileInputFields from '@/views/databus/editor/components/common/FileInputFields.vue';
 
 const props = defineProps<{
   visible: boolean;
@@ -80,13 +76,18 @@ const emit = defineEmits<{
 }>();
 
 const chainSelectRef = ref<InstanceType<typeof ChainSelect>>();
+const fileFieldsRef = ref<InstanceType<typeof FileInputFields>>();
 const chainId = ref<number | string>();
 const requestJson = ref('');
+/** 当前链路的入参登记表：file / files 条目渲染上传控件 */
+const params = ref<ChainInputParam[]>([]);
 const executing = ref(false);
 
 /** 弹窗每次打开：强制刷新已发布链路（防止缓存漏看刚发布的链）+ 处理预选 */
 const handleOpen = async () => {
   requestJson.value = '';
+  params.value = [];
+  fileFieldsRef.value?.reset();
   chainId.value = props.lockedChainId;
   await chainSelectRef.value?.refresh();
   if (props.lockedChainId !== undefined) {
@@ -97,13 +98,16 @@ const handleOpen = async () => {
 /** 切换/预选链路：拉详情取入参登记表，按默认值预填 JSON */
 const handleChainChange = async (id: number | string) => {
   requestJson.value = '';
+  params.value = [];
+  // 换链路时清掉上一条链路的未分配文件，避免新链路的文件卡里混入旧文件
+  fileFieldsRef.value?.reset();
   await prefillDefaults(id);
 };
 
 const prefillDefaults = async (id: number | string) => {
   const detail = await getChain(id);
-  const params = detail.data?.inputParams ?? [];
-  const defaults = buildDefaultsJson(params);
+  params.value = detail.data?.inputParams ?? [];
+  const defaults = buildDefaultsJson(params.value);
   if (Object.keys(defaults).length > 0) {
     requestJson.value = JSON.stringify(defaults, null, 2);
   }

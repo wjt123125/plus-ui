@@ -73,6 +73,7 @@
     <PreviewInputDialog
       v-model:visible="previewVisible"
       v-model:request="previewRequest"
+      :params="inputParams"
       :loading="previewRunning"
       @execute="handlePreviewExecute"
     />
@@ -523,6 +524,15 @@ const {
   onResult: props.host === 'workbench' ? onPreviewResult : undefined
 });
 
+// 冒泡是 teleport 到 body 的：工作台切走 tab 时 v-show 只隐藏画布，浮层会留在当前页面。
+// 切走即收起（重新点试运行会按登记表重建入参），避免跨 tab 残留。
+watch(
+  () => props.active,
+  (active) => {
+    if (!active) previewVisible.value = false;
+  }
+);
+
 /**
  * 画布与服务端版本对齐（补漏推送）：AI 落完草稿如果推送没到（SSE 断线、多标签同 token 顶号），
  * 画布会停在旧结构，本地试运行就会拿旧树跑出假失败。
@@ -576,7 +586,8 @@ if (isReadonly.value) {
     openInputParams: () => {},
     saveAsEl: () => {},
     chainSaving: ref(false),
-    previewRunning: ref(false)
+    previewRunning: ref(false),
+    previewVisible: ref(false)
   });
 } else {
   provideEditorActions({
@@ -592,7 +603,8 @@ if (isReadonly.value) {
     },
     saveAsEl,
     chainSaving,
-    previewRunning
+    previewRunning,
+    previewVisible
   });
 }
 

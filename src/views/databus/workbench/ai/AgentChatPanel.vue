@@ -478,8 +478,8 @@ import { nextContextId, useAgentContext } from './useAgentContext';
 import { agentRefOf, type AgentRefItem } from './useAgentRefs';
 import AgentComposer, { type ComposerChip } from './AgentComposer.vue';
 import { refMeta } from './agentRefTypes';
+import { formatFileSize } from '@/views/databus/components/file-meta';
 import {
-  formatFileSize,
   FALLBACK_ATTACHMENT_ACCEPT,
   isMediaContext,
   isResourceContext,

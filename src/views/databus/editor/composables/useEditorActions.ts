@@ -31,6 +31,8 @@ export interface EditorActions {
   chainSaving: Ref<boolean>;
   /** 试运行执行中（浮钮 loading） */
   previewRunning: Ref<boolean>;
+  /** 试运行入参冒泡是否打开（浮钮 tooltip 让位，避免与冒泡同屏打架） */
+  previewVisible: Ref<boolean>;
 }
 
 export const EDITOR_ACTIONS_KEY = Symbol('editor-actions') as InjectionKey<EditorActions>;

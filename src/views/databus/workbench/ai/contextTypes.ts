@@ -5,6 +5,8 @@
  * 展示按 kind 分流：resource＝整件资源引用卡，excerpt＝带序号的文字上下文卡；
  * 同一 kind 内不再按 type 换外观。
  */
+import { fileExtFromMime, fileExtFromName } from '@/views/databus/components/file-meta';
+
 export type AgentContextKind = 'excerpt' | 'resource';
 
 /** 来源锚点：告诉模型这段文字是从哪条链路/哪个节点/哪条记录里取的 */
@@ -139,37 +141,10 @@ export function isMediaContext(item: AgentContextItem): boolean {
   return item.type === 'image' || item.type === 'document' || item.type === 'pasted-text';
 }
 
-/** 字节数转可读大小：文件卡与上传提示共用，空值不显示 */
-export function formatFileSize(bytes?: number): string {
-  if (!bytes) {
-    return '';
-  }
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 /** 文件卡左上角徽标：文档取扩展名，图片取格式名，粘贴文本固定 TXT */
 export function attachmentExt(item: AgentContextItem): string {
   if (item.type === 'pasted-text') {
     return 'TXT';
   }
-  const fromName = /\.([a-z0-9]+)$/i.exec(item.title);
-  if (fromName) {
-    return fromName[1].toUpperCase().slice(0, 4);
-  }
-  const sub = item.media?.mimeType?.split('/')[1];
-  return sub ? sub.toUpperCase().slice(0, 4) : 'FILE';
-}
-
-/** 文件卡第二行「类型 · 大小」；粘贴文本没有物理文件，改用行数 / 字数说明 */
-export function attachmentMetaText(item: AgentContextItem): string {
-  if (item.type === 'pasted-text') {
-    return item.note || '粘贴文本';
-  }
-  return [attachmentExt(item), formatFileSize(item.media?.size)].filter(Boolean).join(' · ');
+  return fileExtFromName(item.title) || fileExtFromMime(item.media?.mimeType) || 'FILE';
 }

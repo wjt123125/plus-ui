@@ -44,6 +44,11 @@ export function usePreviewRun(store: PreviewRunStore) {
 
   /** 打开试运行入参弹窗：画布非空且数据空间名合法 */
   function openPreview() {
+    // 冒泡贴着浮钮：再点一次浮钮就是收起，不重算默认值覆盖用户已改的入参
+    if (previewVisible.value) {
+      previewVisible.value = false;
+      return;
+    }
     if (!ensureCanvasHasNodes()) return;
     if (!ensureDataSpacesValid()) return;
     previewResult.value = null;
@@ -69,10 +74,15 @@ export function usePreviewRun(store: PreviewRunStore) {
       .find(p => {
         const value = getPathValue(parsed, p.path!);
         return value === undefined || value === null
-          || (typeof value === 'string' && value.length === 0);
+          || (typeof value === 'string' && value.length === 0)
+          || (Array.isArray(value) && value.length === 0);
       });
     if (missing) {
-      ElMessage.error(`缺少必填入参：${missing.path}`);
+      // 文件类入参空着时，用户看不懂 JsonPath：直说「上传文件」
+      const isFile = missing.type === 'file' || missing.type === 'files';
+      ElMessage.error(
+        isFile ? '请先上传必填文件，再点试运行' : `缺少必填入参：${missing.path}`
+      );
       return;
     }
 

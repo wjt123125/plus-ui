@@ -3,7 +3,7 @@ import type { CmpProperty } from '@/api/databus/el/types';
 /**
  * 入参类型标记（与后端 ChainInputParam.type 对齐；仅存储标记，不做运行时类型校验）。
  */
-export type ChainInputType = 'text' | 'number' | 'boolean' | 'object' | 'array';
+export type ChainInputType = 'text' | 'number' | 'boolean' | 'object' | 'array' | 'file' | 'files';
 
 /**
  * 链路入参登记表条目，与后端 org.dromara.databus.el.bean.ChainInputParam 对齐。
@@ -11,7 +11,7 @@ export type ChainInputType = 'text' | 'number' | 'boolean' | 'object' | 'array';
 export interface ChainInputParam {
   /** 入参路径（完整 JsonPath，$. 开头，如 $.request.password） */
   path?: string;
-  /** 类型标记：text/number/boolean/object/array */
+  /** 类型标记：text/number/boolean/object/array/file/files */
   type?: ChainInputType;
   /** 默认值（仅服务人工试运行预填；真实执行不注入） */
   defaultValue?: unknown;

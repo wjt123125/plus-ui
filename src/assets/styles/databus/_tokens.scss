@@ -36,7 +36,7 @@
   --db-rule-strong: rgba(60, 60, 67, 0.24);
 
   /* —— 系统色（Apple 精确值，不要在页面里写十六进制）—— */
-  /* 蓝色只给 AI 标识图标（spark 等）用，普通 UI 主操作一律走 --db-accent */
+  /* 蓝色：AI 标识图标（spark 等）与文件入参「未分配」状态点；普通 UI 主操作一律走 --db-accent */
   --db-blue: #007aff;
   --db-blue-hover: #0068db;
   --db-blue-active: #0059bd;

@@ -1,12 +1,12 @@
 /**
- * 会话附件卡的「文件类型」图标子集。
+ * 文件卡的「文件类型」图标子集。
  *
  * 数据取自 Iconify 的 `vscode-icons` 集合——VS Code 官方文件类型图标，
  * 也就是各系统文件管理器 / 编辑器里那套一眼可辨的彩色类型图标：
  * PDF 红条、Word 蓝、Excel 绿、PPT 橙、Markdown 棕、图片青绿……
  *
  * 为什么不直接用装好的 @iconify-json 包：项目里只有 logos / lucide / ph 三套，
- * 都没有「彩色系统文件类型」这套图标。这里只把附件卡用到的 16 个图标以 32×32
+ * 都没有「彩色系统文件类型」这套图标。这里只把文件卡用到的图标以 32×32
  * 的 body 内联成 mini-collection，既不新增依赖、也不拉起几 MB 的全集 chunk，
  * 同时避免 @iconify/vue 在本地找不到 collection 时运行时联网 api.iconify.design。
  */

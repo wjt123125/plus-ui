@@ -33,6 +33,8 @@
                     <el-option label="布尔" value="boolean" />
                     <el-option label="对象" value="object" />
                     <el-option label="数组" value="array" />
+                    <el-option label="文件" value="file" />
+                    <el-option label="多文件" value="files" />
                   </el-select>
                 </template>
               </el-table-column>
@@ -56,6 +58,9 @@
                     v-else-if="row.type === 'boolean'"
                     v-model="row.boolValue"
                   />
+                  <span v-else-if="row.type === 'file' || row.type === 'files'" class="pane__file-hint">
+                    运行时上传
+                  </span>
                   <el-input
                     v-else
                     v-model="row.jsonText"
@@ -191,7 +196,10 @@ function rowsToParams(): { params: ChainInputParam[]; error: string | null } {
   const params: ChainInputParam[] = [];
   for (const row of rows.value) {
     let defaultValue: unknown;
-    if (row.type === 'text') {
+    if (row.type === 'file' || row.type === 'files') {
+      // 文件没有静态默认值，运行时由文件面板上传后写入 {"$file":"<id>"}
+      defaultValue = undefined;
+    } else if (row.type === 'text') {
       defaultValue = row.textValue;
     } else if (row.type === 'number') {
       defaultValue = row.numberValue;
@@ -255,6 +263,13 @@ function syncLeft() {
     required: requiredByPath.get(p.path ?? '') ?? false
   }));
   const nextRows = nextParams.map(toRow);
+  // 文件条目没有默认值、不出现在 JSON 里，按路径保留左侧已登记的文件行
+  const fileRows = rows.value.filter(r => r.type === 'file' || r.type === 'files');
+  for (const fileRow of fileRows) {
+    if (!nextRows.some(r => r.path.trim() === fileRow.path.trim())) {
+      nextRows.push(fileRow);
+    }
+  }
   if (JSON.stringify(nextRows) !== JSON.stringify(rows.value)) {
     suppressRight = true;
     rows.value = nextRows;
@@ -290,10 +305,21 @@ function save() {
   const parsed = JSON.parse(jsonText.value) as Record<string, unknown>;
   const requiredByPath = new Map<string, boolean>();
   rows.value.forEach(r => requiredByPath.set(r.path.trim(), r.required));
-  const params = flattenToParams(parsed).map(p => ({
-    ...p,
-    required: requiredByPath.get(p.path ?? '') ?? false
-  }));
+  const params = [
+    ...flattenToParams(parsed).map(p => ({
+      ...p,
+      required: requiredByPath.get(p.path ?? '') ?? false
+    })),
+    // 文件条目没有默认值，不能从 JSON 还原，按左侧登记补回
+    ...rows.value
+      .filter(r => r.type === 'file' || r.type === 'files')
+      .map(r => ({
+        path: r.path.trim(),
+        type: r.type,
+        defaultValue: undefined,
+        required: r.required
+      }))
+  ];
   const error = validateParams(params);
   if (error) {
     ElMessage.warning(error);
@@ -386,6 +412,11 @@ watch(
 
   &__number {
     width: 100%;
+  }
+
+  &__file-hint {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
   }
 
   // JsonCodeEditor 根节点填满格；工具栏占自然高，核心区 flex 吃掉剩余高度
