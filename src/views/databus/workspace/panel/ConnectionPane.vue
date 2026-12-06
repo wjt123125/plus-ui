@@ -87,17 +87,20 @@
               </span>
               <div class="db-row__meta">
                 <div class="db-row__line">
+                  <StatusDot
+                    :tone="row.enabled === FLAG.YES ? 'success' : 'info'"
+                    :label="row.enabled === FLAG.YES ? '已启用' : '已禁用'"
+                  />
                   <span class="db-row__name">{{ row.connectionName }}</span>
+                </div>
+                <!-- 连接ID / 复制 / 类型统一收进 hover hint：常态不占第二行，行内容纵向居中。
+                     连接器零内置之后平台不认识任何具体字段，原先平铺的 endpoint/accessKey/超时/重试都
+                     是 bpmHttp 专属，不在行上出现；类型只渲染一次（标签与原文相同即未装载时不重复画 tag）。 -->
+                <div class="conn-meta db-row__hint db-row__hint--indent">
                   <span class="db-row__code db-mono conn-code">#{{ row.connectionId }}</span>
                   <button class="copy-id-btn" title="复制连接ID" @click.stop="copyConnectionId(row)">
                     <el-icon><CopyDocument /></el-icon>
                   </button>
-                </div>
-                <!-- 元信息只留类型：连接器零内置之后平台不认识任何具体字段，
-                     原先平铺的 endpoint/accessKey/超时/重试都是 bpmHttp 专属，不在行上出现。
-                     类型只渲染一次：标签与原文相同（未装载）时不再重复画 tag；版本挂在同一个胶囊里。
-                     第二行常态折叠（不占位），行内容因此纵向居中；hover 时才展开显示。 -->
-                <div class="conn-meta">
                   <span class="conn-badge">{{ typeLabel(row) }}</span>
                   <el-tag v-if="showRawType(row)" size="small" effect="plain" type="info">
                     {{ row.connectorType }}
@@ -106,11 +109,6 @@
               </div>
               <!-- 启用开关是最高频的状态操作，必须留在行上，不藏进菜单 -->
               <div class="db-row__aside conn-switch" @click.stop>
-                <span
-                  class="status-dot"
-                  :class="statusDotClass(row)"
-                  :title="row.enabled === FLAG.YES ? '已启用' : '已禁用'"
-                />
                 <el-switch
                   v-model="row.enabled"
                   :active-value="FLAG.YES"
@@ -218,6 +216,7 @@ import ConnectionFormBody from './ConnectionFormBody.vue';
 import { findMissingRequired } from './connectionSchema';
 import { useConnectorOptions, DEFAULT_CONNECTION_ICON } from './useConnectorOptions';
 import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
+import StatusDot from '@/views/databus/workspace/components/StatusDot.vue';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import { versionLabel } from '../market/marketDisplay';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
@@ -333,10 +332,6 @@ const testBlockReason = (row: DatabusConnectionVo) => {
   const health = healthOf(row.connectorType, rowDef(row)?.version);
   return health.usable ? '' : `${health.label}：${health.reason}`;
 };
-
-/** enabled → 状态圆点 class（绿=启用 / 灰=禁用） */
-const statusDotClass = (row: DatabusConnectionVo) =>
-  row.enabled === FLAG.YES ? 'status-online' : 'status-offline';
 
 /** 查询连接分页列表 */
 const getList = async () => {
@@ -673,38 +668,16 @@ watch(
   background: color-mix(in srgb, var(--conn-tint, var(--db-ink-muted)) 14%, transparent);
 }
 
-/* 连接ID与名称同一行：基元的 __code 默认是第三行，这里去掉上边距 */
+/* 连接ID：hint 第二行的首项，只保留不收缩，纵向间距交给 hint 行容器 */
 .conn-code {
-  margin-top: 0;
   flex-shrink: 0;
 }
 
+/* 第二行内容（ID / 复制 / 类型）承接全局 .db-row__hint 的折叠与展开，这里只排横向 */
 .conn-meta {
   display: flex;
   align-items: center;
   gap: 8px;
-  /* 常态折叠为 0 高：不占第二行，名称行在行内纵向居中；hover / 键盘聚焦时展开 */
-  max-height: 0;
-  margin-top: 0;
-  opacity: 0;
-  overflow: hidden;
-  transition: opacity 0.15s ease, max-height 0.15s ease, margin-top 0.15s ease;
-}
-
-.db-row:hover .conn-meta,
-.db-row:focus-within .conn-meta {
-  max-height: 22px;
-  margin-top: 3px;
-  opacity: 1;
-}
-
-/* 触屏没有 hover：元信息直接展开，避免永远看不到类型/版本 */
-@media (hover: none) {
-  .conn-meta {
-    max-height: 22px;
-    margin-top: 3px;
-    opacity: 1;
-  }
 }
 
 .conn-badge {
@@ -717,7 +690,7 @@ watch(
   color: var(--db-accent);
 }
 
-/* 状态点 + 开关：基元的 __aside 是竖排，这里按一行排 */
+/* 启用开关：基元的 __aside 是竖排，这里按一行排 */
 .conn-switch {
   flex-direction: row;
   align-items: center;
@@ -755,27 +728,4 @@ watch(
   }
 }
 
-/* 状态彩色圆点（不用文字标签） */
-.status-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
-  transition: transform 0.15s ease;
-  cursor: help;
-
-  &:hover {
-    transform: scale(1.3);
-  }
-
-  &.status-online {
-    background: var(--el-color-success, #10b981);
-  }
-
-  &.status-offline {
-    background: var(--el-color-info, #9ca3af);
-  }
-}
 </style>

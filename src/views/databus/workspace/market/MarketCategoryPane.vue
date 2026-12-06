@@ -22,7 +22,7 @@
                 <span class="db-row__name">{{ c.name }}</span>
                 <span v-if="!c.itemCount" class="db-row__self-pending">空分类</span>
               </div>
-              <div class="mcat__summary">
+              <div class="mcat__summary db-row__hint">
                 <span>{{ c.itemCount ? `${c.itemCount} 个物料` : '暂未挂物料' }}</span>
                 <span v-for="t in c.defaultTags ?? []" :key="t" class="mcat__tag">{{ t }}</span>
               </div>
@@ -642,13 +642,12 @@ usePaneRefresh(props, () => load(true), { immediate: false });
   margin-top: 10px;
 }
 
-/* 行副标题：物料数 + 推荐标签同一行；标签本身就是标签，不再加「推荐标签」前缀 */
+/* 行副标题：物料数 + 推荐标签同一行；跟随全局 hover hint 展开，常态行只留分类名 */
 .mcat__summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 3px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }

@@ -90,18 +90,22 @@
                   />
                   <span class="db-row__name">{{ row.name }}</span>
                 </div>
-                <div class="db-row__summary">
-                  <template v-if="row.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR && installedConnectorCode(row)">
-                    {{ installedConnectorCode(row) }}
-                  </template>
-                  <template v-else>{{ row.summary || row.codeDisplay }}</template>
-                  <button v-if="row.ownerCode" type="button" class="db-row__author" @click.stop="onAuthor(row.ownerCode!, row.resourceType)">
-                    @{{ row.ownerCode }}
-                  </button>
+                <div class="db-row__hint db-row__hint--indent">
+                  <div class="db-row__hint-line">
+                    <span class="db-mono">{{ installedCodeDisplay(row) }}</span>
+                    <button type="button" class="db-row__copy" title="复制编码" @click.stop="copyCode(installedCopyText(row))">
+                      <SvgIcon icon-class="lucide:copy" />
+                    </button>
+                    <el-tag size="small" effect="plain" type="info">{{ resourceTypeMeta(row.resourceType).label }}</el-tag>
+                    <button v-if="row.ownerCode" type="button" class="db-row__author" @click.stop="onAuthor(row.ownerCode!, row.resourceType)">
+                      @{{ row.ownerCode }}
+                    </button>
+                  </div>
+                  <div v-if="row.summary" class="db-row__summary">{{ row.summary }}</div>
                 </div>
               </div>
               <div class="db-row__ops" @click.stop>
-                <!-- 启停仅对组件有意义（链路生命周期由发布/下线管），故链路只留卸载 -->
+                <!-- 启停仅对组件有意义（链路生命周期由发布/下线管）；switch 是高频状态操作，留在行上 -->
                 <!-- 停用有重启语义，就地气泡确认；before-change 先拦下翻转，确认后才走宿主启停 -->
                 <DbConfirmBubble
                   v-if="row.resourceType === MARKET_RESOURCE_TYPE.COMPONENT"
@@ -121,25 +125,44 @@
                     @change="(v: string | number | boolean) => onToggle(row, Boolean(v))"
                   />
                 </DbConfirmBubble>
-                <!-- 共享组件 / 连接器卸载只动安装记录，就地气泡确认；
+                <!-- 卸载收进「更多」：共享组件 / 连接器只动安装记录，就地气泡确认；
                      链路与组件 FORK 副本会删本地资源、后果说明长，仍走全屏弹窗 -->
-                <DbConfirmBubble
-                  v-if="canUninstallByBubble(row)"
-                  :title="uninstallBubbleTitle(row)"
-                  :content="uninstallBubbleContent(row)"
-                  confirm-text="卸载"
-                  danger
-                  @confirm="onUninstall(row)"
+                <el-dropdown
+                  v-hasRoles="['databus_gov']"
+                  trigger="click"
+                  placement="bottom-end"
+                  popper-class="db-menu-popper"
+                  @command="(cmd: string) => cmd === 'uninstall' && onUninstallWithModal(row)"
                 >
-                  <el-button v-hasRoles="['databus_gov']" size="small" type="danger" plain>
-                    <SvgIcon icon-class="lucide:trash" /><span>卸载</span>
+                  <el-button size="small" text class="db-row__more" aria-label="更多操作">
+                    <svg class="db-row__dots" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                      <circle cx="12" cy="5" r="2.4" fill="currentColor" />
+                      <circle cx="12" cy="12" r="2.4" fill="currentColor" />
+                      <circle cx="12" cy="19" r="2.4" fill="currentColor" />
+                    </svg>
                   </el-button>
-                </DbConfirmBubble>
-                <el-button v-else v-hasRoles="['databus_gov']" size="small" type="danger" plain @click="onUninstallWithModal(row)">
-                  <SvgIcon icon-class="lucide:trash" /><span>卸载</span>
-                </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item v-if="canUninstallByBubble(row)" class="db-menu-item is-danger" @click.prevent>
+                        <DbConfirmBubble
+                          :title="uninstallBubbleTitle(row)"
+                          :content="uninstallBubbleContent(row)"
+                          confirm-text="卸载"
+                          danger
+                          @confirm="onUninstall(row)"
+                        >
+                          <span class="db-menu-trigger">
+                            <SvgIcon icon-class="lucide:trash" /><span>卸载</span>
+                          </span>
+                        </DbConfirmBubble>
+                      </el-dropdown-item>
+                      <el-dropdown-item v-else class="db-menu-item is-danger" command="uninstall">
+                        <SvgIcon icon-class="lucide:trash" /><span>卸载</span>
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
-              <SvgIcon v-if="canOpenInstalled(row)" class="db-row__chevron" icon-class="lucide:chevron-right" />
             </li>
           </ul>
         </template>
@@ -183,35 +206,65 @@
                   <StatusDot :tone="marketItemRowStatus(row.status).tone" :label="marketItemRowStatus(row.status).label" :title="marketItemRowStatus(row.status).reason" />
                   <span class="db-row__name">{{ row.name }}</span>
                 </div>
-                <div class="db-row__summary">{{ row.summary || row.codeDisplay }}</div>
+                <div class="db-row__hint db-row__hint--indent">
+                  <div class="db-row__hint-line">
+                    <span class="db-mono">{{ row.codeDisplay }}</span>
+                    <button type="button" class="db-row__copy" title="复制编码" @click.stop="copyCode(row.codeDisplay)">
+                      <SvgIcon icon-class="lucide:copy" />
+                    </button>
+                    <el-tag size="small" effect="plain" type="info">{{ resourceTypeMeta(row.resourceType).label }}</el-tag>
+                    <el-tag v-if="categoryName(row.categoryId)" size="small" effect="plain" type="info">{{ categoryName(row.categoryId) }}</el-tag>
+                  </div>
+                  <div v-if="row.summary" class="db-row__summary">{{ row.summary }}</div>
+                </div>
                 <div v-if="row.status === MARKET_STATUS.REJECTED && row.remark" class="db-row__remark">驳回理由：{{ row.remark }}</div>
                 <div v-if="row.modifyNote" class="db-row__remark">修改说明：{{ row.modifyNote }}</div>
               </div>
               <div class="db-row__ops" @click.stop>
-                <DbConfirmBubble
-                  v-if="row.status === MARKET_STATUS.ONLINE"
-                  :title="`下架「${row.name}」`"
-                  content="下架后市场不再展示，你的源资源不受影响。"
-                  confirm-text="下架"
-                  @confirm="onUnpublish(row)"
-                >
-                  <el-button size="small">
-                    <SvgIcon icon-class="lucide:arrow-down-to-line" /><span>下架</span>
+                <!-- 作者动作收进「更多」：下架 / 删除都要改市场状态，不在行上占常驻按钮 -->
+                <el-dropdown trigger="click" placement="bottom-end" popper-class="db-menu-popper">
+                  <el-button size="small" text class="db-row__more" aria-label="更多操作">
+                    <svg class="db-row__dots" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                      <circle cx="12" cy="5" r="2.4" fill="currentColor" />
+                      <circle cx="12" cy="12" r="2.4" fill="currentColor" />
+                      <circle cx="12" cy="19" r="2.4" fill="currentColor" />
+                    </svg>
                   </el-button>
-                </DbConfirmBubble>
-                <DbConfirmBubble
-                  title="删除物料"
-                  :content="`删除「${row.name}」后不可恢复，不影响你的源资源。`"
-                  confirm-text="删除"
-                  danger
-                  @confirm="onDeleteItem(row)"
-                >
-                  <el-button size="small" type="danger" plain>
-                    <SvgIcon icon-class="lucide:trash" /><span>删除</span>
-                  </el-button>
-                </DbConfirmBubble>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item
+                        v-if="row.status === MARKET_STATUS.ONLINE"
+                        class="db-menu-item"
+                        @click.prevent
+                      >
+                        <DbConfirmBubble
+                          :title="`下架「${row.name}」`"
+                          content="下架后市场不再展示，你的源资源不受影响。"
+                          confirm-text="下架"
+                          @confirm="onUnpublish(row)"
+                        >
+                          <span class="db-menu-trigger">
+                            <SvgIcon icon-class="lucide:arrow-down-to-line" /><span>下架</span>
+                          </span>
+                        </DbConfirmBubble>
+                      </el-dropdown-item>
+                      <el-dropdown-item class="db-menu-item is-danger" @click.prevent>
+                        <DbConfirmBubble
+                          title="删除物料"
+                          :content="`删除「${row.name}」后不可恢复，不影响你的源资源。`"
+                          confirm-text="删除"
+                          danger
+                          @confirm="onDeleteItem(row)"
+                        >
+                          <span class="db-menu-trigger">
+                            <SvgIcon icon-class="lucide:trash" /><span>删除</span>
+                          </span>
+                        </DbConfirmBubble>
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
-              <SvgIcon class="db-row__chevron" icon-class="lucide:chevron-right" />
             </li>
           </ul>
         </template>
@@ -250,21 +303,30 @@
                 :style="{ color: itemColor(row) }"
               />
               <div class="db-row__meta">
-                <div class="db-row__name">{{ row.name }}</div>
-                <!-- 简介为空不回退编码：下一行固定显示 codeDisplay，回退会重复显示（闭包联审连带单据无简介） -->
-                <div v-if="row.summary" class="db-row__summary">{{ row.summary }}</div>
-                <div class="db-row__code">
-                  {{ row.codeDisplay }}
-                  <!-- 作者跟在编码同一行：待审核行没有 DEV 概念，单独占行会让行高比其它 tab 高 -->
-                  <button v-if="row.ownerCode" type="button" class="db-row__author" @click.stop="onAuthor(row.ownerCode!, row.resourceType)">
-                    @{{ row.ownerCode }}
-                  </button>
+                <div class="db-row__line">
+                  <StatusDot tone="warning" label="待审核" title="等待审核，通过后才会上架" />
+                  <span class="db-row__name">{{ row.name }}</span>
+                </div>
+                <!-- 简介/类型/分类/编码/作者统一收进 hover hint；简介为空不回退编码，避免重复显示 -->
+                <div class="db-row__hint db-row__hint--indent">
+                  <div class="db-row__hint-line">
+                    <span class="db-mono">{{ row.codeDisplay }}</span>
+                    <button type="button" class="db-row__copy" title="复制编码" @click.stop="copyCode(row.codeDisplay)">
+                      <SvgIcon icon-class="lucide:copy" />
+                    </button>
+                    <el-tag size="small" effect="plain" type="info">{{ resourceTypeMeta(row.resourceType).label }}</el-tag>
+                    <el-tag v-if="categoryName(row.categoryId)" size="small" effect="plain" type="info">{{ categoryName(row.categoryId) }}</el-tag>
+                    <!-- 作者跟在编码同一行：待审核行没有 DEV 概念，单独占行会让行高比其它 tab 高 -->
+                    <button v-if="row.ownerCode" type="button" class="db-row__author" @click.stop="onAuthor(row.ownerCode!, row.resourceType)">
+                      @{{ row.ownerCode }}
+                    </button>
+                  </div>
+                  <div v-if="row.summary" class="db-row__summary">{{ row.summary }}</div>
                 </div>
               </div>
               <div v-if="isSelfPending(row)" class="db-row__ops">
                 <span class="db-row__self-pending">禁自审</span>
               </div>
-              <SvgIcon v-if="!isSelfPending(row)" class="db-row__chevron" icon-class="lucide:chevron-right" />
             </li>
           </ul>
         </template>
@@ -318,12 +380,18 @@
                 </div>
                 <!-- 来源只在副标题说一次：dev 行的来源由行内 DEV 角标表达（带 hover 解释），再拼一遍是重复信息。
                      作者跟在副标题同一行：DEV 行没有作者，单独一行会导致有/无作者的行高不一致 -->
-                <div class="db-row__summary">
-                  #{{ row.type }}{{ row.version ? ` · ${versionLabel(row.version)} · b${row.buildNo ?? 0}` : ''
-                  }}{{ isDevDef(row) ? '' : ` · ${connectorSourceLabel(row)}` }}
-                  <button v-if="row.ownerCode" type="button" class="db-row__author" @click.stop="onAuthor(row.ownerCode!, MARKET_RESOURCE_TYPE.CONNECTOR)">
-                    @{{ row.ownerCode }}
-                  </button>
+                <div class="db-row__hint db-row__hint--indent">
+                  <div class="db-row__hint-line">
+                    <span class="db-mono">#{{ row.type }}</span>
+                    <button type="button" class="db-row__copy" title="复制编码" @click.stop="copyCode(`#${row.type}`)">
+                      <SvgIcon icon-class="lucide:copy" />
+                    </button>
+                    <el-tag size="small" effect="plain" type="info">{{ resourceTypeMeta(MARKET_RESOURCE_TYPE.CONNECTOR).label }}</el-tag>
+                    <button v-if="row.ownerCode" type="button" class="db-row__author" @click.stop="onAuthor(row.ownerCode!, MARKET_RESOURCE_TYPE.CONNECTOR)">
+                      @{{ row.ownerCode }}
+                    </button>
+                  </div>
+                  <div v-if="connectorMetaText(row)" class="db-row__summary">{{ connectorMetaText(row) }}</div>
                 </div>
               </div>
               <!-- 治理动作全部收纳进「更多」菜单：行右上角 hover 出现，行上只留状态与名称 -->
@@ -334,7 +402,6 @@
                 aria-label="更多治理动作"
                 @command="(cmd: string) => onGovernCommand(row, cmd)"
               />
-              <SvgIcon v-if="canInspectDef(row)" class="db-row__chevron" icon-class="lucide:chevron-right" />
             </li>
           </ul>
           <el-empty v-if="connectorEmptyText" :description="connectorEmptyText" :image-size="72">
@@ -423,7 +490,7 @@ const emit = defineEmits<{
 }>();
 
 const market = useMarketData();
-const { installed, mine, pending, loading } = market;
+const { installed, mine, pending, loading, categories } = market;
 
 /** 当前视角；初值取 tab 上落盘的 scope，宿主改 tab.marketScope 时经 watch 跟上 */
 const scope = ref<MarketScope>(props.scope ?? 'installed');
@@ -565,7 +632,10 @@ watch(
    三处上架入口一律直开 market-publish tab，不再经本 pane 弹弹窗） */
 
 onMounted(async () => {
-  await loadScope(scope.value);
+  await Promise.all([
+    loadScope(scope.value),
+    categories.value.length ? Promise.resolve() : market.loadCategories()
+  ]);
 });
 
 /* ---------------- 展示辅助 ---------------- */
@@ -659,10 +729,66 @@ function installedConnectorCode(row: DatabusMarketInstallVo): string {
   return `${code}${version}`;
 }
 
+/** 已装行 hint 里展示的编码：连接器带版本，其余用物料展示码 */
+function installedCodeDisplay(row: DatabusMarketInstallVo): string {
+  if (row.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR && installedConnectorCode(row)) {
+    return installedConnectorCode(row);
+  }
+  return row.codeDisplay || row.name || '';
+}
+
+/** 已装行复制用的纯编码：不掺版本与构建号 */
+function installedCopyText(row: DatabusMarketInstallVo): string {
+  if (row.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR) {
+    const def = installedConnectorDef(row);
+    return row.codeDisplay || (def ? `#${def.type}` : '') || row.name || '';
+  }
+  return row.codeDisplay || row.name || '';
+}
+
+/** 分类 id → 名称（分类列表在挂载时一次性装载） */
+const categoryNameMap = computed(() => {
+  const map = new Map<string, string>();
+  for (const category of categories.value) {
+    map.set(String(category.id), category.name);
+  }
+  return map;
+});
+
+function categoryName(id?: string | number): string {
+  return id == null ? '' : categoryNameMap.value.get(String(id)) ?? '';
+}
+
+/** 治理连接器 hint 的第二行：版本/构建号 + 来源（dev 行来源由角标表达，不再重复） */
+function connectorMetaText(row: ConnectorDefVo): string {
+  const parts: string[] = [];
+  if (row.version) {
+    parts.push(versionLabel(row.version), `b${row.buildNo ?? 0}`);
+  }
+  if (!isDevDef(row)) {
+    parts.push(connectorSourceLabel(row));
+  }
+  return parts.join(' · ');
+}
+
+/** 行内编码复制：与连接列表同一套提示口径 */
+async function copyCode(code?: string | null): Promise<void> {
+  const text = (code ?? '').trim();
+  if (!text) {
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    ElMessage.success(`已复制编码：${text}`);
+  } catch {
+    ElMessage.warning('复制失败，请手动选择文本复制');
+  }
+}
+
 /* ---------------- 行交互：整行可点＝唯一入口，ops 区只留治理动作 ---------------- */
 
 /** 已装台账行是否可点：组件/链路有本地副本就开本地资源；其余（尤其连接器）有市场物料行就开物料详情。
- *  两种都拿不到时整行不可点（无 hover、无 chevron），行为与另外两个视角一致 */
+ *  两种都拿不到时整行不可点（无 hover、无指针手型），行为与另外两个视角一致 */
 function canOpenInstalled(row: DatabusMarketInstallVo): boolean {
   const hasLocal = row.localResourceId != null && (row.resourceType === MARKET_RESOURCE_TYPE.COMPONENT || row.resourceType === MARKET_RESOURCE_TYPE.CHAIN);
   return hasLocal || row.marketItemId != null;

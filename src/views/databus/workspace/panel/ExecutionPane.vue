@@ -105,7 +105,8 @@
             @change="(v) => changeStatus(String(v))"
           />
 
-          <!-- 行列表替代 el-table：一次执行一行，右侧起止时间与耗时，行尾详情/重跑。
+          <!-- 行列表替代 el-table：一次执行一行，常态只留状态与链路编码，
+               起止时间/耗时/错误原因随 hover 展开；行尾详情/重跑。
                首屏用骨架屏占位，翻页/筛选仍走容器遮罩 loading -->
           <div v-loading="loading && recordList.length > 0" class="db-list--framed">
             <div v-if="loading && recordList.length === 0" class="list-skeleton">
@@ -123,57 +124,71 @@
                 class="db-row db-float exec-row"
                 @click="openDetail(row)"
               >
-                <Icon
-                  :icon="statusIcon(row.status)"
-                  class="db-row__icon exec-icon"
-                  :class="statusIconClass(row.status)"
-                />
                 <div class="db-row__meta">
                   <div class="db-row__line">
+                    <StatusDot
+                      :tone="statusTone(row.status)"
+                      :label="statusLabel(row.status)"
+                      :title="row.errorMsg || undefined"
+                    />
                     <span class="db-row__name db-mono">#{{ row.chainCode }}</span>
-                    <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
-                    <el-tag v-if="row.triggerSource" type="info" effect="plain" size="small">
-                      {{ triggerLabel(row.triggerSource) }}
-                    </el-tag>
                   </div>
-                  <div
-                    class="db-row__summary"
-                    :class="{ 'exec-error': !!row.errorMsg }"
-                    :title="row.errorMsg || undefined"
-                  >
-                    {{ row.errorMsg || '—' }}
+                  <!-- 触发来源 / 起止时间 / 错误原因收进 hover hint：常态行只留状态与链路编码 -->
+                  <div class="db-row__hint db-row__hint--indent">
+                    <div class="db-row__hint-line">
+                      <span v-if="row.triggerSource" class="db-row__hint-time">{{ triggerLabel(row.triggerSource) }}</span>
+                      <span class="db-mono db-row__hint-time">开始 {{ formatTime(row.startTime) }}</span>
+                      <span class="db-mono db-row__hint-time">结束 {{ formatTime(row.endTime) }}</span>
+                      <span class="db-mono db-row__hint-time">耗时 {{ formatDuration(row.duration) }}</span>
+                    </div>
+                    <div v-if="row.errorMsg" class="db-row__summary exec-error" :title="row.errorMsg">
+                      {{ row.errorMsg }}
+                    </div>
                   </div>
                 </div>
-                <div class="db-row__aside db-mono">
-                  <span>开始 {{ formatTime(row.startTime) }}</span>
-                  <span>结束 {{ formatTime(row.endTime) }} · {{ formatDuration(row.duration) }}</span>
-                </div>
-                <!-- ops 区阻断冒泡：行点击=详情，行内按钮各管各的 -->
+                <!-- ops 区阻断冒泡：行点击=详情；详情/重跑收进「更多」，危险语义的重跑仍就地确认 -->
                 <div class="db-row__ops" @click.stop>
-                  <el-button
-                    v-hasPermi="['databus:execution:query']"
-                    link
-                    type="primary"
-                    size="small"
-                    @click="openDetail(row)"
+                  <el-dropdown
+                    trigger="click"
+                    placement="bottom-end"
+                    popper-class="db-menu-popper"
+                    @command="(cmd: string) => onRowCommand(row, cmd)"
                   >
-                    详情
-                  </el-button>
-                  <DbConfirmBubble
-                    title="重跑确认"
-                    :content="`确认以原始入参重跑链路 #${row.chainCode}？将产生一条新执行记录，原记录不变。`"
-                    confirm-text="重跑"
-                    @confirm="handleRerunRow(row)"
-                  >
-                    <el-button
-                      v-hasPermi="['databus:execution:execute']"
-                      link
-                      type="success"
-                      size="small"
-                    >
-                      重跑
+                    <el-button size="small" text class="db-row__more" aria-label="更多操作">
+                      <svg class="db-row__dots" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                        <circle cx="12" cy="5" r="2.4" fill="currentColor" />
+                        <circle cx="12" cy="12" r="2.4" fill="currentColor" />
+                        <circle cx="12" cy="19" r="2.4" fill="currentColor" />
+                      </svg>
                     </el-button>
-                  </DbConfirmBubble>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item
+                          v-hasPermi="['databus:execution:query']"
+                          class="db-menu-item is-primary"
+                          command="detail"
+                        >
+                          <el-icon><View /></el-icon><span>详情</span>
+                        </el-dropdown-item>
+                        <el-dropdown-item
+                          v-hasPermi="['databus:execution:execute']"
+                          class="db-menu-item is-success"
+                          @click.prevent
+                        >
+                          <DbConfirmBubble
+                            title="重跑确认"
+                            :content="`确认以原始入参重跑链路 #${row.chainCode}？将产生一条新执行记录，原记录不变。`"
+                            confirm-text="重跑"
+                            @confirm="handleRerunRow(row)"
+                          >
+                            <span class="db-menu-trigger">
+                              <el-icon><RefreshRight /></el-icon><span>重跑</span>
+                            </span>
+                          </DbConfirmBubble>
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </div>
               </li>
             </ul>
@@ -211,8 +226,7 @@
 </template>
 
 <script setup lang="ts" name="ExecutionPane">
-import { ArrowLeft, Delete, VideoPlay } from '@element-plus/icons-vue';
-import { Icon } from '@iconify/vue';
+import { ArrowLeft, Delete, RefreshRight, VideoPlay, View } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { cleanupExecution, listExecution, rerunExecution } from '@/api/databus/execution';
 import type {
@@ -224,14 +238,11 @@ import type {
 import { useChainOptions } from '@/views/databus/editor/composables/useChainOptions';
 import { useLoading } from '@/hooks/async/useLoading';
 import ManualExecuteDialog from '@/views/databus/execution/ManualExecuteDialog.vue';
-import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import ExecutionRecordBody from './ExecutionRecordBody.vue';
 import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
+import StatusDot from '@/views/databus/workspace/components/StatusDot.vue';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import { EXECUTION_STATUS } from '@/constants/databus';
-
-/* 行图标走离线 lucide 子集，否则内网环境图标空白（详见 useLucideSubset 注释） */
-useLucideSubset();
 
 const props = defineProps<{
   /** 记录视图主键（雪花 id 超 2^53，故与 VO 同宽）；embedded 时忽略，改由内部状态驱动 */
@@ -465,7 +476,8 @@ const handleRerunResult = async (result: DatabusExecutionResult) => {
   }
 };
 
-const statusTagType = (status: string): 'success' | 'danger' | 'warning' => {
+/** 状态 → 圆点色调（状态短词只作为圆点 hover 提示，不再行内显示 tag） */
+const statusTone = (status: string): 'success' | 'danger' | 'warning' => {
   if (status === EXECUTION_STATUS.SUCCESS) return 'success';
   if (status === EXECUTION_STATUS.FAILED) return 'danger';
   return 'warning';
@@ -481,17 +493,9 @@ const statusLabel = (status: string) => {
 /** 触发来源展示名（未知来源原样透出，避免历史数据被吞） */
 const triggerLabel = (source: string) => TRIGGER_LABELS[source] ?? source;
 
-/** 行首状态图标（子集见 useLucideSubset，勿写未注入的图标名） */
-const statusIcon = (status: string) => {
-  if (status === EXECUTION_STATUS.SUCCESS) return 'lucide:circle-check';
-  if (status === EXECUTION_STATUS.FAILED) return 'lucide:circle-x';
-  return 'lucide:alarm-clock';
-};
-
-const statusIconClass = (status: string) => {
-  if (status === EXECUTION_STATUS.SUCCESS) return 'is-ok';
-  if (status === EXECUTION_STATUS.FAILED) return 'is-bad';
-  return 'is-running';
+/** 行尾「更多」菜单：详情是行点击的等价入口，重跑走就地气泡确认 */
+const onRowCommand = (row: DatabusExecutionVo, cmd: string) => {
+  if (cmd === 'detail') openDetail(row);
 };
 
 const formatTime = (t?: string | null) => {
@@ -756,25 +760,8 @@ watch(
   cursor: pointer;
 }
 
-.exec-icon.is-ok {
-  color: var(--el-color-success);
-}
-
-.exec-icon.is-bad {
-  color: var(--el-color-danger);
-}
-
-.exec-icon.is-running {
-  color: var(--el-color-warning);
-}
-
-/* 错误摘要：失败行是这条记录最要紧的信息，压过副标题的中性色 */
+/* 错误摘要：失败行是这条记录最要紧的信息，随 hover hint 展开并压过副标题的中性色 */
 .db-row__summary.exec-error {
   color: var(--el-color-danger);
-}
-
-/* 行尾动作区密度：执行记录动作更紧凑，只覆盖基元的 gap（布局由 .db-row__ops 提供） */
-.exec-row .db-row__ops {
-  gap: 4px;
 }
 </style>

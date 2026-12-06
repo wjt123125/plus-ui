@@ -24,6 +24,7 @@ import type { ScriptRuntime } from '@/api/databus/component/types';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import SessionMoreMenu from '@/views/databus/workbench/components/SessionMoreMenu.vue';
 import DbSeg, { type DbSegOption } from '../components/DbSeg.vue';
+import StatusDot from '../components/StatusDot.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -197,11 +198,12 @@ onMounted(() => {
                 class="db-row is-clickable db-float health-fail"
                 @click="toggleError(item.componentCode)"
               >
-                <span class="db-row__icon"><span class="health-pane__mark is-error">E</span></span>
                 <div class="db-row__meta">
                   <div class="db-row__line">
+                    <StatusDot tone="danger" label="编译失败" title="脚本件启动期编译失败，点行查看错误详情" />
                     <span class="db-row__name health-fail__code">{{ item.componentCode }}</span>
                   </div>
+                  <!-- 失败结论是诊断主信息，常显；完整 javac 原文仍点行展开 -->
                   <div class="db-row__summary">{{ failSummary(item) }}</div>
                   <!-- 完整 javac 文本默认折叠，点行才展开 -->
                   <pre v-if="isErrorOpen(item.componentCode)" class="health-fail__error">{{
@@ -225,13 +227,13 @@ onMounted(() => {
           <!-- 正常件：同一套行列表，只做存在性交代，不抢诊断主区 -->
           <template v-else>
             <ul v-if="healthyCount" class="db-list db-list--framed">
-              <li v-for="item in healthy" :key="item.componentCode" class="db-row">
-                <SvgIcon class="db-row__icon health-ok__icon" icon-class="lucide:circle-check" />
+              <li v-for="item in healthy" :key="item.componentCode" class="db-row db-float">
                 <div class="db-row__meta">
                   <div class="db-row__line">
+                    <StatusDot tone="success" label="正常" title="启动期编译并注册成功" />
                     <span class="db-row__name health-fail__code">{{ item.componentCode }}</span>
                   </div>
-                  <div class="db-row__summary">启动期编译并注册成功</div>
+                  <div class="db-row__summary db-row__hint db-row__hint--indent">启动期编译并注册成功</div>
                 </div>
                 <div class="db-row__aside db-mono">
                   <span v-if="item.version != null">v{{ item.version }}</span>
@@ -340,20 +342,7 @@ onMounted(() => {
   min-height: 120px;
 }
 
-/* 异常装饰码 E：与资源树叶子 .tree-node__mark.is-error 同形制（字重/字号/圆角/语义色） */
-.health-pane__mark {
-  flex-shrink: 0;
-  min-width: 12px;
-  padding: 0 3px;
-  border-radius: 3px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 14px;
-  text-align: center;
-  color: var(--el-color-danger, #f56c6c);
-}
-
-/* 失败行：错误文本是多行块，行内容需顶对齐（默认居中会让 E 码悬在半空）；
+/* 失败行：错误文本是多行块，行内容需顶对齐；
    右侧留出三点菜单的位置（.db-row__more 绝对定位在行右上角），
    否则展开的错误文本会从按钮下面穿过去 */
 .health-fail {
@@ -374,11 +363,6 @@ onMounted(() => {
   color: var(--el-text-color-secondary);
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-.health-ok__icon {
-  font-size: 16px;
-  color: #2dd288;
 }
 
 .health-empty {

@@ -67,10 +67,20 @@
             </span>
             <div class="db-row__meta">
               <div class="db-row__line">
+                <StatusDot
+                  :tone="row.enabled === FLAG.YES ? 'success' : 'info'"
+                  :label="row.enabled === FLAG.YES ? '已启用' : '已停用'"
+                />
                 <span class="db-row__name" :title="row.ruleName">{{ row.ruleName }}</span>
               </div>
-              <div class="db-row__summary" :class="{ 'is-empty': !row.ruleDesc }">
-                <span class="db-row__code db-mono rule-code">#{{ row.chainCode }}</span>
+              <!-- 编码 / 通知渠道 / 描述统一收进 hover hint，常态行只留名称与开关 -->
+              <div class="db-row__summary db-row__hint db-row__hint--indent">
+                <span class="rule-code-wrap">
+                  <span class="db-mono rule-code">#{{ row.chainCode }}</span>
+                  <button type="button" class="db-row__copy" title="复制编码" @click.stop="copyCode(row.chainCode)">
+                    <SvgIcon icon-class="lucide:copy" />
+                  </button>
+                </span>
                 <span
                   v-if="notifyChannels(row.notifyType).length"
                   class="rule-channels"
@@ -168,6 +178,7 @@ import type { DatabusAlertRuleQuery, DatabusAlertRuleVo } from '@/api/databus/al
 import { useLoading } from '@/hooks/async/useLoading';
 import { FLAG } from '@/constants/databus';
 import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
+import StatusDot from '@/views/databus/workspace/components/StatusDot.vue';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import AlertRuleFormPane from './AlertRuleFormPane.vue';
 import { usePaneRefresh } from '../composables/usePaneRefresh';
@@ -292,6 +303,20 @@ const handleDelete = async (row: DatabusAlertRuleVo) => {
 };
 
 /* ------------------------------ 展示辅助 ------------------------------ */
+
+/** 行内复制链路编码 */
+const copyCode = async (code?: string | null) => {
+  const text = (code ?? '').trim();
+  if (!text) {
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    ElMessage.success(`已复制编码：${text}`);
+  } catch {
+    ElMessage.warning('复制失败，请手动选择文本复制');
+  }
+};
 
 /** 通知渠道 → 枚举项（含图标），未匹配的渠道直接丢弃 */
 const notifyChannels = (notifyType?: string | null) =>
@@ -476,39 +501,21 @@ usePaneRefresh(
   min-width: 0;
 }
 
-/* 第二行：没有描述时整体收起，避免空行把标题顶偏 */
-.db-row__summary.is-empty {
-  margin-top: 0;
+/* 编码：跟随第二行 hint 一起出现；与复制按钮同组，组右侧留 8px 接后续内容 */
+.rule-code-wrap {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
 }
 
-.db-row:hover .db-row__summary.is-empty,
-.db-row:focus-within .db-row__summary.is-empty {
-  margin-top: 3px;
-}
-
-/* 编码：默认完全收起（不占宽也不占高），行 hover / 键盘聚焦时淡入 */
 .rule-code {
   flex: 0 0 auto;
-  max-width: 0;
-  max-height: 0;
-  margin-top: 0;
-  margin-right: 0;
-  overflow: hidden;
-  opacity: 0;
   font-size: 11px;
-  line-height: 0;
+  line-height: 1.5;
   color: var(--el-text-color-secondary);
   white-space: nowrap;
-  transition: max-width 160ms ease, max-height 160ms ease, margin-right 160ms ease, opacity 160ms ease;
-}
-
-.db-row:hover .rule-code,
-.db-row:focus-within .rule-code {
-  max-width: 240px;
-  max-height: 18px;
-  margin-right: 8px;
-  opacity: 1;
-  line-height: 1.5;
 }
 
 /* 逻辑描述：剩余空间不足时截断 */
@@ -522,29 +529,16 @@ usePaneRefresh(
   white-space: nowrap;
 }
 
-/* 通知渠道：跟在编码后面，与编码一起在第二行；默认完全收起 */
+/* 通知渠道：跟在编码后面，与编码一起在第二行 */
 .rule-channels {
   flex: 0 0 auto;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
-  max-width: 0;
-  max-height: 0;
-  margin-right: 0;
-  overflow: hidden;
-  opacity: 0;
+  margin-right: 8px;
   white-space: nowrap;
   color: var(--el-text-color-secondary);
-  transition: max-width 160ms ease, max-height 160ms ease, margin-right 160ms ease, opacity 160ms ease;
-}
-
-.db-row:hover .rule-channels,
-.db-row:focus-within .rule-channels {
-  max-width: 200px;
-  max-height: 18px;
-  margin-right: 8px;
-  opacity: 1;
 }
 
 .rule-channel-icon {

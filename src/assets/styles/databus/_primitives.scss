@@ -282,6 +282,82 @@
     color: var(--el-color-danger);
   }
 
+  /* —— 行悬停提示（统一基元）——
+     类型 / 编码 / 作者 / 摘要这类次要信息默认折叠为 0 高，不占常驻像素；
+     行 hover 或键盘聚焦时展开。允许行高变化，换取静态列表更干净。
+     「错误原因」是否常显由各列表决定：执行记录 / 告警记录把错误原因也收进 hint，
+     监控、驳回理由、修改说明等仍按 __summary / __remark 常显。 */
+  &__hint {
+    max-height: 0;
+    margin-top: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition:
+      max-height var(--db-dur-fast) var(--db-ease),
+      margin-top var(--db-dur-fast) var(--db-ease),
+      opacity var(--db-dur-fast) var(--db-ease);
+  }
+
+  &:hover &__hint,
+  &:focus-within &__hint {
+    max-height: 96px;
+    margin-top: 3px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* hint 内的横向信息行：类型 / 分类 / 编码 / 作者 / 时间并排，窄容器自动换行 */
+  &__hint-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  /* 标题行以状态圆点开头时，hint 内容左缩进到行名文字（8px 点 + 8px 间距），
+     否则会贴着圆点，看起来像另一列、与名称错位 */
+  &__hint--indent {
+    padding-left: 16px;
+  }
+
+  /* hint 内的时间串：多个时间之间用中点分隔，避免长日期挤成一片 */
+  &__hint-time + &__hint-time::before {
+    content: '·';
+    margin-right: 8px;
+    color: var(--el-text-color-placeholder);
+  }
+
+  /* hint 内的行距由容器统一给：子元素不再各自带 margin，收起时才不会残留高度 */
+  &__hint > &__summary,
+  &__hint > &__code {
+    margin-top: 0;
+  }
+
+  /* 只有按行堆叠的 div（hint-line / summary）之间留 3px；
+     横向 hint-line 内的 span / button 不受影响，否则会被顶下 3px 与首项错位 */
+  &__hint > div + div {
+    margin-top: 3px;
+  }
+
+  /* hint 行内改用容器 gap 控制间距，作者按钮不再叠加左外边距 */
+  &__hint-line &__author {
+    margin-left: 0;
+  }
+
+  /* 触屏没有 hover：直接展开，避免次要信息永远不可见 */
+  @media (hover: none) {
+    &__hint {
+      max-height: 96px;
+      margin-top: 3px;
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
   /* 行内 @作者：可点去按作者筛选，弱化处理不抢行主体；
      跟副标题/编码同一行，避免有/无作者的行高不一致 */
   &__author {
@@ -327,11 +403,24 @@
     color: var(--el-color-primary);
   }
 
-  /* 行尾可点暗示（仅可点行渲染） */
-  &__chevron {
+  /* 行内复制按钮：编码旁的轻量图标按钮，供 hint 行复用 */
+  &__copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
-    font-size: 16px;
+    padding: 0;
+    margin-left: -2px;
+    font-size: 12px;
+    line-height: 1;
     color: var(--el-text-color-placeholder);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--el-color-primary);
+    }
   }
 
   /* 不可点行的状态胶囊（如「自己上架 · 待审核」） */

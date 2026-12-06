@@ -61,7 +61,8 @@
           />
         </div>
 
-        <!-- 行列表（连接器管理同款）替代 el-table：一次告警一行，右侧触发/恢复时间 -->
+        <!-- 行列表（连接器管理同款）替代 el-table：一次告警一行，常态只留状态与规则名，
+             类型/通知结果/摘要/触发恢复时间随 hover 展开 -->
         <div v-loading="recordLoading && recordList.length > 0" class="db-list--framed">
           <div v-if="recordLoading && recordList.length === 0" class="record-skeleton">
             <el-skeleton animated :rows="7" />
@@ -80,31 +81,36 @@
               />
               <div class="db-row__meta">
                 <div class="db-row__line">
+                  <StatusDot
+                    :tone="row.status === ALERT_STATUS.FIRING ? 'danger' : 'success'"
+                    :label="row.status === ALERT_STATUS.FIRING ? '触发中' : '已恢复'"
+                  />
                   <span class="db-row__name">{{ row.ruleName || '-' }}</span>
-                  <el-tag size="small" effect="plain">{{ ruleTypeLabel(row.alertType) }}</el-tag>
-                  <el-tag size="small" :type="row.status === ALERT_STATUS.FIRING ? 'danger' : 'success'">
-                    {{ row.status === ALERT_STATUS.FIRING ? '触发中' : '已恢复' }}
-                  </el-tag>
-                  <el-tooltip
-                    v-if="row.notifyStatus"
-                    :content="notifyDetailText(row.notifyDetail)"
-                    :disabled="!row.notifyDetail"
-                    placement="top"
-                  >
-                    <el-tag size="small" effect="plain" :type="notifyTagType(row.notifyStatus)">
-                      {{ notifyLabel(row.notifyStatus) }}
-                    </el-tag>
-                  </el-tooltip>
                 </div>
-                <div class="db-row__summary">
-                  <span class="db-mono">#{{ row.chainCode }}</span>
-                  <span class="record-sep">·</span>
-                  <span :title="row.message || undefined">{{ row.message || '（无摘要）' }}</span>
+                <!-- 类型 / 通知结果 / 链路与摘要 / 触发恢复时间收进 hover hint：常态行只留告警状态与规则名 -->
+                <div class="db-row__hint db-row__hint--indent">
+                  <div class="db-row__hint-line">
+                    <span class="db-mono">#{{ row.chainCode }}</span>
+                    <el-tag size="small" effect="plain">{{ ruleTypeLabel(row.alertType) }}</el-tag>
+                    <el-tooltip
+                      v-if="row.notifyStatus"
+                      :content="notifyDetailText(row.notifyDetail)"
+                      :disabled="!row.notifyDetail"
+                      placement="top"
+                    >
+                      <el-tag size="small" effect="plain" :type="notifyTagType(row.notifyStatus)">
+                        {{ notifyLabel(row.notifyStatus) }}
+                      </el-tag>
+                    </el-tooltip>
+                  </div>
+                  <div class="db-row__summary" :title="row.message || undefined">
+                    {{ row.message || '（无摘要）' }}
+                  </div>
+                  <div class="db-row__hint-line db-mono">
+                    <span class="db-row__hint-time">触发 {{ formatTime(row.triggerTime) }}</span>
+                    <span class="db-row__hint-time" :class="{ 'is-pending': !row.recoverTime }">恢复 {{ formatTime(row.recoverTime) }}</span>
+                  </div>
                 </div>
-              </div>
-              <div class="db-row__aside db-mono">
-                <span>触发 {{ formatTime(row.triggerTime) }}</span>
-                <span :class="{ 'is-pending': !row.recoverTime }">恢复 {{ formatTime(row.recoverTime) }}</span>
               </div>
             </li>
           </ul>
@@ -140,6 +146,7 @@ import type {
 import { useLoading } from '@/hooks/async/useLoading';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
+import StatusDot from '@/views/databus/workspace/components/StatusDot.vue';
 import { ALERT_DISPATCH_STATUS, ALERT_NOTIFY_STATUS, ALERT_STATUS } from '@/constants/databus';
 import { usePaneRefresh } from '../composables/usePaneRefresh';
 
@@ -366,12 +373,8 @@ usePaneRefresh(props, () => getRecordList(true), {
   color: var(--el-color-success);
 }
 
-.record-sep {
-  margin: 0 6px;
-}
-
 /* FIRING 尚未收线，恢复时间是占位符 */
-.db-row__aside .is-pending {
+.db-row__hint .is-pending {
   color: var(--el-text-color-placeholder);
 }
 </style>
