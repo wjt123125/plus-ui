@@ -9,7 +9,6 @@
 -->
 <template>
   <div
-    ref="rootRef"
     class="fif"
     :class="{ 'is-dragover': dragActive, 'is-flat': flat }"
     @dragenter.prevent="onDragEnter"
@@ -118,7 +117,7 @@ import { deletePathValue, getPathValue, setPathValue } from '../../input-params'
 defineOptions({ name: 'FileInputFields' });
 
 const props = defineProps<{
-  /** 链路入参登记表（只用 path/type/required；file/files 之外的交给正文 JSON 直接编辑） */
+  /** 链路入参登记表（只用 path/type；file/files 之外的交给正文 JSON 直接编辑） */
   params: ChainInputParam[];
   /** 整份入参 JSON 文本（单一真值源，文件只存 {"$file":"<id>"}） */
   modelValue: string;
@@ -130,7 +129,6 @@ const emit = defineEmits<{
   'update:modelValue': [value: string];
 }>();
 
-const rootRef = ref<HTMLElement | null>(null);
 const editorRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
@@ -166,8 +164,6 @@ watch(
   },
   { immediate: true }
 );
-
-const root = computed<Record<string, unknown>>(() => lastGood.value);
 
 /* ---------------- 文件元数据与未分配池 ---------------- */
 
@@ -345,7 +341,7 @@ function collectIds(value: unknown): string[] {
 }
 
 function idsAt(path?: string): string[] {
-  return path ? collectIds(getPathValue(root.value, path)) : [];
+  return path ? collectIds(getPathValue(lastGood.value, path)) : [];
 }
 
 /** 某份 JSON 里所有文件参数引用到的 id */
@@ -431,7 +427,7 @@ const pickerAnchor = ref<HTMLElement | null>(null);
 const pickerId = ref<string | null>(null);
 const pickerOrigin = ref<string | null>(null);
 
-/** 单文件参数不需要选路径，点击忽略 */
+/** 文件参数不足 2 个时没有可选路径，点击忽略 */
 function handleCardOpen(card: FileCardEntry, anchor: HTMLElement) {
   if (fileParams.value.length < 2) {
     return;
@@ -450,7 +446,7 @@ function pickerAction(param: ChainInputParam): string {
   if (param.path === pickerOrigin.value) {
     return '当前';
   }
-  const occupied = collectIds(getPathValue(root.value, param.path!));
+  const occupied = collectIds(getPathValue(lastGood.value, param.path!));
   if (param.type === 'files') {
     return occupied.length ? '追加' : '放入';
   }
@@ -469,11 +465,11 @@ function assignPicker(param: ChainInputParam) {
     return;
   }
   const before = referencedIds(latest);
-  if (param.type !== 'files') {
-    // 单文件参数：先清掉别处的同一 id，避免一个文件同时挂两处
+  // 同一文件只挂一处：目标里已有该 id 就保持原样，否则先摘掉别处引用再写入
+  if (!collectIds(getPathValue(latest, param.path!)).includes(id)) {
     detachEverywhere(latest, id);
+    setAtParam(latest, id, param.path!);
   }
-  setAtParam(latest, id, param.path!);
   commitJson(latest, before);
   pickerVisible.value = false;
 }
@@ -594,6 +590,7 @@ defineExpose({
     pickerAnchor.value = null;
     pickerId.value = null;
     pickerOrigin.value = null;
+    window.clearTimeout(hintTimer);
     hint.value = '';
     dragDepth.value = 0;
   }

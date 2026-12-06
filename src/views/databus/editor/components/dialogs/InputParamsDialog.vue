@@ -191,6 +191,29 @@ function onTypeChange(row: RowDraft) {
   row.jsonText = row.type === 'array' ? '[]' : '{}';
 }
 
+/**
+ * JSON 对象 → 登记条目：叶子按路径还原，必填勾沿用左侧同路径条目；
+ * 文件条目没有默认值、不出现在 JSON 里，按左侧登记补回。
+ */
+function paramsFromJson(parsed: unknown): ChainInputParam[] {
+  const requiredByPath = new Map<string, boolean>();
+  rows.value.forEach(r => requiredByPath.set(r.path.trim(), r.required));
+  const params = flattenToParams(parsed).map(p => ({
+    ...p,
+    required: requiredByPath.get(p.path ?? '') ?? false
+  }));
+  for (const row of rows.value) {
+    if (row.type !== 'file' && row.type !== 'files') {
+      continue;
+    }
+    const path = row.path.trim();
+    if (!params.some(p => (p.path ?? '').trim() === path)) {
+      params.push({ path, type: row.type, defaultValue: undefined, required: row.required });
+    }
+  }
+  return params;
+}
+
 /** 行编辑态 → 登记条目；路径非法或 object/array 默认值 JSON 写坏时返回错误信息 */
 function rowsToParams(): { params: ChainInputParam[]; error: string | null } {
   const params: ChainInputParam[] = [];
@@ -256,20 +279,7 @@ function syncLeft() {
     return;
   }
   jsonError.value = null;
-  const requiredByPath = new Map<string, boolean>();
-  rows.value.forEach(r => requiredByPath.set(r.path.trim(), r.required));
-  const nextParams = flattenToParams(parsed).map(p => ({
-    ...p,
-    required: requiredByPath.get(p.path ?? '') ?? false
-  }));
-  const nextRows = nextParams.map(toRow);
-  // 文件条目没有默认值、不出现在 JSON 里，按路径保留左侧已登记的文件行
-  const fileRows = rows.value.filter(r => r.type === 'file' || r.type === 'files');
-  for (const fileRow of fileRows) {
-    if (!nextRows.some(r => r.path.trim() === fileRow.path.trim())) {
-      nextRows.push(fileRow);
-    }
-  }
+  const nextRows = paramsFromJson(parsed).map(toRow);
   if (JSON.stringify(nextRows) !== JSON.stringify(rows.value)) {
     suppressRight = true;
     rows.value = nextRows;
@@ -301,25 +311,9 @@ function save() {
     ElMessage.warning(jsonError.value);
     return;
   }
-  // 两侧内容等价：从 JSON 解析，必填勾以当前条目按路径保留
+  // 两侧内容等价：从 JSON 解析，必填勾与文件条目以当前登记补齐
   const parsed = JSON.parse(jsonText.value) as Record<string, unknown>;
-  const requiredByPath = new Map<string, boolean>();
-  rows.value.forEach(r => requiredByPath.set(r.path.trim(), r.required));
-  const params = [
-    ...flattenToParams(parsed).map(p => ({
-      ...p,
-      required: requiredByPath.get(p.path ?? '') ?? false
-    })),
-    // 文件条目没有默认值，不能从 JSON 还原，按左侧登记补回
-    ...rows.value
-      .filter(r => r.type === 'file' || r.type === 'files')
-      .map(r => ({
-        path: r.path.trim(),
-        type: r.type,
-        defaultValue: undefined,
-        required: r.required
-      }))
-  ];
+  const params = paramsFromJson(parsed);
   const error = validateParams(params);
   if (error) {
     ElMessage.warning(error);

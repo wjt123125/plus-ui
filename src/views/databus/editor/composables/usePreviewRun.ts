@@ -10,7 +10,7 @@ import type { ElNode, ElTreeModel } from './useElTreeModel';
 
 /**
  * 试运行：生成 EL → 校验 → 真执行，结果只回前端、不落库。
- * 持有：入参弹窗/结果弹窗/步骤抽屉三态、必填即时拦截、结果步骤的标题推断。
+ * 持有：入参浮层与结果弹窗的显隐/执行态、必填即时拦截、结果步骤的标题推断。
  * 结果 banner / 上下文快照等纯展示派生由 PreviewResultBody 内部计算。
  */
 export interface PreviewRunPayload {
@@ -42,7 +42,7 @@ export function usePreviewRun(store: PreviewRunStore) {
   const previewResultVisible = ref(false);
   const previewResult = ref<PreviewRunVo | null>(null);
 
-  /** 打开试运行入参弹窗：画布非空且数据空间名合法 */
+  /** 打开试运行入参浮层：画布非空且数据空间名合法 */
   function openPreview() {
     // 冒泡贴着浮钮：再点一次浮钮就是收起，不重算默认值覆盖用户已改的入参
     if (previewVisible.value) {
@@ -123,7 +123,7 @@ export function usePreviewRun(store: PreviewRunStore) {
     }
   }
 
-  /** 结果弹窗点「再跑一次」：关结果窗、重开入参窗（入参保留用户上次修改） */
+  /** 结果弹窗点「再跑一次」：关结果窗、重开入参浮层（入参保留用户上次修改） */
   function reopenPreview() {
     previewResultVisible.value = false;
     previewVisible.value = true;
