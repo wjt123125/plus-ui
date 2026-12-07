@@ -218,6 +218,7 @@
         :record-id="viewRecordId"
         :refresh-token="refreshToken"
         @rerun="handleRerunResult"
+        @open-file="(file: DatabusExecutionFileVo) => emit('open-file', file)"
       />
     </div>
 
@@ -230,6 +231,7 @@ import { ArrowLeft, Delete, RefreshRight, VideoPlay, View } from '@element-plus/
 import { ElMessage } from 'element-plus';
 import { cleanupExecution, listExecution, rerunExecution } from '@/api/databus/execution';
 import type {
+  DatabusExecutionFileVo,
   DatabusExecutionQuery,
   DatabusExecutionResult,
   DatabusExecutionVo,
@@ -260,6 +262,8 @@ const emit = defineEmits<{
   (e: 'refresh'): void;
   /** 非 embedded：打开「手动执行」tab（不再弹窗）；embedded 独立窗口无 tab 容器，仍走本地弹窗 */
   (e: 'manual-execute'): void;
+  /** 非 embedded：执行记录里点了「查看文件」，宿主开运行文件预览 tab */
+  (e: 'open-file', file: DatabusExecutionFileVo): void;
 }>();
 
 interface StatusOption {

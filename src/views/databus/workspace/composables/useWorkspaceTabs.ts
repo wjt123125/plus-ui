@@ -108,9 +108,9 @@ export function manualExecKey(chainId?: number | string): string {
 export function alertRuleFormKey(ruleId?: number | string): string {
   return ruleId == null || ruleId === '' ? 'alert-rule-form:new' : `alert-rule-form:${ruleId}`;
 }
-/** 资源查看 tab key（同附件单例，图片/文档共用）；雪花 id 是字符串，拼 key 前不要转 Number */
-export function resourceViewKey(attachmentId: number | string): string {
-  return `resource:${attachmentId}`;
+/** 资源查看 tab key（同来源同文件单例，图片/文档共用）；雪花 id 是字符串，拼 key 前不要转 Number */
+export function resourceViewKey(id: number | string, origin: 'attachment' | 'databus' = 'attachment'): string {
+  return origin === 'databus' ? `databus-file:${id}` : `resource:${id}`;
 }
 
 export function useWorkspaceTabs() {
@@ -678,6 +678,36 @@ export function useWorkspaceTabs() {
     });
   }
 
+  /**
+   * 预览执行记录里的运行文件：与附件共用 resource-view，只换字节来源；
+   * key 带 databus 前缀，避免和同 id 的 AI 附件串成同一个 tab。
+   */
+  function openDatabusFileView(target: {
+    fileId: number | string;
+    fileName: string;
+    mimeType?: string;
+    size?: number;
+  }): string {
+    const key = resourceViewKey(target.fileId, 'databus');
+    const title = target.fileName || `文件 ${target.fileId}`;
+    const existed = wb.tabs.value.find((t) => t.key === key);
+    if (existed) {
+      existed.title = title;
+    }
+    return wb.open({
+      key,
+      kind: 'resource-view',
+      title,
+      code: '',
+      fileOrigin: 'databus',
+      fileId: target.fileId,
+      fileName: target.fileName,
+      mimeType: target.mimeType,
+      fileSize: target.size,
+      dirty: false
+    });
+  }
+
   /** 关闭同组件的全部 tab（删除组件后调用） */
   function closeByCode(code: string): void {
     const remain = wb.tabs.value.filter((t) => t.code !== code);
@@ -813,6 +843,7 @@ export function useWorkspaceTabs() {
     openRuntimeHealth,
     openSettings,
     openResourceView,
+    openDatabusFileView,
     closeByCode,
     closeOthers,
     closeLeft,

@@ -42,12 +42,7 @@
             <div v-if="lockedChainId != null" class="hint">从资源树进入已锁定该链路；如需换链请从记录页「手动执行」进入。</div>
           </el-form-item>
           <el-form-item label="执行入参">
-            <JsonCodeEditor
-              :model-value="requestJson"
-              height="320px"
-              placeholder='链路入参 JSON，作为上下文文档根 $，如 {"flag":true}'
-              @update:model-value="requestJson = $event"
-            />
+            <FileInputFields ref="fileFieldsRef" v-model="requestJson" :params="params" />
           </el-form-item>
         </el-form>
       </div>
@@ -67,12 +62,13 @@
 import { VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { getChain } from '@/api/databus/chain';
+import type { ChainInputParam } from '@/api/databus/chain/types';
 import { CHAIN_STATUS } from '@/constants/databus';
 import { executeChain } from '@/api/databus/execution';
 import type { DatabusExecutionResult } from '@/api/databus/execution/types';
 import { buildDefaultsJson } from '@/views/databus/editor/input-params';
 import ChainSelect from '@/views/databus/editor/components/common/ChainSelect.vue';
-import JsonCodeEditor from '@/views/databus/editor/components/common/JsonCodeEditor.vue';
+import FileInputFields from '@/views/databus/editor/components/common/FileInputFields.vue';
 
 const props = defineProps<{
   /** 锁定链路 id（树右键进入）；不传＝现场选链（记录页「手动执行」进入） */
@@ -86,8 +82,11 @@ const emit = defineEmits<{
 }>();
 
 const chainSelectRef = ref<InstanceType<typeof ChainSelect>>();
+const fileFieldsRef = ref<InstanceType<typeof FileInputFields>>();
 const chainId = ref<number | string | undefined>(props.chainId);
 const requestJson = ref('');
+/** 当前链路的入参登记表：file / files 条目渲染上传控件 */
+const params = ref<ChainInputParam[]>([]);
 const executing = ref(false);
 const chainCode = ref('');
 const chainName = ref('');
@@ -127,7 +126,8 @@ const prefillDefaults = async (id: number | string) => {
   const detail = await getChain(id);
   chainCode.value = detail.data?.chainCode ?? '';
   chainName.value = detail.data?.chainName ?? '';
-  const defaults = buildDefaultsJson(detail.data?.inputParams ?? []);
+  params.value = detail.data?.inputParams ?? [];
+  const defaults = buildDefaultsJson(params.value);
   if (Object.keys(defaults).length > 0) {
     requestJson.value = JSON.stringify(defaults, null, 2);
   }
@@ -136,6 +136,9 @@ const prefillDefaults = async (id: number | string) => {
 /** 切换链路：清空入参后按该链登记表默认值重填 */
 const handleChainChange = async (id: number | string) => {
   requestJson.value = '';
+  params.value = [];
+  // 换链路时清掉上一条链路的未分配文件，避免新链路的文件卡里混入旧文件
+  fileFieldsRef.value?.reset();
   if (id !== undefined && id !== null && id !== '') {
     await prefillDefaults(id);
   }

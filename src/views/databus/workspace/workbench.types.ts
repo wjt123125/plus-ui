@@ -137,6 +137,10 @@ export interface WorkspaceTab extends WorkbenchTab {
   mimeType?: string;
   /** resource-view：字节数（工具栏「大小」展示用） */
   fileSize?: number;
+  /** resource-view：文件来源；attachment＝AI 附件（默认），databus＝执行记录里的运行文件 */
+  fileOrigin?: 'attachment' | 'databus';
+  /** resource-view：运行文件主键（fileOrigin=databus 时使用；雪花 id 原样透传） */
+  fileId?: number | string;
 }
 
 /** 连接表单保存回报（新增时后端不回填主键，宿主据 isNew 关对象 tab 并刷新连接列表） */

@@ -87,7 +87,7 @@ watch(
     if (!visible) {
       return;
     }
-    const triggers = [...document.querySelectorAll<HTMLElement>('.flow-preview-trigger')];
+    const triggers = Array.from(document.querySelectorAll<HTMLElement>('.flow-preview-trigger'));
     anchor.value = triggers.find(el => el.offsetParent !== null) ?? triggers[0] ?? null;
     await nextTick();
     fileFieldsRef.value?.reset();

@@ -1,17 +1,17 @@
 <!--
   资源查看器 tab（2026-11-30）：AI 附件「查看原图 / 查看文件」与文件卡缩略图共用。
-  图片与文档同 kind（resource-view），按 attachmentId 单例打开，tab 只存身份不存文件本体。
+  图片与文档同 kind（resource-view），按来源 + 主键单例打开（AI 附件 attachmentId / 运行文件 fileId），tab 只存身份不存文件本体。
   文件字节由本组件用 axios 拉（带标准 Authorization 头），再以 File 交给 viewer：
   viewer 自己按 URL fetch 时不带业务鉴权头，取不到受保护的字节。
   按需装配 preset-lite（图片/文本）+ preset-office（PDF/Office），不引 full 包，避免首屏拖大。
 -->
 <template>
   <div class="resource-view">
-    <el-empty v-if="!attachmentId" description="缺少附件信息，无法查看" :image-size="80" />
-    <div v-else-if="loading" class="resource-view__loading">附件加载中…</div>
+    <el-empty v-if="!sourceId" description="缺少文件信息，无法查看" :image-size="80" />
+    <div v-else-if="loading" class="resource-view__loading">文件加载中…</div>
     <FileViewer
       v-else-if="file"
-      :key="`${attachmentId}-${viewerOptions.theme}`"
+      :key="`${sourceId}-${viewerOptions.theme}`"
       class="resource-view__viewer"
       :file="file"
       :name="file.name"
@@ -20,7 +20,7 @@
       :options="viewerOptions"
       @error="loadError = $event"
     />
-    <el-empty v-else :image-size="80" :description="loadError || '附件加载失败'" />
+    <el-empty v-else :image-size="80" :description="loadError || '文件加载失败'" />
   </div>
 </template>
 
@@ -32,12 +32,17 @@ import { fileViewerPresetLite } from '@file-viewer/preset-lite';
 import { fileViewerPresetOffice } from '@file-viewer/preset-office';
 import '@file-viewer/vue3/dist/file-viewer3.css';
 import { getAgentAttachmentBlob } from '@/api/databus/agent';
+import { getDatabusFileBlob } from '@/api/databus/file';
 
 defineOptions({ name: 'ResourceViewerPane' });
 
 const props = defineProps<{
+  /** 文件来源：attachment＝AI 附件（默认），databus＝执行记录里的运行文件 */
+  fileOrigin?: 'attachment' | 'databus';
   /** 后端附件主键；同附件只开一个 tab，换附件换 tab。雪花 id 是字符串，别转 Number */
   attachmentId?: number | string;
+  /** 运行文件主键（fileOrigin=databus 时使用），同样原样透传 */
+  fileId?: number | string;
   /** 原始文件名：viewer 按后缀选渲染器，也是工具栏展示名 */
   fileName?: string;
   /** MIME 类型（文件名缺后缀时用来补扩展名） */
@@ -45,6 +50,9 @@ const props = defineProps<{
   /** 字节数（工具栏大小展示用，缺省取 File 实际大小） */
   fileSize?: number;
 }>();
+
+/** 两种来源共用一个 viewer，只是字节接口不同 */
+const sourceId = computed(() => (props.fileOrigin === 'databus' ? props.fileId : props.attachmentId));
 
 const file = ref<File>();
 const loading = ref(false);
@@ -74,7 +82,8 @@ function resolveFileName(id: number | string): string {
   const name = props.fileName?.trim();
   if (name && /\.[a-z0-9]{1,8}$/i.test(name)) return name;
   const ext = (props.mimeType && MIME_EXT[props.mimeType]) || '';
-  return `${name || `attachment-${id}`}${ext ? `.${ext}` : ''}`;
+  const fallback = props.fileOrigin === 'databus' ? `file-${id}` : `attachment-${id}`;
+  return `${name || fallback}${ext ? `.${ext}` : ''}`;
 }
 
 /** viewer 的 type 要扩展名而不是 MIME，交给它显式覆盖自动识别 */
@@ -86,17 +95,17 @@ const fileExt = computed(() => /\.([a-z0-9]+)$/i.exec(file.value?.name ?? '')?.[
  * 这里识别出来还原成可读错误，避免 viewer 去解码一段 JSON。
  */
 watch(
-  () => props.attachmentId,
-  async (id) => {
+  () => [props.fileOrigin, sourceId.value] as const,
+  async ([origin, id]) => {
     file.value = undefined;
     loadError.value = '';
     if (!id) return;
     loading.value = true;
     try {
-      const blob = await getAgentAttachmentBlob(id);
+      const blob = origin === 'databus' ? await getDatabusFileBlob(id) : await getAgentAttachmentBlob(id);
       if (blob.type.includes('application/json')) {
         const text = await blob.text();
-        let msg = '附件读取失败';
+        let msg = origin === 'databus' ? '文件读取失败' : '附件读取失败';
         try {
           msg = JSON.parse(text)?.msg || msg;
         } catch {

@@ -260,6 +260,7 @@
             @open="(id: number | string, title?: string) => emit('open-execution', id, title)"
             @refresh="emit('execution-refresh')"
             @manual-execute="emit('manual-execute')"
+            @open-file="(file: DatabusExecutionFileVo) => emit('open-file', file)"
           />
           <!-- 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，pane 自取链路状态 -->
           <SchedulePane
@@ -316,10 +317,13 @@
             @edit="(code: string, name: string) => emit('health-edit', code, name)"
           />
           <!-- 资源查看器（2026-11-30）：AI 附件「查看原图/查看文件」与文件卡缩略图共用；
-               同附件单例，pane 自己按 attachmentId 走鉴权接口取流，不把文件本体塞进 tab -->
+               同附件单例，pane 自己按 attachmentId 走鉴权接口取流，不把文件本体塞进 tab；
+               2026-12-07 起兼容执行记录运行文件：来源=databus 时按 fileId 取流 -->
           <ResourceViewerPane
-            v-else-if="tab.kind === 'resource-view' && tab.attachmentId"
+            v-else-if="tab.kind === 'resource-view' && (tab.attachmentId || tab.fileId)"
+            :file-origin="tab.fileOrigin"
             :attachment-id="tab.attachmentId"
+            :file-id="tab.fileId"
             :file-name="tab.fileName"
             :mime-type="tab.mimeType"
             :file-size="tab.fileSize"
@@ -350,7 +354,7 @@ import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import { checkPermi } from '@/utils/permission';
 import { DATABUS_RESOURCE_TYPE_CHAIN } from '@/constants/databus-common';
 import type { ScriptSaveResult } from '@/api/databus/component/types';
-import type { DatabusExecutionResult } from '@/api/databus/execution/types';
+import type { DatabusExecutionFileVo, DatabusExecutionResult } from '@/api/databus/execution/types';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import ChainCanvasPane from '@/views/databus/editor/ChainCanvasPane.vue';
 import type { ComponentRegistryRow } from '@/views/databus/component/model/registry';
@@ -516,6 +520,8 @@ const emit = defineEmits<{
   (e: 'manual-execute'): void;
   /** 手动执行 tab 执行完成：宿主写运行终端并刷新执行列表 tab */
   (e: 'manual-executed', result: DatabusExecutionResult, chainCode: string): void;
+  /** 执行记录里点「查看文件/查看原图」：宿主开运行文件预览 tab */
+  (e: 'open-file', file: DatabusExecutionFileVo): void;
   /** 告警规则新增/编辑：宿主开 alert-rule-form tab（不带 id＝新增） */
   (e: 'open-alert-rule', ruleId?: number | string, title?: string): void;
   /** 告警规则保存成功：宿主关表单 tab 并刷新 alert-rule-list tab */

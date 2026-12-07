@@ -19,7 +19,7 @@
           class="file-card__thumb"
           :src="thumbUrl"
           alt=""
-          @click.stop="emit('preview')"
+          @click.stop="emit('preview', $event.currentTarget as HTMLElement)"
           @error="thumbFailed = true"
         />
         <SvgIcon v-else class="file-card__glyph" :icon-class="glyphIcon" />
@@ -32,7 +32,7 @@
         <span class="file-card__meta">
           <span v-if="parsing" class="file-card__skeleton" aria-label="解析中" />
           <span v-else class="file-card__meta-text" :class="{ 'file-card__meta-text--failed': failed }">
-            {{ failed ? '解析失败' : metaText }}
+            {{ failed ? (failedText ?? '解析失败') : metaText }}
           </span>
         </span>
       </span>
@@ -80,6 +80,8 @@ const props = defineProps<{
   thumbUrl?: string;
   /** PARSING / READY / FAILED；只有文档会经历解析态 */
   status?: string;
+  /** 失败态文案：上传失败等宿主自定义原因；不传按「解析失败」 */
+  failedText?: string;
   /** 是否显示右上角移除按钮与失败重试按钮 */
   removable?: boolean;
 }>();
@@ -88,7 +90,7 @@ const emit = defineEmits<{
   /** 带上触发元素，宿主可据此把详情浮层贴在卡片旁边 */
   open: [anchor: HTMLElement];
   /** 点缩略图看原图 */
-  preview: [];
+  preview: [anchor?: HTMLElement];
   remove: [];
   /** 解析失败后重试 */
   retry: [];

@@ -75,11 +75,36 @@ export interface DatabusExecutionNodeVo {
 }
 
 /**
- * 执行记录详情：总账 + 节点明细行。
+ * 执行关联的运行文件，与后端 ExecutionFileVo 对齐。
+ * 只有元数据，字节走 `/databus/file/{fileId}/content` 按需下载。
+ */
+export interface DatabusExecutionFileVo {
+  /** 文件 id（即上下文描述符里的 $file） */
+  fileId: number | string;
+  /** 原始文件名 */
+  fileName?: string;
+  /** MIME 类型 */
+  mimeType?: string;
+  /** 文件大小（字节） */
+  fileSize?: number | string;
+  /** 内容 sha256 */
+  sha256?: string;
+  /** 方向：INPUT 入参 / OUTPUT 产物 */
+  direction?: 'INPUT' | 'OUTPUT';
+  /** 首次绑定的上下文路径（如 $.request.files[0]） */
+  path?: string | null;
+  /** 来源：UPLOAD / AGENT / EXECUTION / EXTERNAL */
+  source?: string;
+}
+
+/**
+ * 执行记录详情：总账 + 节点明细行 + 运行文件。
  */
 export interface ExecutionDetailVo {
   execution: DatabusExecutionVo;
   nodes: DatabusExecutionNodeVo[];
+  /** 本次执行关联的运行文件（入参与产物） */
+  files?: DatabusExecutionFileVo[];
 }
 
 /**

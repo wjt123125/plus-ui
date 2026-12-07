@@ -124,6 +124,7 @@
           @execution-refresh="onExecutionRefresh"
           @manual-execute="wb.openManualExec()"
           @manual-executed="onManualExecuted"
+          @open-file="onExecutionFileOpen"
           @open-alert-rule="onOpenAlertRule"
           @alert-rule-saved="onAlertRuleSaved"
           @health-edit="onHealthEdit"
@@ -218,7 +219,7 @@ import { reportAgentCanvasSkip } from '@/api/databus/agent';
 import { delChain, offlineChain, publishChain } from '@/api/databus/chain';
 import type { ChainPublishResultVo } from '@/api/databus/chain/types';
 import { publishMarketBatch, uninstallMarketItem } from '@/api/databus/market';
-import type { DatabusExecutionResult } from '@/api/databus/execution/types';
+import type { DatabusExecutionFileVo, DatabusExecutionResult } from '@/api/databus/execution/types';
 import { useLoading } from '@/hooks/async/useLoading';
 import { initPush } from '@/utils/push';
 import modal from '@/plugins/modal';
@@ -1834,6 +1835,19 @@ function onManualExecuted(result: DatabusExecutionResult, chainCode: string) {
   // 显式切「运行」：容器此前若被收起过（open 残留 true）watch 不会触发
   switchTerminalTab('run');
   refresh(EXECUTION_LIST_KEY);
+}
+
+/**
+ * 执行记录里点「查看文件/查看原图」：按运行文件开 resource-view tab。
+ * 运行文件与 AI 附件是两套主键，tab key 带 databus 前缀，彼此不覆盖。
+ */
+function onExecutionFileOpen(file: DatabusExecutionFileVo) {
+  wb.openDatabusFileView({
+    fileId: file.fileId,
+    fileName: file.fileName || `文件 ${file.fileId}`,
+    mimeType: file.mimeType,
+    size: file.fileSize ? Number(file.fileSize) : undefined
+  });
 }
 
 /**

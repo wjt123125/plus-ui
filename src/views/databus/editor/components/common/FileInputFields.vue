@@ -24,10 +24,14 @@
         :size="card.size"
         :ext="card.ext"
         :mime-type="card.mimeType"
+        :status="card.state === 'failed' ? 'FAILED' : undefined"
         :meta="card.meta"
+        :failed-text="card.state === 'failed' ? card.meta : undefined"
+        :title="card.state === 'failed' ? card.meta : undefined"
         removable
         @open="anchor => handleCardOpen(card, anchor)"
         @remove="removeCard(card)"
+        @retry="retryUpload(card)"
       />
     </div>
 
@@ -109,7 +113,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { ChainInputParam } from '@/api/databus/chain/types';
-import { getDatabusFile, uploadDatabusFile } from '@/api/databus/file';
+import { getDatabusFile, getDatabusFileUploadLimit, uploadDatabusFile } from '@/api/databus/file';
+import { extractErrorMessage } from '@/utils/request';
 import { fileExtFromMime, fileExtFromName } from '@/views/databus/components/file-meta';
 import DbFileCard from '@/views/databus/components/DbFileCard.vue';
 import { deletePathValue, getPathValue, setPathValue } from '../../input-params';
@@ -141,7 +146,11 @@ function syncEditorHeight() {
   el.style.height = `${Math.min(el.scrollHeight, EDITOR_MAX_HEIGHT)}px`;
 }
 
-onMounted(syncEditorHeight);
+onMounted(() => {
+  // 提前拉限额，第一次选文件就能立即预检
+  void uploadLimitMb();
+  syncEditorHeight();
+});
 
 /** 文件类型入参（file / files） */
 const fileParams = computed(() =>
@@ -184,17 +193,34 @@ const loadingMeta = new Set<string>();
 /** 上传中文件数（并发时避免 loading 提前消失） */
 const uploading = ref(0);
 
+interface FailedUpload {
+  key: string;
+  name: string;
+  size?: number;
+  mimeType?: string;
+  reason: string;
+  /** 保留原始 File，点重试直接再传，不用用户重新选 */
+  file: File;
+}
+
+/** 上传失败的文件：常驻失败卡展示原因，可重试或移除 */
+const failedUploads = ref<FailedUpload[]>([]);
+let failedSeq = 0;
+
 interface FileCardEntry {
   key: string;
+  /** 失败卡没有服务端 fileId，用空串占位 */
   id: string;
   name: string;
   ext: string;
   size?: number;
   mimeType?: string;
-  state: 'matched' | 'unassigned' | 'invalid';
+  state: 'matched' | 'unassigned' | 'invalid' | 'failed';
   path?: string;
-  /** 覆盖第二行文案：路径 / 未分配 / 失效 */
+  /** 覆盖第二行文案：路径 / 未分配 / 失效 / 失败原因 */
   meta?: string;
+  /** 上传失败时保留原始文件，供重试直接复用 */
+  file?: File;
 }
 
 const cards = computed<FileCardEntry[]>(() => {
@@ -210,6 +236,19 @@ const cards = computed<FileCardEntry[]>(() => {
       continue;
     }
     list.push(makeCard(id, undefined, 'unassigned'));
+  }
+  for (const item of failedUploads.value) {
+    list.push({
+      key: `failed:${item.key}`,
+      id: '',
+      name: item.name,
+      ext: fileExtFromName(item.name) || fileExtFromMime(item.mimeType),
+      size: item.size,
+      mimeType: item.mimeType,
+      state: 'failed',
+      meta: item.reason,
+      file: item.file
+    });
   }
   return list;
 });
@@ -405,10 +444,14 @@ function detachEverywhere(json: Record<string, unknown>, id: string) {
   }
 }
 
-/** 删除文件卡：从 JSON 摘除；未分配池直接移除 */
+/** 删除文件卡：从 JSON 摘除；未分配池与失败卡直接移除 */
 function removeCard(card: FileCardEntry) {
   if (card.state === 'unassigned') {
     pool.value = pool.value.filter(id => id !== card.id);
+    return;
+  }
+  if (card.state === 'failed') {
+    failedUploads.value = failedUploads.value.filter(item => `failed:${item.key}` !== card.key);
     return;
   }
   const latest = parseLatest();
@@ -420,6 +463,15 @@ function removeCard(card: FileCardEntry) {
   commitJson(latest, before);
 }
 
+/** 重试失败卡：移除失败记录后复用原文件重新上传 */
+function retryUpload(card: FileCardEntry) {
+  if (card.state !== 'failed' || !card.file) {
+    return;
+  }
+  failedUploads.value = failedUploads.value.filter(item => `failed:${item.key}` !== card.key);
+  void uploadFiles([card.file]);
+}
+
 /* ---------------- 文件卡点击 / 路径选择 ---------------- */
 
 const pickerVisible = ref(false);
@@ -427,9 +479,9 @@ const pickerAnchor = ref<HTMLElement | null>(null);
 const pickerId = ref<string | null>(null);
 const pickerOrigin = ref<string | null>(null);
 
-/** 文件参数不足 2 个时没有可选路径，点击忽略 */
+/** 失败卡不支持切换目标路径；文件参数不足 2 个时也无可选路径，点击忽略 */
 function handleCardOpen(card: FileCardEntry, anchor: HTMLElement) {
-  if (fileParams.value.length < 2) {
+  if (card.state === 'failed' || fileParams.value.length < 2) {
     return;
   }
   pickerId.value = card.id;
@@ -476,6 +528,40 @@ function assignPicker(param: ChainInputParam) {
 
 /* ---------------- 上传 ---------------- */
 
+/** 上传限额（MB）：只拉一次；拿不到时跳过预检，交给服务端兜底 */
+let uploadLimitMbPromise: Promise<number | undefined> | undefined;
+
+function uploadLimitMb(): Promise<number | undefined> {
+  if (!uploadLimitMbPromise) {
+    uploadLimitMbPromise = getDatabusFileUploadLimit()
+      .then(res => {
+        const mb = Number(res?.data);
+        return Number.isFinite(mb) && mb > 0 ? mb : undefined;
+      })
+      .catch(() => {
+        // 拉取失败不缓存，下次上传前重试；本次跳过预检
+        uploadLimitMbPromise = undefined;
+        return undefined;
+      });
+  }
+  return uploadLimitMbPromise;
+}
+
+/** 失败文件不消失：留一张失败卡，原因常驻并可重试 */
+function addFailedUpload(file: File, reason: string) {
+  failedUploads.value = [
+    ...failedUploads.value,
+    {
+      key: `f${++failedSeq}`,
+      name: file.name,
+      size: file.size,
+      mimeType: file.type,
+      reason,
+      file
+    }
+  ];
+}
+
 function pickFiles() {
   fileInputRef.value?.click();
 }
@@ -508,9 +594,15 @@ async function uploadFiles(files: File[]) {
     return;
   }
   const before = referencedIds(latest);
+  const limitMb = await uploadLimitMb();
   uploading.value += files.length;
-  let failed = 0;
   for (const file of files) {
+    if (limitMb !== undefined && file.size > limitMb * 1024 * 1024) {
+      // 超限文件不发请求：Servlet 层会直接断连，拿不到具体原因
+      addFailedUpload(file, `文件不能超过 ${limitMb}MB`);
+      uploading.value -= 1;
+      continue;
+    }
     try {
       const { data } = await uploadDatabusFile(file);
       const id = data?.id ? String(data.id) : '';
@@ -528,14 +620,11 @@ async function uploadFiles(files: File[]) {
       } else {
         addToPool(id);
       }
-    } catch {
-      failed += 1;
+    } catch (error) {
+      addFailedUpload(file, (await extractErrorMessage(error)) || '上传失败，请重试');
     } finally {
       uploading.value -= 1;
     }
-  }
-  if (failed) {
-    setHint(`${failed} 个文件上传失败，请重试`, 'error');
   }
   commitJson(latest, before);
 }
@@ -583,9 +672,10 @@ function setHint(text: string, tone: 'info' | 'error' = 'info') {
 /* ---------------- 暴露给父级 ---------------- */
 
 defineExpose({
-  /** 弹窗重开时清掉未分配池与提示（不删服务端文件） */
+  /** 弹窗重开时清掉未分配池、失败卡与提示（不删服务端文件） */
   reset() {
     pool.value = [];
+    failedUploads.value = [];
     pickerVisible.value = false;
     pickerAnchor.value = null;
     pickerId.value = null;
