@@ -14,7 +14,23 @@
       </button>
     </div>
 
-    <div class="ai-hist-rail__head">
+    <div class="ai-hist-rail__head" :class="{ 'is-searching': searchOpen }">
+      <!--
+        类型筛选挂在标题行左侧空白处：绝对定位、不占位，只在标题行 hover / focus-within 时浮现。
+        常驻挂载（不 v-if），避免 DbSeg 的 thumb 反复测量；隐藏时 pointer-events: none。
+      -->
+      <span class="ai-hist-rail__type">
+        <DbSeg
+          :model-value="type"
+          :options="typeOptions"
+          item-class="ai-hist-rail__seg-item"
+          @change="onTypeChange"
+        >
+          <template #item="{ option }">
+            <span :title="TYPE_TITLES[String(option.value)]">{{ option.label }}</span>
+          </template>
+        </DbSeg>
+      </span>
       <!-- 搜索框与放大镜同一行：点开后在放大镜左侧展开，不另起一行挤掉列表高度 -->
       <el-input
         v-if="searchOpen"
@@ -73,7 +89,7 @@
             v-for="s in group.sessions"
             :key="s.id"
             class="db-row db-float is-clickable"
-            :class="{ 'is-active': s.id === activeId }"
+            :class="{ 'is-active': isActive(s) }"
             :title="s.title"
             @click="emit('open', s)"
           >
@@ -85,6 +101,9 @@
                   :label="s.running ? '运行中' : '已完成'"
                 />
                 <span class="db-row__name">{{ s.title }}</span>
+                <el-tooltip v-if="isRecordSession(s)" content="执行记录会话" placement="bottom">
+                  <SvgIcon class="ai-hist-rail__kind" icon-class="lucide:scroll-text" />
+                </el-tooltip>
                 <SvgIcon v-if="s.pinned" icon-class="lucide:pin" class="ai-hist-rail__pin" />
               </div>
               <!-- 次行：时间在左，运行中才补状态词；完成态不再重复写「已完成」 -->
@@ -138,10 +157,15 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { ElMessageBox } from 'element-plus';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
+import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
+import type { DbSegOption } from '@/views/databus/workspace/components/DbSeg.vue';
 import { usePersisted } from '../composables/usePersisted';
 import type { AiSession, AiSessionGroup } from './ai.types';
 import SessionMoreMenu from '../components/SessionMoreMenu.vue';
 import StatusDot from '../../workspace/components/StatusDot.vue';
+
+/** 会话类型筛选值：与后端参数同型，不新增枚举映射 */
+export type HistoryTypeFilter = '' | 'AI' | 'RECORD';
 
 const props = withDefaults(
   defineProps<{
@@ -154,8 +178,10 @@ const props = withDefaults(
     groups?: AiSessionGroup[];
     /** 当前激活会话 id，用于高亮当前项 */
     activeId?: string;
+    /** 会话类型筛选（受控）：''=全部 / AI / RECORD，由宿主接 useAgentChat.sessionType */
+    type?: HistoryTypeFilter;
   }>(),
-  { sessions: () => [], groups: () => [], activeId: '' }
+  { sessions: () => [], groups: () => [], activeId: '', type: '' }
 );
 
 const emit = defineEmits<{
@@ -171,7 +197,26 @@ const emit = defineEmits<{
   (e: 'delete', session: AiSession): void;
   /** 搜索关键字，空串表示退出搜索 */
   (e: 'search', keyword: string): void;
+  /** 切换会话类型筛选，宿主调 useAgentChat.setSessionType 并重拉列表 */
+  (e: 'type-change', type: HistoryTypeFilter): void;
 }>();
+
+/** 分段只显示短文案，全称放 title，260px 最小栏宽下仍有余量 */
+const typeOptions: DbSegOption[] = [
+  { label: '全部', value: '' },
+  { label: 'AI', value: 'AI' },
+  { label: '记录', value: 'RECORD' }
+];
+
+const TYPE_TITLES: Record<string, string> = {
+  '': '全部会话',
+  AI: 'AI 会话',
+  RECORD: '执行记录会话'
+};
+
+function onTypeChange(value: string | number) {
+  emit('type-change', String(value) as HistoryTypeFilter);
+}
 
 /**
  * 全局快捷键 Ctrl+Alt+N 新建会话。
@@ -242,6 +287,16 @@ function onSearchInput() {
 
 function toggleView() {
   view.value = view.value === 'group' ? 'list' : 'group';
+}
+
+/** 记录会话：绑定执行记录，列表行只加图标标识；点开与普通会话一样切到该会话 */
+function isRecordSession(session: AiSession) {
+  return session.bindType === 'EXECUTION_RECORD';
+}
+
+/** 高亮只看会话 id：记录会话也是会话，切换即高亮，不再关联 tab */
+function isActive(session: AiSession) {
+  return session.id === props.activeId;
 }
 
 /** 三点菜单项：置顶项文案随当前状态翻转，删除与其它项之间加分隔线 */
@@ -374,6 +429,7 @@ async function onMore(session: AiSession, command: string) {
   /* 工具行：搜索框（展开时）+ 搜索 / 视图切换两个按钮，整体右对齐。
      左右 16px 与新建按钮、会话行同一条边线；34px 与各栏头同线 */
   &__head {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -381,6 +437,44 @@ async function onMore(session: AiSession, command: string) {
     flex-shrink: 0;
     height: 34px;
     padding: 0 16px;
+  }
+
+  /*
+    类型分段：绝对定位覆盖在标题行左侧空白处，不参与 flex 占位；
+    默认透明且不接事件，只有标题行 hover / 内部控件聚焦时才淡入。
+    输入搜索时整体隐藏，避免和搜索框抢位置。
+  */
+  &__type {
+    position: absolute;
+    left: 16px;
+    /* 34px 标题行内垂直居中：轨道 2px padding + 22px 段 = 26px */
+    top: 4px;
+    z-index: 1;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.16s ease;
+  }
+
+  &__head:hover &__type,
+  &__head:focus-within &__type {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  &__head.is-searching &__type {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  /* 紧凑化只作用于本栏分段，不改全局 .db-seg 规格 */
+  &__seg-item {
+    height: 22px;
+    min-width: 0;
+    padding: 0 8px;
+    font-size: 11px;
   }
 
   /* 展开的搜索框占掉按钮左侧的剩余宽度：按钮不缩，输入框自己收窄 */
@@ -599,6 +693,15 @@ async function onMore(session: AiSession, command: string) {
     height: 4px;
     border-radius: 50%;
     background: var(--el-text-color-placeholder, #a8abb2);
+  }
+
+  /* 记录会话类型标识：与标题同一行的小徽标，避免与普通 AI 会话混淆 */
+  /* 记录会话用图标标识（tooltip 说明类型），不再用「记录」文字徽标占宽 */
+  &__kind {
+    flex-shrink: 0;
+    margin-left: 4px;
+    font-size: 12px;
+    color: var(--db-text-secondary, rgba(60, 60, 67, 0.6));
   }
 
   &__pin {

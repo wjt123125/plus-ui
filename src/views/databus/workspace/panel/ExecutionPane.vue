@@ -1,9 +1,8 @@
 <!--
   执行记录 pane（列表 + 记录两视图，2026-10-20 管理页 tab 化，databus-workspace-tabs.md §10 步骤3）。
-  同一组件既是工作台 execution-list / execution-record tab 的内容，也是路由瘦壳（execution/index.vue）
-  的内核，故：
+  同一组件既是工作台 execution-list tab 的内容，也是路由瘦壳（execution/index.vue）的内核，故：
     - embedded=true（路由页宿主）：列表↔记录由 pane 内部 activeRecordId 切换，记录视图带「返回列表」
-    - embedded=false（工作台 tab 宿主）：recordId prop 决定记录视图；列表点击统一 emit('open') 开新 tab
+    - embedded=false（工作台 tab 宿主）：只渲染列表；点行统一 emit('open')，由宿主在 AI 栏打开记录会话
   红线：无路由依赖、不 import Layout、不自行 router.push；动作一律 emit 上抛。
   列表视图整体平移自原 execution/index.vue；限宽居中骨架统一用全局 .db-pane-inner（2026-10-31 收敛，勿再自写 max-width）。
 -->
@@ -106,7 +105,7 @@
           />
 
           <!-- 行列表替代 el-table：一次执行一行，常态只留状态与链路编码，
-               起止时间/耗时/错误原因随 hover 展开；行尾详情/重跑。
+               起止时间/耗时/错误原因随 hover 展开；行尾打开会话/重跑。
                首屏用骨架屏占位，翻页/筛选仍走容器遮罩 loading -->
           <div v-loading="loading && recordList.length > 0" class="db-list--framed">
             <div v-if="loading && recordList.length === 0" class="list-skeleton">
@@ -146,7 +145,7 @@
                     </div>
                   </div>
                 </div>
-                <!-- ops 区阻断冒泡：行点击=详情；详情/重跑收进「更多」，危险语义的重跑仍就地确认 -->
+                <!-- ops 区阻断冒泡：行点击=打开会话；打开会话/重跑收进「更多」，危险语义的重跑仍就地确认 -->
                 <div class="db-row__ops" @click.stop>
                   <el-dropdown
                     trigger="click"
@@ -168,7 +167,7 @@
                           class="db-menu-item is-primary"
                           command="detail"
                         >
-                          <el-icon><View /></el-icon><span>详情</span>
+                          <el-icon><View /></el-icon><span>打开会话</span>
                         </el-dropdown-item>
                         <el-dropdown-item
                           v-hasPermi="['databus:execution:execute']"
@@ -216,6 +215,7 @@
       </div>
       <ExecutionRecordBody
         :record-id="viewRecordId"
+        :active="active"
         :refresh-token="refreshToken"
         @rerun="handleRerunResult"
         @open-file="(file: DatabusExecutionFileVo) => emit('open-file', file)"
@@ -253,6 +253,8 @@ const props = defineProps<{
   embedded?: boolean;
   /** 宿主自增触发列表刷新（别处重跑/执行后同步） */
   refreshToken?: number;
+  /** 当前 tab 是否激活：重新激活时刷新列表（记录视图由 ExecutionRecordBody 自己刷时间线） */
+  active?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -456,7 +458,7 @@ const handleExecuted = async (result: DatabusExecutionResult) => {
   }
 };
 
-/** 表格行/详情按钮 */
+/** 列表行/打开会话入口 */
 const openDetail = (row: DatabusExecutionVo) => {
   openRecord(row.id);
 };
@@ -497,7 +499,7 @@ const statusLabel = (status: string) => {
 /** 触发来源展示名（未知来源原样透出，避免历史数据被吞） */
 const triggerLabel = (source: string) => TRIGGER_LABELS[source] ?? source;
 
-/** 行尾「更多」菜单：详情是行点击的等价入口，重跑走就地气泡确认 */
+/** 行尾「更多」菜单：打开会话是行点击的等价入口，重跑走就地气泡确认 */
 const onRowCommand = (row: DatabusExecutionVo, cmd: string) => {
   if (cmd === 'detail') openDetail(row);
 };
@@ -526,6 +528,16 @@ watch(
   () => props.refreshToken,
   () => {
     if (viewRecordId.value == null) {
+      getList();
+    }
+  }
+);
+
+/** 切回本 tab 时刷新列表（首次激活由挂载取数，不重复请求） */
+watch(
+  () => props.active,
+  (val, prev) => {
+    if (val && !prev && viewRecordId.value == null) {
       getList();
     }
   }

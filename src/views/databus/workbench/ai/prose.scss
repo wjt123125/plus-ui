@@ -264,21 +264,39 @@
     max-height: 400px;
     overflow: auto;
     background: transparent;
+    /* 悬停才显形的悬浮细条：静止时完全透明，不常驻占宽 */
     scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
   }
 
-  /* 横竖滚动条都收细：长 SQL / 长日志不再顶着系统粗条 */
+  pre.md-code:hover {
+    scrollbar-color: var(--db-scrollbar-thumb, rgba(60, 60, 67, 0.28)) transparent;
+  }
+
   pre.md-code::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
   }
 
   pre.md-code::-webkit-scrollbar-thumb {
-    border-radius: 3px;
-    background: rgba(60, 60, 67, 0.18);
+    /* 透明边框 + content-box 裁切：8px 槽位里只留 4px 圆角细条 */
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-color: transparent;
+    background-clip: content-box;
+    transition: background-color 0.15s ease;
   }
 
-  pre.md-code::-webkit-scrollbar-track {
+  pre.md-code:hover::-webkit-scrollbar-thumb {
+    background-color: rgba(60, 60, 67, 0.28);
+  }
+
+  pre.md-code:hover::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(60, 60, 67, 0.45);
+  }
+
+  pre.md-code::-webkit-scrollbar-track,
+  pre.md-code::-webkit-scrollbar-corner {
     background: transparent;
   }
 
@@ -441,8 +459,17 @@
   background: transparent;
 }
 
-html.dark .db-markdown pre.md-code::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
+/* 深色下悬浮细条提亮一档，保证在灰面上仍能看见 */
+html.dark .db-markdown pre.md-code:hover {
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+}
+
+html.dark .db-markdown pre.md-code:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+
+html.dark .db-markdown pre.md-code:hover::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.4);
 }
 
 html:not(.dark) .db-markdown .hljs {

@@ -1,498 +1,1021 @@
 <!--
-  执行记录正文（原 ExecutionDetailDrawer 剥壳，2026-10-20 管理页 tab 化，databus-workspace-tabs.md §10 步骤3）。
-  工作台 execution-record tab 与执行路由瘦壳裸页共用同一份，故不含 el-drawer；
-  结构：总账（状态/耗时/错误/入参/出参 + 重跑）+ FULL 档节点明细时序表（BASIC 档显示空态提示）。
-  自取数（recordId 变化即重载）；重跑仅 emit 上抛，由宿主决定开新记录 tab 还是切内部视图。
-  红线：无路由依赖、不 import Layout、不自行 router.push。
+  执行记录正文（会话化）。
+
+  打开一条执行记录即进入「记录会话」：系统消息（执行入参 / 节点过程 / 执行出参）与
+  人、AI 的提问回答共用同一条时间线，沿用同一个 conversationId 继续追问。
+  tab kind / key 不变（key 仍是记录 id），宿主只感知「打开了一条记录」。
+
+  不轮询：运行中只显示开始时间 + 本地计时 + 手动刷新；切/点 tab 时由 active 触发一次刷新。
+  文件统一按 fileKey 路由：exec:{fileId} 走执行文件内容接口，att:{attachmentId} 走附件内容接口。
 -->
 <template>
-  <div v-loading="loading" class="exec-record">
-    <template v-if="detail">
-      <!-- 总账区 -->
-      <div class="section">
-        <div class="section-head">
-          <span class="section-title">执行总账</span>
-          <el-tag :type="statusTagType(detail.execution.status)" effect="dark" size="small">
-            {{ statusLabel(detail.execution.status) }}
-          </el-tag>
-          <el-button
-            v-hasPermi="['databus:execution:execute']"
-            class="rerun-btn"
-            type="primary"
-            size="small"
-            :loading="rerunning"
-            @click="handleRerun"
-          >
-            <el-icon><RefreshRight /></el-icon>重跑
-          </el-button>
-        </div>
-        <el-descriptions :column="3" border size="small">
-          <el-descriptions-item label="链路编码">
-            #{{ detail.execution.chainCode }}
-          </el-descriptions-item>
-          <el-descriptions-item label="开始时间">
-            {{ formatTime(detail.execution.startTime) }}
-          </el-descriptions-item>
-          <el-descriptions-item label="结束时间">
-            {{ formatTime(detail.execution.endTime) }}
-          </el-descriptions-item>
-          <el-descriptions-item label="总耗时">
-            {{ formatDuration(detail.execution.duration) }}
-          </el-descriptions-item>
-          <el-descriptions-item label="记录id" :span="2">
-            <span class="mono">{{ detail.execution.id }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item v-if="detail.execution.errorMsg" label="错误信息" :span="3">
-            <FoldableErrorText class="error-text" :text="detail.execution.errorMsg" />
-          </el-descriptions-item>
-        </el-descriptions>
-
-        <div class="json-grid">
-          <div class="json-block">
-            <div class="json-label">执行入参（重跑依据）</div>
-            <JsonCodeEditor
-              :model-value="pretty(detail.execution.requestData)"
-              height="220px"
-              readonly
-            />
-          </div>
-          <div class="json-block">
-            <div class="json-label">最终输出（执行结束数据树）</div>
-            <JsonCodeEditor
-              :model-value="pretty(detail.execution.responseData)"
-              height="220px"
-              readonly
-            />
-          </div>
-        </div>
+  <div class="exec-record">
+    <!-- 头部：标题 + 状态 + 运行计时 + 刷新/重跑 -->
+    <div class="record-head">
+      <div class="record-head__main">
+        <SvgIcon class="record-head__icon" icon-class="lucide:message-square-text" />
+        <span class="record-head__title" :title="timeline?.title">{{ headerTitle }}</span>
+        <el-tag v-if="recordStatus" :type="statusTagType(recordStatus)" effect="light" size="small">
+          {{ statusLabel(recordStatus) }}
+        </el-tag>
+        <span v-if="recordRunning" class="record-head__timer">
+          <span class="record-head__pulse" aria-hidden="true" />
+          开始 {{ timeText(timeline?.startTime) }} · 已运行 {{ elapsedText }}
+        </span>
       </div>
+      <div class="record-head__actions">
+        <el-button size="small" :loading="refreshing" @click="refresh()">
+          <el-icon><RefreshRight /></el-icon>刷新
+        </el-button>
+        <el-button
+          v-hasPermi="['databus:execution:execute']"
+          type="primary"
+          size="small"
+          :loading="rerunning"
+          @click="handleRerun"
+        >
+          <el-icon><RefreshRight /></el-icon>重跑
+        </el-button>
+      </div>
+    </div>
 
-      <!-- 运行文件区：只展示元数据，字节按 fileId 走内容接口按需下载 -->
-      <div v-if="fileGroups.length" class="section">
-        <div class="section-head">
-          <span class="section-title">运行文件</span>
-          <span class="section-sub">共 {{ detail.files?.length ?? 0 }} 个</span>
-        </div>
-        <div class="file-groups">
-          <div v-for="group in fileGroups" :key="group.key" class="file-group">
-            <div class="file-group__label">{{ group.label }}</div>
-            <div class="file-group__cards">
+    <el-alert
+      v-if="timeline && !timeline.processCollected && !timeline.recordMissing"
+      class="record-alert"
+      title="该记录为 BASIC 基础档，未采集节点过程；仍可在下方围绕这条记录提问。"
+      type="info"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="loadError"
+      class="record-alert"
+      :title="loadError"
+      type="error"
+      :closable="false"
+      show-icon
+    >
+      <template #default>
+        <el-button size="small" @click="openConversation(props.recordId, true)">重试</el-button>
+      </template>
+    </el-alert>
+
+    <!-- 时间线 -->
+    <div ref="bodyRef" v-loading="loading" class="record-body">
+      <el-empty
+        v-if="!loading && !items.length"
+        :description="emptyText"
+        :image-size="90"
+      />
+      <template v-for="item in items" :key="item.id">
+        <!-- 系统消息：入参 / 节点 / 出参 -->
+        <div
+          v-if="item.kind === 'system'"
+          class="rec-sys"
+          :class="[`is-${(item.sourceType || '').toLowerCase()}`, { 'is-open': isExpanded(item) }]"
+        >
+          <button type="button" class="rec-sys__head" @click="toggle(item)">
+            <span class="rec-sys__dot" aria-hidden="true" />
+            <SvgIcon class="rec-sys__icon" :icon-class="sysIcon(item.sourceType)" />
+            <span class="rec-sys__title">{{ item.title || '执行消息' }}</span>
+            <el-tag
+              v-if="item.status"
+              :type="statusTagType(item.status)"
+              effect="light"
+              size="small"
+            >
+              {{ statusLabel(item.status) }}
+            </el-tag>
+            <span class="rec-sys__time">{{ timeText(item.createTime) }}</span>
+            <SvgIcon class="rec-sys__caret" icon-class="lucide:chevron-down" />
+          </button>
+          <div v-show="isExpanded(item)" class="rec-sys__panel">
+            <pre v-if="item.content" class="rec-sys__content">{{ item.content }}</pre>
+            <div v-if="item.files?.length" class="rec-files">
               <DbFileCard
-                v-for="file in group.files"
-                :key="`${file.direction}:${file.fileId}`"
-                :name="file.fileName || `文件 ${file.fileId}`"
-                :size="fileSizeOf(file.fileSize)"
+                v-for="file in item.files"
+                :key="file.fileKey"
+                :name="file.fileName || file.fileKey"
+                :size="file.fileSize"
                 :ext="fileExtFromName(file.fileName) || fileExtFromMime(file.mimeType)"
                 :mime-type="file.mimeType"
-                :thumb-url="file.mimeType?.startsWith('image/') ? buildDatabusFileContentUrl(file.fileId) : undefined"
-                @open="openFileBubble(file, $event)"
-                @preview="openFileBubble(file, $event)"
+                :thumb-url="thumbOf(file)"
+                @open="onFileOpen(file)"
+                @preview="onFileOpen(file)"
               />
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- 节点明细区（FULL） -->
-      <div class="section">
-        <div class="section-head">
-          <span class="section-title">节点明细</span>
-          <span class="section-sub">共 {{ detail.nodes.length }} 行（按开始时间排序）</span>
+        <!-- 系统提示（流式兜底 / 错误行） -->
+        <div v-else-if="item.kind === 'notice'" class="rec-notice">{{ item.text }}</div>
+
+        <!-- 用户提问 -->
+        <div v-else-if="item.kind === 'human'" class="rec-row is-human">
+          <div class="rec-human">
+            <p v-if="item.text" class="rec-human__text">{{ item.text }}</p>
+            <div v-if="item.files?.length" class="rec-files">
+              <DbFileCard
+                v-for="file in item.files"
+                :key="file.fileKey"
+                :name="file.fileName || file.fileKey"
+                :size="file.fileSize"
+                :ext="fileExtFromName(file.fileName) || fileExtFromMime(file.mimeType)"
+                :mime-type="file.mimeType"
+                :thumb-url="thumbOf(file)"
+                @open="onFileOpen(file)"
+                @preview="onFileOpen(file)"
+              />
+            </div>
+            <span class="rec-human__time">{{ timeText(item.createTime) }}</span>
+          </div>
         </div>
-        <el-alert
-          v-if="detail.nodes.length === 0"
-          title="该记录为 BASIC 基础档，不采集节点级明细；FULL 档才记录每个节点的输入/输出/分支。"
-          type="info"
-          :closable="false"
-          show-icon
-        />
-        <el-table
-          v-else
-          :data="detail.nodes"
-          size="small"
-          border
-          row-key="id"
-          class="node-table"
-        >
-          <el-table-column type="expand">
-            <template #default="{ row }">
-              <div class="node-io">
-                <div class="json-block">
-                  <div class="json-label">节点前数据树快照</div>
-                  <JsonCodeEditor :model-value="pretty(row.inputJson)" height="200px" readonly />
-                </div>
-                <div class="json-block">
-                  <div class="json-label">节点后数据空间快照</div>
-                  <JsonCodeEditor :model-value="pretty(row.outputJson)" height="200px" readonly />
-                </div>
-              </div>
-              <div v-if="row.errorMsg" class="node-error">
-                <span class="node-error__label">错误：</span>
-                <FoldableErrorText :text="row.errorMsg" />
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="#" type="index" width="44" align="center" />
-          <el-table-column prop="tag" label="tag（数据空间）" min-width="140" show-overflow-tooltip>
-            <template #default="{ row }">
-              <span class="node-cell" :style="{ paddingLeft: depthPx(row) }" :title="ownerTip(row)">
-                <span v-if="row.depth" class="node-subchain">↳ </span>{{ row.tag }}
+
+        <!-- AI 回答 -->
+        <div v-else class="rec-row is-ai">
+          <div class="rec-ai">
+            <div class="rec-ai__who" :class="{ 'is-streaming': item.streaming }">
+              <span class="rec-ai__spark">
+                <SvgIcon icon-class="lucide:sparkle-filled" />
               </span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="nodeType" label="节点类型" min-width="110" show-overflow-tooltip />
-          <el-table-column label="分支" min-width="120" show-overflow-tooltip>
-            <template #default="{ row }">
-              <el-tag v-if="row.branchInfo" size="small" type="warning">{{ row.branchInfo }}</el-tag>
-              <span v-else class="text-muted">-</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" width="80" align="center">
-            <template #default="{ row }">
-              <el-tag :type="row.status === EXECUTION_STATUS.SUCCESS ? 'success' : 'danger'" size="small">
-                {{ row.status === EXECUTION_STATUS.SUCCESS ? '成功' : '失败' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="耗时" width="92" align="right">
-            <template #default="{ row }">{{ formatDuration(row.duration) }}</template>
-          </el-table-column>
-          <el-table-column label="开始时间" width="168">
-            <template #default="{ row }">{{ formatTime(row.startTime) }}</template>
-          </el-table-column>
-        </el-table>
+              <span>DB Copilot</span>
+              <span v-if="item.streaming" class="rec-ai__live" aria-hidden="true" />
+            </div>
+            <div class="rec-ai__bubble">
+              <MarkdownBlock v-if="!item.segments?.length && item.text" :text="item.text" />
+              <template v-else>
+                <template v-for="(seg, si) in item.segments || []" :key="si">
+                  <ThinkingBlock
+                    v-if="seg.kind === 'thinking'"
+                    :text="seg.text"
+                    :streaming="item.streaming && si === (item.segments?.length ?? 0) - 1"
+                  />
+                  <AgentStageLine v-else-if="seg.kind === 'stage'" :stage="seg" />
+                  <p v-else-if="seg.kind === 'error'" class="rec-ai__error">
+                    <SvgIcon icon-class="lucide:circle-alert" />
+                    <span>{{ seg.error.message }}</span>
+                  </p>
+                  <p v-else-if="seg.kind === 'notice'" class="rec-ai__notice">{{ seg.text }}</p>
+                  <AgentCardBlock
+                    v-else-if="seg.kind === 'card'"
+                    :card="seg.card"
+                    :status="seg.status"
+                    :picked="seg.picked"
+                    :card-text="seg.cardText"
+                    :draft-codes="[]"
+                    @pick="(option, scope) => onCardPick(seg, option, scope)"
+                    @submit="(actions, text, label) => onCardSubmit(seg, actions, text, label)"
+                    @cancel="onCardCancel(seg)"
+                  />
+                  <MarkdownBlock v-else-if="seg.kind === 'text'" :text="seg.text" />
+                </template>
+                <p v-if="item.streaming && !hasAnswerText(item)" class="rec-ai__waiting">
+                  <span class="rec-ai__cursor" />
+                  <span>正在生成</span>
+                </p>
+              </template>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <div v-if="timeline?.truncated" class="rec-truncated">仅展示最近 200 条消息</div>
+    </div>
+
+    <!-- 追问输入：复用工作台输入框；记录会话固定绑定自己的 conversationId -->
+    <div class="record-input">
+      <AgentComposer
+        v-model:text="draft"
+        :chips="[]"
+        placeholder="围绕这条记录提问，例如：这次执行为什么失败？"
+        @send="handleSend"
+      />
+      <div class="record-input__bar">
+        <span class="record-input__hint">
+          {{ running ? 'AI 正在回答…' : 'Enter 发送 · Shift + Enter 换行' }}
+        </span>
+        <el-button v-if="running" size="small" @click="handleStop">停止</el-button>
+        <el-button type="primary" size="small" :disabled="!canSend" @click="handleSend">发送</el-button>
       </div>
-    </template>
-
-    <el-empty v-else-if="!loading" description="执行记录不存在或已被清理" />
-
-    <!-- 文件卡冒泡：与 AI 会话文件卡同一套，点卡片只弹详情，预览由气泡按钮触发 -->
-    <ContextDetailDialog
-      v-model:visible="bubbleVisible"
-      :item="bubbleItem"
-      :anchor="bubbleAnchor"
-      :jump-label="bubbleJumpLabel"
-      secondary-label="下载"
-      :show-note="false"
-      @jump="handleBubbleJump"
-      @secondary="handleBubbleDownload"
-    />
+    </div>
   </div>
 </template>
 
-<script setup lang="ts" name="ExecutionRecordBody">
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { RefreshRight } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
-import { buildDatabusFileContentUrl, downloadDatabusFile } from '@/api/databus/file';
-import { getExecution, rerunExecution } from '@/api/databus/execution';
+import { buildDatabusFileContentUrl } from '@/api/databus/file';
+import { rerunExecution } from '@/api/databus/execution';
+import type { DatabusExecutionFileVo } from '@/api/databus/execution/types';
+import {
+  getRecordConversationTimeline,
+  openRecordConversation,
+  buildAgentAttachmentContentUrl
+} from '@/api/databus/agent';
 import type {
-  DatabusExecutionFileVo,
-  DatabusExecutionResult,
-  ExecutionDetailVo
-} from '@/api/databus/execution/types';
-import JsonCodeEditor from '@/views/databus/editor/components/common/JsonCodeEditor.vue';
-import FoldableErrorText from '@/views/databus/components/FoldableErrorText.vue';
-import DbFileCard from '@/views/databus/components/DbFileCard.vue';
-import ContextDetailDialog from '@/views/databus/workbench/ai/ContextDetailDialog.vue';
-import { fileExtFromMime, fileExtFromName, formatFileSize } from '@/views/databus/components/file-meta';
+  AgentConversationTimelineVo,
+  AgentFileDescriptorVo,
+  AgentTimelineMessageVo
+} from '@/api/databus/agent/types';
 import { EXECUTION_STATUS } from '@/constants/databus';
+import DbFileCard from '@/views/databus/components/DbFileCard.vue';
+import { fileExtFromMime, fileExtFromName } from '@/views/databus/components/file-meta';
+import AgentComposer from '@/views/databus/workbench/ai/AgentComposer.vue';
+import AgentCardBlock from '@/views/databus/workbench/ai/AgentCardBlock.vue';
+import AgentStageLine from '@/views/databus/workbench/ai/AgentStageLine.vue';
+import MarkdownBlock from '@/views/databus/workbench/ai/MarkdownBlock.vue';
+import ThinkingBlock from '@/views/databus/workbench/ai/ThinkingBlock.vue';
+import { textOf, useAgentChat, type AgentChatMessage, type AgentSegment } from '@/views/databus/workbench/ai/useAgentChat';
 import { usePaneRefresh } from '../composables/usePaneRefresh';
 
-const props = defineProps<{
-  /** 要展示的记录主键（雪花 id 超 2^53，故与 VO 同宽）；变化即重载 */
-  recordId?: number | string | null;
-  /** 宿主刷新令牌：RUNNING 记录需要静默刷新最新状态 */
-  refreshToken?: number;
-}>();
+defineOptions({ name: 'ExecutionRecordBody' });
 
-const emit = defineEmits<{
-  /** 重跑完成（宿主据此打开新记录 / 刷新列表） */
-  rerun: [result: DatabusExecutionResult];
-  /** 文件冒泡里点了「查看文件/查看原图」，由宿主打开预览 tab */
-  'open-file': [file: DatabusExecutionFileVo];
-}>();
-
-const detail = ref<ExecutionDetailVo>();
-const loading = ref(false);
-const rerunning = ref(false);
-
-/** 文件卡冒泡：点卡片只弹元信息，是否打开预览由气泡里的按钮决定 */
-const bubbleVisible = ref(false);
-const bubbleFile = ref<DatabusExecutionFileVo>();
-const bubbleAnchor = ref<HTMLElement | null>(null);
-
-const bubbleItem = computed(() => {
-  const file = bubbleFile.value;
-  if (!file) return null;
-  const ext = (fileExtFromName(file.fileName) || fileExtFromMime(file.mimeType)).toUpperCase();
-  return {
-    id: `exec-file:${file.direction}:${file.fileId}`,
-    kind: 'excerpt' as const,
-    title: file.fileName || `文件 ${file.fileId}`,
-    // 与 AI 会话文件卡一致：冒泡头部只报元信息，如「PNG · 158.6 KB」
-    preview: [ext, formatFileSize(fileSizeOf(file.fileSize))].filter(Boolean).join(' · '),
-    /** 存储路径只在冒泡里展示，卡片上不再堆路径和下载按钮 */
-    extra: file.path || '',
-    media: { status: 'READY' }
-  };
-});
-
-const bubbleJumpLabel = computed(() =>
-  bubbleFile.value?.mimeType?.startsWith('image/') ? '查看原图' : '查看文件'
+const props = withDefaults(
+  defineProps<{
+    /** 执行记录 id；空值=尚未选中记录 */
+    recordId?: number | string | null;
+    /** 宿主切/点 tab 时自增，触发一次时间线刷新 */
+    refreshToken?: number;
+    /** 当前 tab 是否激活（激活时刷新一次，不轮询） */
+    active?: boolean;
+  }>(),
+  { recordId: null, refreshToken: 0, active: true }
 );
 
-function openFileBubble(file: DatabusExecutionFileVo, anchor?: HTMLElement): void {
-  bubbleFile.value = file;
-  bubbleAnchor.value = anchor ?? null;
-  bubbleVisible.value = true;
+const emit = defineEmits<{
+  /** 重跑成功：由宿主决定开新记录 tab 还是切内部视图 */
+  rerun: [result: unknown];
+  /** 打开执行文件预览 */
+  openFile: [file: DatabusExecutionFileVo];
+}>();
+
+interface RecordItem {
+  id: string;
+  kind: 'system' | 'human' | 'ai' | 'notice';
+  sourceType?: string;
+  title?: string;
+  content?: string;
+  text?: string;
+  files?: AgentFileDescriptorVo[];
+  collapsed?: boolean;
+  status?: string;
+  createTime?: string;
+  segments?: AgentSegment[];
+  streaming?: boolean;
 }
 
-function handleBubbleJump(): void {
-  if (bubbleFile.value) {
-    emit('open-file', bubbleFile.value);
-  }
-}
+const { sendIn, stopIn, answerCardIn, sessionMessages, sessionRunning } = useAgentChat();
 
-/** 下载入口从卡片下方挪进冒泡，产物仍然可存 */
-function handleBubbleDownload(): void {
-  if (bubbleFile.value) {
-    handleFileDownload(bubbleFile.value);
-  }
-}
+const timeline = ref<AgentConversationTimelineVo>();
+const conversationId = ref('');
+const loading = ref(false);
+const refreshing = ref(false);
+const rerunning = ref(false);
+const loadError = ref('');
+const draft = ref('');
+const now = ref(Date.now());
+const bodyRef = ref<HTMLElement>();
+/** 用户手动展开/收起过的系统消息（未动过的按后端 collapsed 默认值） */
+const overrides = reactive<Record<string, boolean>>({});
 
-/** 加载详情 */
-const loadDetail = async (id: number | string, silent = false) => {
-  if (!silent) {
-    loading.value = true;
+let ticker: ReturnType<typeof setInterval> | null = null;
+
+const headerTitle = computed(() => timeline.value?.title || (props.recordId ? `执行记录 #${props.recordId}` : '执行记录'));
+
+const recordStatus = computed(() => {
+  const messages = timeline.value?.messages ?? [];
+  const input = messages.find((m) => m.id === `exec:${props.recordId}`) || messages.find((m) => m.sourceType === 'EXECUTION_INPUT');
+  const output = messages.find((m) => m.sourceType === 'EXECUTION_OUTPUT');
+  return input?.status || output?.status || '';
+});
+
+const recordRunning = computed(
+  () => !!timeline.value?.running || recordStatus.value === EXECUTION_STATUS.RUNNING
+);
+
+const running = computed(() => recordRunning.value || sessionRunning(conversationId.value));
+
+const elapsedText = computed(() => {
+  const start = parseTime(timeline.value?.startTime);
+  if (!start) {
+    return '--:--';
   }
-  try {
-    const res = await getExecution(id);
-    detail.value = res.data;
-  } finally {
-    if (!silent) {
-      loading.value = false;
+  return formatElapsed(Math.max(0, now.value - start.getTime()));
+});
+
+const emptyText = computed(() => {
+  if (timeline.value?.recordMissing) {
+    return '执行记录不存在或已被清理';
+  }
+  if (timeline.value && !timeline.value.processCollected) {
+    return '该记录未采集过程明细，可直接在下方提问';
+  }
+  return '暂无会话消息';
+});
+
+const liveMessages = computed(() => sessionMessages(conversationId.value));
+
+const items = computed<RecordItem[]>(() => {
+  const source = timeline.value?.messages ?? [];
+  const list = source.map(toDisplayItem);
+  const knownRuns = new Set(
+    source.filter((m) => m.role !== 'SYSTEM' && m.runId).map((m) => m.runId as string)
+  );
+  for (const message of liveMessages.value) {
+    // 时间线里已有的历史轮次不重复渲染；只补本次打开后新发起的轮次
+    if (message.runId && knownRuns.has(message.runId)) {
+      continue;
     }
+    list.push(fromChatMessage(message));
   }
-};
+  return list;
+});
+
+const canSend = computed(
+  () => !!conversationId.value && !!draft.value.trim() && !sessionRunning(conversationId.value)
+);
 
 watch(
   () => props.recordId,
   (id) => {
-    bubbleVisible.value = false;
-    if (id !== null && id !== undefined && id !== '') {
-      loadDetail(id);
-    } else {
-      detail.value = undefined;
+    resetState();
+    if (id === null || id === undefined || id === '') {
+      return;
     }
+    void openConversation(id, false);
   },
   { immediate: true }
 );
 
-// 令牌刷新：静默重取（列表重跑/他处状态变化后，记录内容跟着更新）
-usePaneRefresh(props, () => {
-  if (props.recordId !== null && props.recordId !== undefined && props.recordId !== '') {
-    return loadDetail(props.recordId, true);
+watch(
+  () => props.active,
+  (active) => {
+    if (active && conversationId.value && !loading.value) {
+      void loadTimeline(true);
+    }
   }
-}, { immediate: false });
+);
 
-const handleRerun = async () => {
-  if (!detail.value) return;
+watch(recordRunning, (value) => {
+  if (value) {
+    startTicker();
+  } else {
+    stopTicker();
+  }
+});
+
+// 首屏由 recordId 的 immediate watch 取数，这里只承接 refreshToken 变化，避免挂载时重复请求
+usePaneRefresh(props, () => refresh(), { immediate: false });
+
+function parseTime(value?: string | null): Date | null {
+  if (!value) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function timeText(value?: string | null): string {
+  const date = parseTime(value);
+  if (!date) {
+    return '';
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function formatElapsed(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+function startTicker() {
+  if (ticker) {
+    return;
+  }
+  now.value = Date.now();
+  ticker = setInterval(() => {
+    now.value = Date.now();
+  }, 1000);
+}
+
+function stopTicker() {
+  if (ticker) {
+    clearInterval(ticker);
+    ticker = null;
+  }
+}
+
+onBeforeUnmount(stopTicker);
+
+function resetState() {
+  timeline.value = undefined;
+  conversationId.value = '';
+  loadError.value = '';
+  draft.value = '';
+  Object.keys(overrides).forEach((key) => delete overrides[key]);
+  stopTicker();
+}
+
+/** 打开记录会话：先幂等取 conversationId，再拉统一时间线 */
+async function openConversation(id: number | string | null | undefined, silent: boolean) {
+  if (id === null || id === undefined || id === '') {
+    return;
+  }
+  loading.value = true;
+  loadError.value = '';
+  try {
+    if (!conversationId.value) {
+      const { data } = await openRecordConversation(id);
+      conversationId.value = data.conversationId;
+    }
+    await loadTimeline(silent);
+  } catch (error: any) {
+    loadError.value = error?.message || '加载记录会话失败';
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadTimeline(silent: boolean) {
+  if (!conversationId.value) {
+    return;
+  }
+  if (!silent) {
+    loading.value = true;
+  } else {
+    refreshing.value = true;
+  }
+  try {
+    const { data } = await getRecordConversationTimeline(conversationId.value);
+    timeline.value = data;
+    loadError.value = '';
+    if (!silent) {
+      await nextTick();
+      scrollToBottom();
+    }
+  } catch (error: any) {
+    if (!silent) {
+      loadError.value = error?.message || '加载记录会话失败';
+    }
+  } finally {
+    loading.value = false;
+    refreshing.value = false;
+  }
+}
+
+function refresh() {
+  if (!conversationId.value) {
+    return openConversation(props.recordId, false);
+  }
+  return loadTimeline(true);
+}
+
+function scrollToBottom() {
+  const el = bodyRef.value;
+  if (el) {
+    el.scrollTop = el.scrollHeight;
+  }
+}
+
+function toDisplayItem(message: AgentTimelineMessageVo): RecordItem {
+  if (message.role === 'SYSTEM') {
+    return {
+      id: message.id,
+      kind: 'system',
+      sourceType: message.sourceType,
+      title: message.title,
+      content: message.content,
+      files: message.files,
+      collapsed: message.collapsed,
+      status: message.status,
+      createTime: message.createTime
+    };
+  }
+  if (message.role === 'HUMAN') {
+    return {
+      id: message.id,
+      kind: 'human',
+      text: message.content,
+      files: message.files,
+      createTime: message.createTime
+    };
+  }
+  return {
+    id: message.id,
+    kind: 'ai',
+    text: message.content,
+    createTime: message.createTime
+  };
+}
+
+function fromChatMessage(message: AgentChatMessage): RecordItem {
+  if (message.role === 'system') {
+    return {
+      id: message.id,
+      kind: 'notice',
+      text: message.segments
+        .map((seg) => (seg.kind === 'notice' || seg.kind === 'text' ? seg.text : ''))
+        .join('')
+    };
+  }
+  if (message.role === 'user') {
+    return {
+      id: message.id,
+      kind: 'human',
+      text: textOf(message),
+      files: message.contexts
+        ?.filter((item) => !!item.media?.attachmentId)
+        .map((item) => ({
+          fileKey: `att:${item.media!.attachmentId}`,
+          attachmentId: item.media!.attachmentId,
+          fileName: item.title,
+          mimeType: item.media?.mimeType,
+          fileSize: item.media?.size
+        }))
+    };
+  }
+  return {
+    id: message.id,
+    kind: 'ai',
+    segments: message.segments,
+    streaming: message.status === 'streaming'
+  };
+}
+
+function hasAnswerText(item: RecordItem): boolean {
+  return !!item.segments?.some((seg) => (seg.kind === 'text' && seg.text) || seg.kind === 'thinking' || seg.kind === 'stage');
+}
+
+function isExpanded(item: RecordItem): boolean {
+  return overrides[item.id] ?? !item.collapsed;
+}
+
+function toggle(item: RecordItem) {
+  overrides[item.id] = !isExpanded(item);
+}
+
+function sysIcon(sourceType?: string): string {
+  if (sourceType === 'EXECUTION_INPUT') {
+    return 'lucide:log-in';
+  }
+  if (sourceType === 'EXECUTION_OUTPUT') {
+    return 'lucide:log-out';
+  }
+  return 'lucide:boxes';
+}
+
+function statusLabel(status?: string): string {
+  switch (status) {
+    case EXECUTION_STATUS.RUNNING:
+      return '运行中';
+    case EXECUTION_STATUS.SUCCESS:
+      return '成功';
+    case EXECUTION_STATUS.FAILED:
+      return '失败';
+    default:
+      return status || '-';
+  }
+}
+
+function statusTagType(status?: string): 'success' | 'danger' | 'warning' | 'info' {
+  switch (status) {
+    case EXECUTION_STATUS.SUCCESS:
+      return 'success';
+    case EXECUTION_STATUS.FAILED:
+      return 'danger';
+    case EXECUTION_STATUS.RUNNING:
+      return 'warning';
+    default:
+      return 'info';
+  }
+}
+
+function thumbOf(file: AgentFileDescriptorVo): string | undefined {
+  if (!file.mimeType?.startsWith('image/')) {
+    return undefined;
+  }
+  if (file.fileId) {
+    return buildDatabusFileContentUrl(file.fileId);
+  }
+  if (file.attachmentId) {
+    return buildAgentAttachmentContentUrl(file.attachmentId);
+  }
+  return undefined;
+}
+
+/** 统一文件卡：按 fileKey 路由到执行文件预览或附件内容 */
+function onFileOpen(file: AgentFileDescriptorVo) {
+  if (file.fileId) {
+    emit('openFile', {
+      fileId: file.fileId,
+      fileName: file.fileName,
+      mimeType: file.mimeType
+    } as DatabusExecutionFileVo);
+    return;
+  }
+  if (file.attachmentId) {
+    window.open(buildAgentAttachmentContentUrl(file.attachmentId), '_blank');
+  }
+}
+
+async function handleSend() {
+  const text = draft.value.trim();
+  if (!text || !conversationId.value || sessionRunning(conversationId.value)) {
+    return;
+  }
+  draft.value = '';
+  await sendIn(conversationId.value, text);
+  await nextTick();
+  scrollToBottom();
+}
+
+async function handleStop() {
+  if (conversationId.value) {
+    await stopIn(conversationId.value);
+  }
+}
+
+async function handleRerun() {
+  if (!props.recordId) {
+    return;
+  }
   rerunning.value = true;
   try {
-    const res = await rerunExecution(detail.value.execution.id);
-    ElMessage.success('重跑已发起');
-    emit('rerun', res.data);
+    const { data } = await rerunExecution(props.recordId);
+    // 提示与「切到新记录」由宿主统一处理，这里只上报结果
+    emit('rerun', data);
+  } catch (error: any) {
+    ElMessage.error(error?.message || '重跑失败');
   } finally {
     rerunning.value = false;
   }
-};
-
-/** 运行文件分组：产物在前、入参在后，空组不展示 */
-const fileGroups = computed(() => {
-  const files = detail.value?.files ?? [];
-  return [
-    { key: 'OUTPUT', label: '产出文件', files: files.filter(f => f.direction === 'OUTPUT') },
-    { key: 'INPUT', label: '入参文件', files: files.filter(f => f.direction === 'INPUT') }
-  ].filter(group => group.files.length > 0);
-});
-
-/** 文件大小可能是字符串（Long 序列化），统一转数值给文件卡 */
-const fileSizeOf = (size?: number | string) => (size ? Number(size) : undefined);
-
-/** 冒泡里点「下载」：拉字节落盘（对象存储私有，必须带鉴权走接口） */
-async function handleFileDownload(file: DatabusExecutionFileVo) {
-  try {
-    await downloadDatabusFile(file.fileId, file.fileName);
-  } catch {
-    ElMessage.error('文件下载失败，可能已过期');
-  }
 }
 
-const statusTagType = (status: string): 'success' | 'danger' | 'warning' | 'info' => {
-  if (status === EXECUTION_STATUS.SUCCESS) return 'success';
-  if (status === EXECUTION_STATUS.FAILED) return 'danger';
-  return 'warning';
-};
-
-const statusLabel = (status: string) => {
-  if (status === EXECUTION_STATUS.SUCCESS) return '成功';
-  if (status === EXECUTION_STATUS.FAILED) return '失败';
-  if (status === EXECUTION_STATUS.RUNNING) return '进行中';
-  return status;
-};
-
-/** 时间格式化：后端 LocalDateTime 序列化为 'yyyy-MM-ddTHH:mm:ss'，精确到秒 */
-const formatTime = (t?: string | null) => {
-  if (!t) return '-';
-  return t.replace('T', ' ').slice(0, 19);
-};
-
-/** 耗时人话化：<1s 显示毫秒，否则秒（3 位小数） */
-const formatDuration = (ms?: number | null) => {
-  if (ms === null || ms === undefined) return '-';
-  if (ms < 1000) return `${ms} ms`;
-  return `${(ms / 1000).toFixed(3)} s`;
-};
-
-/** JSON 美化展示：空值给空串，非法或普通文本原样返回 */
-const pretty = (raw?: string | null) => {
-  if (!raw) return '';
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
-  } catch {
-    return raw;
+function onCardPick(segment: Extract<AgentSegment, { kind: 'card' }>, option: any, _scope?: string) {
+  if (!conversationId.value || segment.status !== 'pending') {
+    return;
   }
-};
+  void answerCardIn(conversationId.value, segment.card.cardId, [option.key], option.label || option.key);
+}
 
-/** 子链行缩进：depth×16px（主链 0/null 顶格，与试运行明细同一视觉规则） */
-const depthPx = (row: { depth?: number | null }) => `${(row.depth ?? 0) * 16}px`;
+function onCardSubmit(
+  segment: Extract<AgentSegment, { kind: 'card' }>,
+  actions: string[],
+  text: string | undefined,
+  label: string
+) {
+  if (!conversationId.value || segment.status !== 'pending') {
+    return;
+  }
+  void answerCardIn(conversationId.value, segment.card.cardId, actions, label, text);
+}
 
-/** 子链行悬停提示所属链；主链行无提示 */
-const ownerTip = (row: { depth?: number | null; ownerChain?: string | null }) =>
-  row.depth ? `所属子链：${row.ownerChain ?? '-'}` : undefined;
+function onCardCancel(segment: Extract<AgentSegment, { kind: 'card' }>) {
+  if (!conversationId.value || segment.status !== 'pending') {
+    return;
+  }
+  void answerCardIn(conversationId.value, segment.card.cardId, ['keep'], '保持不变');
+}
 </script>
 
-<style lang="scss" scoped>
+<style scoped lang="scss">
 .exec-record {
-  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  overflow-y: auto;
-  padding: 20px 24px 32px;
-  /* 透明：原为不透明白（中间白层截胡采样的典型，decisions.md §十六-3）；底色由上层统一铺 */
-  background: transparent;
+  background: var(--el-bg-color);
 }
 
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.section-head {
+.record-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.section-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.section-sub {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.rerun-btn {
-  margin-left: auto;
-}
-
-.mono {
-  font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 12px;
-}
-
-.error-text {
-  color: var(--el-color-danger);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.json-grid,
-.node-io {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  justify-content: space-between;
   gap: 12px;
-}
-
-.json-block {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.json-label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.file-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.file-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.file-group__label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.file-group__cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.node-error {
-  margin-top: 8px;
-  padding: 6px 10px;
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--el-color-danger);
-  background: var(--el-color-danger-light-9);
-  border-radius: 4px;
-  word-break: break-all;
-}
-
-.node-error__label {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
   flex: none;
 }
 
-.text-muted {
-  color: var(--el-text-color-placeholder);
+.record-head__main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-.node-cell {
-  display: inline-block;
+.record-head__icon {
+  color: var(--el-color-primary);
+  font-size: 16px;
+}
+
+.record-head__title {
+  font-weight: 600;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.node-subchain {
-  color: var(--el-color-primary);
+.record-head__timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.record-head__pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-color-warning);
+  box-shadow: 0 0 0 0 var(--el-color-warning);
+  animation: rec-pulse 1.6s infinite;
+}
+
+@keyframes rec-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(230 162 60 / 45%);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgb(230 162 60 / 0%);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(230 162 60 / 0%);
+  }
+}
+
+.record-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.record-alert {
+  margin: 8px 16px 0;
+  flex: none;
+}
+
+.record-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 系统消息 */
+.rec-sys {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-fill-color-lighter);
+  overflow: hidden;
+}
+
+.rec-sys__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  color: var(--el-text-color-primary);
+}
+
+.rec-sys__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--el-color-info);
+}
+
+.rec-sys.is-execution_input .rec-sys__dot {
+  background: var(--el-color-primary);
+}
+
+.rec-sys.is-execution_node .rec-sys__dot {
+  background: var(--el-color-success);
+}
+
+.rec-sys.is-execution_output .rec-sys__dot {
+  background: var(--el-color-warning);
+}
+
+.rec-sys__icon {
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+}
+
+.rec-sys__title {
+  font-size: 13px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rec-sys__time {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-sys__caret {
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+  transition: transform 0.2s ease;
+}
+
+.rec-sys.is-open .rec-sys__caret {
+  transform: rotate(180deg);
+}
+
+.rec-sys__panel {
+  padding: 0 10px 10px;
+}
+
+.rec-sys__content {
+  margin: 0;
+  padding: 10px;
+  max-height: 360px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  font-family: var(--el-font-family-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.rec-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* 人 / AI 行 */
+.rec-row {
+  display: flex;
+}
+
+.rec-row.is-human {
+  justify-content: flex-end;
+}
+
+.rec-human {
+  max-width: min(760px, 82%);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-7);
+}
+
+.rec-human__text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--el-text-color-primary);
+}
+
+.rec-human__time {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-ai {
+  max-width: min(800px, 88%);
+}
+
+.rec-ai__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+
+.rec-ai__spark {
+  display: inline-flex;
+  color: var(--el-color-primary);
+}
+
+.rec-ai__live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-color-primary);
+  animation: rec-blink 1s infinite;
+}
+
+@keyframes rec-blink {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.rec-ai__bubble {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.rec-ai__error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--el-color-danger);
+}
+
+.rec-ai__notice {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.rec-ai__waiting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.rec-ai__cursor {
+  width: 6px;
+  height: 14px;
+  background: var(--el-color-primary);
+  animation: rec-blink 1s infinite;
+}
+
+.rec-notice {
+  align-self: center;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.rec-truncated {
+  align-self: center;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+/* 输入区 */
+.record-input {
+  flex: none;
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding: 10px 16px 12px;
+}
+
+.record-input__bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.record-input__hint {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

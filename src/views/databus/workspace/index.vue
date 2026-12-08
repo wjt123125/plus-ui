@@ -27,12 +27,14 @@
         :sessions="sessionList"
         :groups="sessionGroups"
         :active-id="conversationId"
+        :type="sessionType"
         @open="onHistoryOpen"
         @new="onAiNewSession"
         @rename="onHistoryRename"
         @pin="onHistoryPin"
         @delete="onHistoryDelete"
         @search="onHistorySearch"
+        @type-change="onHistoryTypeChange"
       >
         <!-- 用户区（n8n 式，§7 改造点3）：头像+昵称+角色整行下拉，替代原 header 右上角用户胶囊 -->
         <template #footer>
@@ -58,8 +60,16 @@
         @select="onAiSelect"
         @new-session="onAiNewSession"
       >
-        <!-- 对话面板接管 body + input 区；会话身份只认 conversationId -->
+        <!-- 会话区按类型挂视图：记录会话走 timeline，普通会话走原 run 历史；输入与消息原子块共用 -->
+        <RecordConversationPanel
+          v-if="activeIsRecord"
+          :conversation-id="conversationId"
+          @open-file="onRecordFileOpen"
+          @ref-open="onAgentRefOpen"
+          @open-attachment="onAgentAttachmentOpen"
+        />
         <AgentChatPanel
+          v-else
           :draft-codes="draftComponentCodes"
           @agent-rolled-back="onAgentRolledBack"
           @ref-open="onAgentRefOpen"
@@ -121,7 +131,6 @@
           @create-saved="onCreateSaved"
           @create-filetype="onCreateFiletype"
           @open-execution="onOpenExecutionRecord"
-          @execution-refresh="onExecutionRefresh"
           @manual-execute="wb.openManualExec()"
           @manual-executed="onManualExecuted"
           @open-file="onExecutionFileOpen"
@@ -215,11 +224,12 @@ import {
   toggleComponent
 } from '@/api/databus/component';
 import type { ComponentOption, ScriptRuntime, ScriptSaveResult } from '@/api/databus/component/types';
-import { reportAgentCanvasSkip } from '@/api/databus/agent';
+import { openRecordConversation, reportAgentCanvasSkip } from '@/api/databus/agent';
 import { delChain, offlineChain, publishChain } from '@/api/databus/chain';
 import type { ChainPublishResultVo } from '@/api/databus/chain/types';
 import { publishMarketBatch, uninstallMarketItem } from '@/api/databus/market';
 import type { DatabusExecutionFileVo, DatabusExecutionResult } from '@/api/databus/execution/types';
+import type { AgentFileDescriptorVo } from '@/api/databus/agent/types';
 import { useLoading } from '@/hooks/async/useLoading';
 import { initPush } from '@/utils/push';
 import modal from '@/plugins/modal';
@@ -239,6 +249,7 @@ import WorkbenchHeader from '@/views/databus/workbench/components/WorkbenchHeade
 import WorkbenchUserBar from '@/views/databus/workbench/components/WorkbenchUserBar.vue';
 import AiAssistantRail from '@/views/databus/workbench/ai/AiAssistantRail.vue';
 import AgentChatPanel from '@/views/databus/workbench/ai/AgentChatPanel.vue';
+import RecordConversationPanel from '@/views/databus/workbench/ai/record/RecordConversationPanel.vue';
 import ContextSelectionBubble from '@/views/databus/workbench/ai/ContextSelectionBubble.vue';
 import AiHistoryRail from '@/views/databus/workbench/ai/AiHistoryRail.vue';
 import { HISTORY_MAX_WIDTH, HISTORY_MIN_WIDTH, useAiSessionHistory } from '@/views/databus/workbench/ai/useAiSessionHistory';
@@ -539,6 +550,8 @@ const { revealTarget } = useCompileConsole();
 /* ---------------- tab 派生态 ---------------- */
 
 const activeTab = computed(() => tabs.value.find((t) => t.key === activeKey.value));
+/** 当前会话是否记录会话（绑定执行记录）：决定 AI 栏挂记录视图还是普通对话视图 */
+const activeIsRecord = computed(() => isRecordConversation(conversationId.value));
 /** 当前激活 tab 的 kind：驱动右抽屉露出几个 tab（仅 canvas/detail/form/changes 露多 tab，其余只显资源树） */
 const drawerKind = computed<DrawerKind>(() => {
   const kind = activeTab.value?.kind;
@@ -1083,17 +1096,50 @@ function onCreateFiletype(tab: WorkspaceTab, filetype: CreateFileType) {
 /* ---------------- 执行记录（中栏 execution tab / 底部终端上抛，pane 无路由依赖） ---------------- */
 
 /**
- * 打开单条执行记录 tab：列表里点「查看记录」、终端日志行点「查看记录」共用。
- * 同时给执行列表 tab 自增刷新令牌——重跑后列表数据已变，回到列表须看到最新态。
+ * 打开一条执行记录会话：列表点行、终端「详情」、RunConsole「详情」共用。
+ * 先解析/恢复绑定该记录的会话，再展开 AI 栏并切过去；列表 tab 顺带刷新（重跑后数据已变）。
+ * 不再开工作区 tab：记录会话是 AI 助手栏里的一种会话。
  */
-function onOpenExecutionRecord(recordId: number | string, title?: string) {
-  wb.openExecutionRecord(recordId, title);
-  refresh(EXECUTION_LIST_KEY);
+async function openExecutionConversation(recordId: number | string, title?: string) {
+  try {
+    const { data } = await openRecordConversation(recordId);
+    const conversationIdValue = data?.conversationId;
+    if (!conversationIdValue) {
+      ElMessage.warning('记录会话打开失败，请稍后重试');
+      return;
+    }
+    // 先记住元信息：AI 栏据此立即挂记录视图，不等下一次列表刷新
+    rememberSession({
+      conversationId: conversationIdValue,
+      conversationType: 'RECORD',
+      bindType: data.bindType || 'EXECUTION_RECORD',
+      bindId: data.bindId != null ? String(data.bindId) : String(recordId),
+      title: data.title || title
+    });
+    aiCollapsed.value = false;
+    switchSession(conversationIdValue);
+    refresh(EXECUTION_LIST_KEY);
+  } catch {
+    /* 拦截器已提示 */
+  }
 }
 
-/** 记录 tab 内重跑完成：列表 tab 若已打开则刷新（未打开时下次打开自会取数） */
-function onExecutionRefresh() {
-  refresh(EXECUTION_LIST_KEY);
+/** 兼容旧调用点（终端 / RunConsole / 列表）：统一按「打开记录会话」处理 */
+function onOpenExecutionRecord(recordId: number | string, title?: string) {
+  void openExecutionConversation(recordId, title);
+}
+
+/** 记录会话内打开执行文件：仍复用工作台的执行文件预览 tab（只认 fileId） */
+function onRecordFileOpen(file: AgentFileDescriptorVo) {
+  if (file.fileId == null) {
+    return;
+  }
+  onExecutionFileOpen({
+    fileId: file.fileId,
+    fileName: file.fileName,
+    mimeType: file.mimeType,
+    fileSize: file.fileSize
+  } as DatabusExecutionFileVo);
 }
 
 /** AI 助手选中某组件（v1 空壳预留）：等价于在树上点该叶子 */
@@ -1112,7 +1158,7 @@ function onAiNewSession() {
   createSession();
 }
 
-/** 历史栏点某条会话：切过去，已加载过的不再重复拉历史 */
+/** 历史栏点某条会话：记录会话与普通会话都只是切换，高亮只看 conversationId */
 function onHistoryOpen(session: AiSession) {
   switchSession(session.id);
 }
@@ -1147,6 +1193,11 @@ async function onHistoryDelete(session: AiSession) {
 /** 历史栏搜索：空串即退出搜索，回到完整列表 */
 function onHistorySearch(keyword: string) {
   void searchSessions(keyword);
+}
+
+/** 历史栏切会话类型（全部 / AI / 记录）：状态层持久化偏好并按新类型重拉列表 */
+function onHistoryTypeChange(type: '' | 'AI' | 'RECORD') {
+  void setSessionType(type);
 }
 
 /**
@@ -1307,6 +1358,10 @@ const {
   send,
   refreshSessions,
   searchSessions,
+  sessionType,
+  setSessionType,
+  rememberSession,
+  isRecordConversation,
   renameSession,
   pinSession,
   removeSession

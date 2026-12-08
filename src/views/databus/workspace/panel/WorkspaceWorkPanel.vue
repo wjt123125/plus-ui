@@ -245,22 +245,13 @@
             @cancel="requestClose(tab.key)"
             @dirty-change="(dirty: boolean) => emit('dirty-change', tab.key, dirty)"
           />
-          <!-- 管理页 pane（2026-10-20 tab 化，§10 步骤3）：执行记录列表 / 单条记录 -->
+          <!-- 管理页 pane（2026-10-20 tab 化，§10 步骤3）：执行记录列表（记录详情改在 AI 栏的记录会话中打开） -->
           <ExecutionPane
             v-else-if="tab.kind === 'execution-list'"
+            :active="tab.key === activeKey"
             :refresh-token="refreshTokens[tab.key] ?? 0"
             @open="(id: number | string, title?: string) => emit('open-execution', id, title)"
-            @refresh="emit('execution-refresh')"
             @manual-execute="emit('manual-execute')"
-          />
-          <ExecutionPane
-            v-else-if="tab.kind === 'execution-record'"
-            :record-id="tab.recordId"
-            :refresh-token="refreshTokens[tab.key] ?? 0"
-            @open="(id: number | string, title?: string) => emit('open-execution', id, title)"
-            @refresh="emit('execution-refresh')"
-            @manual-execute="emit('manual-execute')"
-            @open-file="(file: DatabusExecutionFileVo) => emit('open-file', file)"
           />
           <!-- 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，pane 自取链路状态 -->
           <SchedulePane
@@ -425,7 +416,6 @@ const TAB_META: Record<WorkspaceTabKind, { icon: string; color: string }> = {
   'connection-list': { icon: 'lucide:database', color: '#22B8CF' },
   'connection-form': { icon: 'lucide:file-pen', color: '#2DD288' },
   'execution-list': { icon: 'lucide:play', color: '#4F8EF7' },
-  'execution-record': { icon: 'lucide:clock', color: '#A371F7' },
   // 定时调度（2026-12-02 由树右键弹窗改 tab）：alarm-clock＝按 cron 定时触发的语义
   schedule: { icon: 'lucide:alarm-clock', color: '#A371F7' },
   // 手动执行（2026-12-02 由弹窗改 tab）：play 与执行语义一致
@@ -513,9 +503,8 @@ const emit = defineEmits<{
   /** 新建向导：保存回报宿主派发后续动作（开画布/刷树/刷列表，向导 tab 保留）；切段确认后同步 tab.filetype */
   (e: 'create-saved', tab: WorkspaceTab, payload: CreateSavedPayload): void;
   (e: 'create-filetype', tab: WorkspaceTab, filetype: CreateFileType): void;
-  /** 执行记录：列表/记录视图点「查看记录」开新记录 tab；重跑后请宿主刷新列表 tab */
+  /** 执行记录：列表点「查看记录」在 AI 栏打开记录会话（宿主顺带刷新列表 tab） */
   (e: 'open-execution', recordId: number | string, title?: string): void;
-  (e: 'execution-refresh'): void;
   /** 执行记录页「手动执行」入口：宿主开 manual-exec:new tab（不再弹窗） */
   (e: 'manual-execute'): void;
   /** 手动执行 tab 执行完成：宿主写运行终端并刷新执行列表 tab */

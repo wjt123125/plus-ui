@@ -59,6 +59,7 @@ import { AGENT_RUN_STATUS } from '@/constants/databus';
 import { DATABUS_CARD_ACTION_CANCEL } from '@/constants/databus-common';
 import type { AiSession, AiSessionGroup } from './ai.types';
 import type { AgentContextItem } from './contextTypes';
+import { usePersisted } from '../composables/usePersisted';
 import { parseRefsText, refToContext } from './useAgentRefs';
 import {
   activeConversationId,
@@ -150,6 +151,44 @@ const streams = new Map<string, EventSource>();
 
 /** 后端聚合出的会话列表（历史栏数据源） */
 const remoteSessions = ref<AgentConversationVo[]>([]);
+
+/** 历史栏会话类型筛选：空=全部，AI=普通会话，RECORD=记录会话（同一浏览器记住选择） */
+export type AgentConversationTypeFilter = '' | 'AI' | 'RECORD';
+const sessionType = usePersisted<AgentConversationTypeFilter>('databus.ai.history.type', '');
+
+/** 会话元信息：列表响应与「打开记录会话」响应都写这里，视图层据此区分会话类型 */
+export interface AgentSessionMeta {
+  conversationId: string;
+  conversationType?: string;
+  bindType?: string;
+  bindId?: string;
+  title?: string;
+}
+
+/**
+ * 会话元信息：列表响应与「打开记录会话」响应都写这里，视图层据此区分会话类型。
+ * 落 localStorage：刷新后首帧就能判定记录会话，避免先挂普通面板、等列表回来再二次切换。
+ */
+const metaStore = usePersisted<Record<string, AgentSessionMeta>>('databus.ai.sessionMeta', {});
+const sessionMeta = reactive(metaStore.value);
+
+/** 记住会话元信息（后到的响应只补字段，不冲掉已有标题等） */
+function rememberSession(meta: AgentSessionMeta) {
+  if (!meta?.conversationId) {
+    return;
+  }
+  sessionMeta[meta.conversationId] = { ...sessionMeta[meta.conversationId], ...meta };
+}
+
+function sessionMetaOf(conversationId: string): AgentSessionMeta | undefined {
+  return conversationId ? sessionMeta[conversationId] : undefined;
+}
+
+/** 是否记录会话（绑定了执行记录）：决定 AI 栏挂哪个视图、走哪个时间线加载器 */
+function isRecordConversation(conversationId: string): boolean {
+  const meta = sessionMetaOf(conversationId);
+  return !!meta && (meta.conversationType === 'RECORD' || meta.bindType === 'EXECUTION_RECORD');
+}
 
 const EMPTY_MESSAGES: AgentChatMessage[] = [];
 
@@ -654,9 +693,7 @@ function dropIfGone(conversationId: string, state: AgentSessionState) {
  * @param systemEvent 系统事件：用户界面之外发生的事实，只上报 code + payload，文案由后端生成
  */
 async function send(content: string, contexts?: AgentContextItem[], cardReply?: AgentCardReply, systemEvent?: AgentSystemEvent) {
-  const text = content.trim();
-  const contextList = contexts ?? [];
-  if (!text && !contextList.length && !systemEvent) {
+  if (!content.trim() && !contexts?.length && !systemEvent) {
     return;
   }
   const previous = activeId.value;
@@ -665,6 +702,27 @@ async function send(content: string, contexts?: AgentContextItem[], cardReply?: 
   if (!previous) {
     // 空白态发出的首条消息：草稿已随发送消费掉，占位槽一起清掉
     clearDraft(UNSAVED_CONVERSATION_KEY);
+  }
+  await sendIn(conversationId, content, contexts, cardReply, systemEvent);
+}
+
+/**
+ * 向指定会话发一句话。
+ * <p>
+ * 与 {@link send} 共用同一套落库与拉流逻辑，但不切换当前激活会话——
+ * 记录会话在自己的会话里追问时用这个入口。
+ */
+async function sendIn(
+  conversationId: string,
+  content: string,
+  contexts?: AgentContextItem[],
+  cardReply?: AgentCardReply,
+  systemEvent?: AgentSystemEvent
+) {
+  const text = content.trim();
+  const contextList = contexts ?? [];
+  if (!text && !contextList.length && !systemEvent) {
+    return;
   }
   const state = ensureSession(conversationId);
   if (state.running) {
@@ -735,6 +793,16 @@ async function send(content: string, contexts?: AgentContextItem[], cardReply?: 
  */
 async function stop() {
   const conversationId = activeId.value;
+  if (!conversationId) {
+    return;
+  }
+  await stopIn(conversationId);
+}
+
+/**
+ * 停止指定会话的 run（记录会话等绑定会话用；不影响其它会话正在跑的 run）。
+ */
+async function stopIn(conversationId: string) {
   if (!conversationId) {
     return;
   }
@@ -1022,6 +1090,10 @@ async function restore(conversationId?: string) {
   if (!id) {
     return;
   }
+  // 记录会话走自己的 timeline 加载器，不重复拉 run 历史
+  if (isRecordConversation(id)) {
+    return;
+  }
   const state = ensureSession(id);
   if (state.running || state.loaded) {
     return;
@@ -1166,15 +1238,38 @@ async function refreshSessions() {
   const seq = ++loadSeq;
   try {
     const keyword = searchKeyword.value.trim();
+    const type = sessionType.value || undefined;
     const { data } = keyword
-      ? await searchAgentConversations(keyword, 50)
-      : await listAgentConversations(50);
+      ? await searchAgentConversations(keyword, 50, type)
+      : await listAgentConversations(50, type);
     if (seq === loadSeq) {
       remoteSessions.value = data ?? [];
+      // 列表本身带类型与绑定信息：顺手记住，历史栏点击时视图层才知道该挂哪种会话
+      for (const item of remoteSessions.value) {
+        rememberSession({
+          conversationId: item.conversationId,
+          conversationType: item.conversationType,
+          bindType: item.bindType,
+          bindId: item.bindId,
+          title: item.title
+        });
+      }
     }
   } catch {
     /* 拉不到就用本地态，不影响提问 */
   }
+}
+
+/**
+ * 切换历史栏会话类型筛选（全部 / AI / 记录），立即按新类型重拉列表。
+ * 快速切换由 loadSeq 丢弃过期响应，不串结果。
+ */
+async function setSessionType(type: AgentConversationTypeFilter) {
+  if (sessionType.value === type) {
+    return;
+  }
+  sessionType.value = type;
+  await refreshSessions();
 }
 
 /**
@@ -1311,7 +1406,20 @@ async function answerCard(cardId: string, actions: string[], label: string, text
   if (!id) {
     return;
   }
-  const state = sessions[id];
+  await answerCardIn(id, cardId, actions, label, text);
+}
+
+/**
+ * 在指定会话里回答卡片（记录会话等绑定会话用；不改当前激活会话）。
+ */
+async function answerCardIn(
+  conversationId: string,
+  cardId: string,
+  actions: string[],
+  label: string,
+  text?: string
+) {
+  const state = sessions[conversationId];
   if (!state || state.running) {
     return;
   }
@@ -1322,7 +1430,7 @@ async function answerCard(cardId: string, actions: string[], label: string, text
   segment.status = 'answered';
   segment.picked = actions;
   segment.cardText = text;
-  await send(label || segment.card.title, undefined, { cardId, actions, text });
+  await sendIn(conversationId, label || segment.card.title, undefined, { cardId, actions, text });
 }
 
 /** 后端会话摘要 → 历史栏行（时间在这里格式化，组件只渲染） */
@@ -1336,7 +1444,10 @@ function remoteSessionItem(item: AgentConversationVo): AiSession {
     running,
     status: running ? 'running' : 'finished',
     pinned: !!item.pinned,
-    workspaceId: item.workspaceId ?? null
+    workspaceId: item.workspaceId ?? null,
+    conversationType: item.conversationType,
+    bindType: item.bindType,
+    bindId: item.bindId
   };
 }
 
@@ -1351,6 +1462,19 @@ const running = computed(() => {
   const id = activeId.value;
   return !!(id && sessions[id]?.running);
 });
+
+/**
+ * 读指定会话的消息（响应式）。
+ * 给记录会话这类「绑定会话」用：它们不在 activeId 上，但共用同一个会话桶与拉流逻辑。
+ */
+function sessionMessages(conversationId: string): AgentChatMessage[] {
+  return conversationId && sessions[conversationId] ? sessions[conversationId].messages : EMPTY_MESSAGES;
+}
+
+/** 指定会话是否正在跑 run（响应式） */
+function sessionRunning(conversationId: string): boolean {
+  return !!(conversationId && sessions[conversationId]?.running);
+}
 
 /**
  * 历史栏列表：只认服务端会话列表。
@@ -1420,8 +1544,13 @@ export function useAgentChat() {
     switchSession,
     newSession,
     send,
+    sendIn,
+    sessionMessages,
+    sessionRunning,
     answerCard,
+    answerCardIn,
     stop,
+    stopIn,
     retryReply,
     removeTurn,
     revertTurn,
@@ -1429,6 +1558,11 @@ export function useAgentChat() {
     restore,
     refreshSessions,
     searchSessions,
+    setSessionType,
+    sessionType,
+    sessionMetaOf,
+    rememberSession,
+    isRecordConversation,
     renameSession,
     pinSession,
     removeSession

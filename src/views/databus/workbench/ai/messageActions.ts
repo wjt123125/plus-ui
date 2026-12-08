@@ -22,6 +22,12 @@ export interface MessageActionDeps {
   removeTurn: (messageId: string) => Promise<void>;
   /** 回退到本轮对话发起前，返回回退结果（action=SKIP 的条目表示跳过） */
   revertTurn: (messageId: string) => Promise<AgentRollbackVo[]>;
+  /** 可选能力开关：只读会话（如执行记录）可关掉改写类动作，缺省全部开放 */
+  canRetry?: boolean;
+  canRemove?: boolean;
+  canRevert?: boolean;
+  /** 没有「更多」动作时是否仍保留入口（保留给后续扩展，只读会话可关掉） */
+  canMore?: boolean;
 }
 
 /** 动作执行上下文 */
@@ -119,7 +125,8 @@ registerMessageAction({
   icon: 'lucide:refresh-cw',
   role: 'assistant',
   order: 20,
-  visible: ({ question, reply, lastTurn, running }) => !!question?.runId && !!reply && lastTurn && !running,
+  visible: ({ question, reply, lastTurn, running, deps }) =>
+    deps.canRetry !== false && !!question?.runId && !!reply && lastTurn && !running,
   run: ({ message, deps }) => guard(() => deps.retryReply(message.id))
 });
 
@@ -139,6 +146,7 @@ registerMessageAction({
   icon: 'lucide:trash',
   role: 'user',
   order: 20,
+  visible: ({ deps }) => deps.canRemove !== false,
   disabled: ({ running }) => running,
   run: ({ message, deps }) => guard(() => deps.removeTurn(message.id))
 });
@@ -150,7 +158,8 @@ registerMessageAction({
   role: 'user',
   order: 30,
   // 只有真正改过链路（后端存在链路快照）的轮次才提供回退，纯问答轮不显示
-  visible: ({ question }) => !!question?.runId && question?.changed === true,
+  visible: ({ question, deps }) =>
+    deps.canRevert !== false && !!question?.runId && question?.changed === true,
   disabled: ({ running }) => running,
   run: ({ message, deps }) =>
     guard(async () => {

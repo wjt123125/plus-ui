@@ -9,7 +9,9 @@ import type {
   AgentChatBo,
   AgentChatStartVo,
   AgentConversationVo,
+  AgentConversationTimelineVo,
   AgentMessageVo,
+  AgentRecordConversationVo,
   AgentRevertPreviewVo,
   AgentRollbackVo,
   AgentRunVo
@@ -88,11 +90,11 @@ export function listAgentHistory(conversationId: string): AxiosPromise<AgentRunV
  * 列出当前用户的会话（置顶优先，其次按最近活跃倒序，供左侧历史栏用）。
  * GET /databus/agent/conversations?limit=50
  */
-export function listAgentConversations(limit = 50): AxiosPromise<AgentConversationVo[]> {
+export function listAgentConversations(limit = 50, conversationType?: string): AxiosPromise<AgentConversationVo[]> {
   return request({
     url: '/databus/agent/conversations',
     method: 'get',
-    params: { limit }
+    params: { limit, conversationType }
   });
 }
 
@@ -100,11 +102,52 @@ export function listAgentConversations(limit = 50): AxiosPromise<AgentConversati
  * 搜当前用户的会话（标题 + 问句 + 消息内容模糊匹配）。
  * GET /databus/agent/conversations/search?keyword=
  */
-export function searchAgentConversations(keyword: string, limit = 50): AxiosPromise<AgentConversationVo[]> {
+export function searchAgentConversations(
+  keyword: string,
+  limit = 50,
+  conversationType?: string
+): AxiosPromise<AgentConversationVo[]> {
   return request({
     url: '/databus/agent/conversations/search',
     method: 'get',
-    params: { keyword, limit }
+    params: { keyword, limit, conversationType }
+  });
+}
+
+/**
+ * 把一条执行记录打开成会话（幂等，同一用户同一记录只会得到同一个会话 id）。
+ * POST /databus/execution/conversation/{executionId}
+ */
+export function openRecordConversation(executionId: number | string): AxiosPromise<AgentRecordConversationVo> {
+  return request({
+    url: `/databus/execution/conversation/${executionId}`,
+    method: 'post'
+  });
+}
+
+/**
+ * 读取记录会话的统一时间线（系统消息 + 提问 + AI 回答）。
+ * GET /databus/execution/conversation/{conversationId}/timeline
+ */
+export function getRecordConversationTimeline(
+  conversationId: string
+): AxiosPromise<AgentConversationTimelineVo> {
+  return request({
+    url: `/databus/execution/conversation/${conversationId}/timeline`,
+    method: 'get'
+  });
+}
+
+/**
+ * 读取记录会话的开场建议问题（AI 按执行结果生成，未配置时返回空数组）。
+ * GET /databus/execution/conversation/{conversationId}/suggestions
+ */
+export function getRecordConversationSuggestions(
+  conversationId: string
+): AxiosPromise<string[]> {
+  return request({
+    url: `/databus/execution/conversation/${conversationId}/suggestions`,
+    method: 'get'
   });
 }
 

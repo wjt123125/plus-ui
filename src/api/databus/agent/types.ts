@@ -301,6 +301,95 @@ export interface AgentConversationVo {
   pinned?: boolean;
   /** 归属工作区 id；空表示默认工作区 */
   workspaceId?: number | string | null;
+  /** 会话类型：AI=普通 AI 会话；RECORD=绑定业务对象的记录会话 */
+  conversationType?: string;
+  /** 绑定类型（如 EXECUTION_RECORD）；空=普通 AI 会话 */
+  bindType?: string;
+  /** 绑定对象 id（如执行记录 id） */
+  bindId?: string;
+}
+
+/** 统一文件描述：执行文件与会话附件共用一套字段，前端只按 fileKey 路由下载 */
+export interface AgentFileDescriptorVo {
+  /** 统一文件键：exec:{fileId}（执行文件） / att:{attachmentId}（会话附件） */
+  fileKey: string;
+  /** databus_file.id（执行文件时有值） */
+  fileId?: number;
+  /** databus_agent_attachment.id（会话附件时有值） */
+  attachmentId?: number;
+  /** 展示名 */
+  fileName?: string;
+  /** MIME 类型 */
+  mimeType?: string;
+  /** 字节大小 */
+  fileSize?: number;
+  /** 执行文件方向：INPUT / OUTPUT；会话附件为空 */
+  direction?: string;
+}
+
+/** 统一会话时间线里的一条消息（SYSTEM / HUMAN / AI） */
+export interface AgentTimelineMessageVo {
+  /** 稳定消息 id：exec:{recordId} / exec:{recordId}:node:{nodeId} / exec:{recordId}:output / run:{runId} */
+  id: string;
+  /** 发言者：SYSTEM / HUMAN / AI */
+  role: 'SYSTEM' | 'HUMAN' | 'AI';
+  /** 系统消息来源：EXECUTION_INPUT / EXECUTION_NODE / EXECUTION_OUTPUT；人和 AI 消息为 RUN */
+  sourceType?: string;
+  /** 来源 id：记录 id 或节点 id */
+  sourceId?: string;
+  /** 来源标题：如「执行入参」「节点 tag」「执行出参」 */
+  title?: string;
+  /** 文本内容（系统消息为脱敏后的 JSON 片段） */
+  content?: string;
+  /** 关联文件（执行文件 / 会话附件），统一描述 */
+  files?: AgentFileDescriptorVo[];
+  /** 是否默认折叠（节点明细默认折叠） */
+  collapsed?: boolean;
+  /** 状态：系统消息取节点/记录状态；人和 AI 消息取 run 状态 */
+  status?: string;
+  /** 产生该消息的 run id（人和 AI 消息有值） */
+  runId?: string;
+  /** 时间 */
+  createTime?: string;
+}
+
+/** 记录会话时间线：系统消息 + 提问 + AI 回答合并成一条有序列表 */
+export interface AgentConversationTimelineVo {
+  conversationId: string;
+  /** 会话类型：AI / RECORD */
+  conversationType?: string;
+  /** 绑定类型（记录会话非空） */
+  bindType?: string;
+  /** 绑定对象 id */
+  bindId?: string;
+  /** 会话标题 */
+  title?: string;
+  /** 是否有运行中的 run */
+  running?: boolean;
+  /** 记录开始时间（运行中状态条用） */
+  startTime?: string;
+  /** 是否因条数上限被截断 */
+  truncated?: boolean;
+  /** 绑定记录是否已被清理 */
+  recordMissing?: boolean;
+  /** 是否采集了过程明细（false=基础档，未采集过程） */
+  processCollected?: boolean;
+  /** 有序消息 */
+  messages?: AgentTimelineMessageVo[];
+}
+
+/** 打开执行记录会话的结果 */
+export interface AgentRecordConversationVo {
+  /** 会话 id（幂等：同一用户同一记录只会得到同一个 id） */
+  conversationId: string;
+  /** 会话标题：链路编码 · 执行时间 */
+  title?: string;
+  /** 绑定类型（EXECUTION_RECORD） */
+  bindType?: string;
+  /** 绑定对象 id（执行记录 id） */
+  bindId?: string;
+  /** 执行记录 id */
+  executionId?: number;
 }
 
 /** AI 已落库的消息（按 seq 升序回放） */

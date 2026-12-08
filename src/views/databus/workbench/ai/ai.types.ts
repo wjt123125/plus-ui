@@ -21,6 +21,12 @@ export interface AiSession {
   pinned?: boolean;
   /** 归属工作区 id；空表示默认工作区 */
   workspaceId?: number | string | null;
+  /** 会话类型：AI / RECORD（历史栏用来区分普通 AI 会话与记录会话） */
+  conversationType?: string;
+  /** 绑定类型（如 EXECUTION_RECORD）；空=普通 AI 会话 */
+  bindType?: string;
+  /** 绑定对象 id（如执行记录 id） */
+  bindId?: string;
 }
 
 /** 会话分组（历史栏「分组视图」的一段） */

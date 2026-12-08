@@ -90,9 +90,6 @@ export function connectorPackageKey(type: string, version: string): string {
 export function connectionFormKey(id: number | 'new'): string {
   return id === 'new' ? 'connection:form:new' : `connection:form:${id}`;
 }
-export function executionRecordKey(id: number | string): string {
-  return `execution:record:${id}`;
-}
 /** 定时调度 tab key（同链路单例，2026-12-02 由树右键弹窗改 tab） */
 export function scheduleKey(chainId: number | string): string {
   return `schedule:${chainId}`;
@@ -168,7 +165,15 @@ export function useWorkspaceTabs() {
   // 进页面先恢复上次会话；dirty 不还原（草稿体不落盘，标脏会与实际内容不符）
   // 兼容旧会话：已下线的 tab kind（组件库 grid、大模型管理 model/model-list）恢复时剔除，
   // 避免残留指向已删 panel 的空 tab 把渲染层带崩。
-  const LEGACY_TAB_KINDS = new Set(['grid', 'model', 'model-list', 'ai-model', 'ai-model-list']);
+  const LEGACY_TAB_KINDS = new Set([
+    'grid',
+    'model',
+    'model-list',
+    'ai-model',
+    'ai-model-list',
+    // 记录会话已改由 AI 助手栏承载：旧版持久化的记录 tab 恢复时直接丢弃
+    'execution-record'
+  ]);
   const restoredTabs = (Array.isArray(store.value.tabs) ? store.value.tabs : [])
     .filter((t) => !LEGACY_TAB_KINDS.has(t.kind as string))
     .map((t) => ({ ...t, dirty: false }));
@@ -506,23 +511,6 @@ export function useWorkspaceTabs() {
     });
   }
 
-  /** 打开/聚焦单条执行记录 tab（同 id 单例；雪花 id 用字符串防精度丢失） */
-  function openExecutionRecord(recordId: number | string, title?: string): string {
-    const key = executionRecordKey(recordId);
-    const existed = wb.tabs.value.find((t) => t.key === key);
-    if (existed && title) {
-      existed.title = title;
-    }
-    return wb.open({
-      key,
-      kind: 'execution-record',
-      title: title ?? `执行记录 #${recordId}`,
-      code: '',
-      recordId,
-      dirty: false
-    });
-  }
-
   /**
    * 打开/聚焦定时调度 tab（kind schedule，同链路单例）。
    * tab 只存 chainId，链路名称/状态由 pane 自取——刷新恢复后也能独立渲染。
@@ -832,7 +820,6 @@ export function useWorkspaceTabs() {
     openConnectionList,
     openConnectionForm,
     openExecutionList,
-    openExecutionRecord,
     openSchedule,
     openManualExec,
     openAlertRuleForm,

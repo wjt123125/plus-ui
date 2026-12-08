@@ -116,7 +116,9 @@ const moreActions = computed<MessageAction[]>(() =>
   role.value ? messageActionList(role.value, 'more', ctx.value) : []
 );
 
-const showMore = computed(() => isReply.value || moreActions.value.length > 0);
+const showMore = computed(
+  () => moreActions.value.length > 0 || (isReply.value && props.deps.canMore !== false)
+);
 
 /** 删除是当前唯一需要就地气泡确认的菜单项，确认后再执行注册项 */
 const deleteBubble = ref<InstanceType<typeof DbConfirmBubble> | null>(null);

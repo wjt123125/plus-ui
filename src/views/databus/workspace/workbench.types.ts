@@ -36,7 +36,6 @@ export type WorkspaceTabKind =
   | 'connection-list'
   | 'connection-form'
   | 'execution-list'
-  | 'execution-record'
   // 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，同链路单例
   | 'schedule'
   // 手动执行（2026-12-02 由弹窗改 tab）：树右键锁定链路单例，记录页入口为 manual-exec:new
@@ -127,8 +126,6 @@ export interface WorkspaceTab extends WorkbenchTab {
   formId?: number | 'new';
   /** alert-rule-form：规则主键；空为新增（同 id 单例） */
   ruleId?: number | string;
-  /** execution-record：执行记录主键（雪花 id 超 2^53，故与 VO 同宽用字符串兜底） */
-  recordId?: number | string;
   /** resource-view：后端附件主键（雪花 id 超 2^53，后端下发字符串，原样透传不要转 Number） */
   attachmentId?: number | string;
   /** resource-view：原始文件名（viewer 按后缀选渲染器，也是 tab 标题） */
