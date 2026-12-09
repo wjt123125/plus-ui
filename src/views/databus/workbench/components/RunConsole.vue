@@ -34,7 +34,7 @@ import { useRunConsole, type ChainRunEntry } from '../composables/useRunConsole'
 
 defineOptions({ name: 'RunConsole' });
 
-/** 「详情 ↗」上抛宿主：execution-record tab / 试运行结果 tab */
+/** 「详情 ↗」上抛宿主：执行记录详情 tab / 试运行结果 tab */
 const emit = defineEmits<{
   (e: 'view-record', recordId: number | string, title?: string): void;
   (e: 'view-preview', runId: number, title?: string): void;

@@ -64,7 +64,6 @@
         <RecordConversationPanel
           v-if="activeIsRecord"
           :conversation-id="conversationId"
-          @open-file="onRecordFileOpen"
           @ref-open="onAgentRefOpen"
           @open-attachment="onAgentAttachmentOpen"
         />
@@ -131,6 +130,8 @@
           @create-saved="onCreateSaved"
           @create-filetype="onCreateFiletype"
           @open-execution="onOpenExecutionRecord"
+          @open-conversation="onOpenExecutionConversation"
+          @execution-rerun="onExecutionRerun"
           @manual-execute="wb.openManualExec()"
           @manual-executed="onManualExecuted"
           @open-file="onExecutionFileOpen"
@@ -229,7 +230,6 @@ import { delChain, offlineChain, publishChain } from '@/api/databus/chain';
 import type { ChainPublishResultVo } from '@/api/databus/chain/types';
 import { publishMarketBatch, uninstallMarketItem } from '@/api/databus/market';
 import type { DatabusExecutionFileVo, DatabusExecutionResult } from '@/api/databus/execution/types';
-import type { AgentFileDescriptorVo } from '@/api/databus/agent/types';
 import { useLoading } from '@/hooks/async/useLoading';
 import { initPush } from '@/utils/push';
 import modal from '@/plugins/modal';
@@ -243,6 +243,7 @@ import { useActiveDrawerPort } from '@/views/databus/editor/composables/useDrawe
 import { usePanelCollapse } from '@/views/databus/editor/composables/usePanelCollapse';
 
 import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
+import { formatDuration } from '@/views/databus/workspace/panel/monitor/monitorFormat';
 import { useCompileConsole } from '@/views/databus/workbench/composables/useCompileConsole';
 import Splitter from '@/views/databus/workbench/components/Splitter.vue';
 import WorkbenchHeader from '@/views/databus/workbench/components/WorkbenchHeader.vue';
@@ -422,6 +423,9 @@ function buildStandaloneUrl(tab: WorkspaceTab): string | null {
       return '/databus/standalone/connection';
     case 'execution-list':
       return '/databus/standalone/execution';
+    // 单条记录详情：记录主键进路径，独立窗口只看这一条
+    case 'execution-record':
+      return tab.recordId != null ? `/databus/standalone/execution/${tab.recordId}` : null;
     case 'monitor-overview':
       return '/databus/standalone/monitor';
     // 详情按当前落地页签拼 query；拉开新窗体后仍是同一个域
@@ -1096,11 +1100,26 @@ function onCreateFiletype(tab: WorkspaceTab, filetype: CreateFileType) {
 /* ---------------- 执行记录（中栏 execution tab / 底部终端上抛，pane 无路由依赖） ---------------- */
 
 /**
- * 打开一条执行记录会话：列表点行、终端「详情」、RunConsole「详情」共用。
- * 先解析/恢复绑定该记录的会话，再展开 AI 栏并切过去；列表 tab 顺带刷新（重跑后数据已变）。
- * 不再开工作区 tab：记录会话是 AI 助手栏里的一种会话。
+ * 打开一条执行记录详情 tab：列表点行、终端「详情」、RunConsole「详情」共用。
+ * 执行记录是工作区的主界面，聊天只在 AI 栏按需唤起。
  */
-async function openExecutionConversation(recordId: number | string, title?: string) {
+function onOpenExecutionRecord(recordId: number | string, title?: string) {
+  wb.openExecutionRecord(recordId, title);
+  refresh(EXECUTION_LIST_KEY);
+}
+
+/** 列表「AI 分析」：打开（或恢复）绑定这条记录的会话，并切到 AI 栏 */
+function onOpenExecutionConversation(recordId: number | string, title?: string) {
+  void openExecutionConversation(recordId, title);
+}
+
+/**
+ * 打开一条执行记录会话：先解析/恢复绑定该记录的会话，再展开 AI 栏并切过去。
+ */
+async function openExecutionConversation(
+  recordId: number | string,
+  title?: string
+): Promise<void> {
   try {
     const { data } = await openRecordConversation(recordId);
     const conversationIdValue = data?.conversationId;
@@ -1124,22 +1143,19 @@ async function openExecutionConversation(recordId: number | string, title?: stri
   }
 }
 
-/** 兼容旧调用点（终端 / RunConsole / 列表）：统一按「打开记录会话」处理 */
-function onOpenExecutionRecord(recordId: number | string, title?: string) {
-  void openExecutionConversation(recordId, title);
-}
-
-/** 记录会话内打开执行文件：仍复用工作台的执行文件预览 tab（只认 fileId） */
-function onRecordFileOpen(file: AgentFileDescriptorVo) {
-  if (file.fileId == null) {
-    return;
+/** 详情页重跑完成：提示成败、刷新列表并切到新记录，原记录保持可回看 */
+function onExecutionRerun(result: DatabusExecutionResult) {
+  if (result.success) {
+    ElMessage.success(
+      result.costTime != null ? `重跑成功，耗时 ${formatDuration(result.costTime)}` : '重跑成功'
+    );
+  } else {
+    ElMessage.error(`重跑失败：${result.message || '未知错误'}`);
   }
-  onExecutionFileOpen({
-    fileId: file.fileId,
-    fileName: file.fileName,
-    mimeType: file.mimeType,
-    fileSize: file.fileSize
-  } as DatabusExecutionFileVo);
+  refresh(EXECUTION_LIST_KEY);
+  if (result.recordId != null) {
+    wb.openExecutionRecord(result.recordId);
+  }
 }
 
 /** AI 助手选中某组件（v1 空壳预留）：等价于在树上点该叶子 */

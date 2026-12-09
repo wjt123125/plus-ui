@@ -12,7 +12,11 @@
       @floating-cancel="onFloatingCancel"
     >
       <template #welcome>
-        <el-empty description="暂无记录消息" :image-size="72" />
+        <!-- 空态不做居中插图：提示与建议 pill 一起靠左，跟后面的问答消息对齐 -->
+        <p class="record-conv__welcome">
+          <SvgIcon class="record-conv__welcome-icon" icon-class="lucide:sparkles" />
+          <span>围绕这次执行提问</span>
+        </p>
       </template>
 
       <!-- 记录已清理 / 加载失败：弱化成会话内系统行，不再用告警条打断阅读 -->
@@ -26,28 +30,20 @@
         <button type="button" class="record-conv__retry" @click="refresh">重试</button>
       </p>
 
-      <template v-for="item in items" :key="itemKey(item)">
-        <!-- 系统消息：入参 / 节点 / 出参，同样走气泡 + 代码卡 -->
-        <RecordSystemCard
-          v-if="item.type === 'system'"
-          :item="item"
-          @open-file="onSystemFileOpen"
-        />
-
-        <!-- 人 / AI：与普通会话同一份消息行模板（只读，工具栏仅留复制） -->
-        <AgentMessageRow
-          v-else
-          :message="item.message"
-          :running="running"
-          :deps="messageDeps"
-          :floating-card-id="floatingCard?.card.cardId"
-          @pick="onCardPick"
-          @submit="onCardSubmit"
-          @cancel="onCardCancel"
-          @open-context="openContext"
-          @preview-context="onFilePreview"
-        />
-      </template>
+      <!-- 只渲染问答：执行入参/节点/出参已在记录详情 tab 呈现，不再混进聊天流 -->
+      <AgentMessageRow
+        v-for="item in items"
+        :key="item.message.id"
+        :message="item.message"
+        :running="running"
+        :deps="messageDeps"
+        :floating-card-id="floatingCard?.card.cardId"
+        @pick="onCardPick"
+        @submit="onCardSubmit"
+        @cancel="onCardCancel"
+        @open-context="openContext"
+        @preview-context="onFilePreview"
+      />
 
       <p v-if="truncated" class="record-conv__more">
         消息过多，仅展示最近 200 条；完整过程请到执行记录详情查看。
@@ -96,9 +92,8 @@
  * 数据加载交给 useRecordConversation（timeline + 开场建议），发送/停止/卡片回执复用 useAgentChat。
  */
 import { computed, nextTick, ref, watch } from 'vue';
-import type { AgentCardOption, AgentFileDescriptorVo } from '@/api/databus/agent/types';
+import type { AgentCardOption } from '@/api/databus/agent/types';
 import { DATABUS_CARD_ACTION_CANCEL, DATABUS_CARD_KIND_CHOICE } from '@/constants/databus-common';
-import { fileExtFromMime, fileExtFromName, formatFileSize } from '@/views/databus/components/file-meta';
 import AgentConversationStream from '../AgentConversationStream.vue';
 import AgentMessageRow from '../AgentMessageRow.vue';
 import AgentChatInput from '../AgentChatInput.vue';
@@ -111,8 +106,6 @@ import { agentRefOf, type AgentRefItem } from '../useAgentRefs';
 import type { MessageActionDeps } from '../messageActions';
 import { useAgentChat } from '../useAgentChat';
 import { useRecordConversation } from './useRecordConversation';
-import type { RecordTimelineItem } from './useRecordConversation';
-import RecordSystemCard from './RecordSystemCard.vue';
 
 /** 与普通会话同一个 placeholder，不为记录会话单设机制 */
 const INPUT_PLACEHOLDER = '@ 添加上下文，/ 使用命令和技能';
@@ -127,7 +120,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'open-file', file: AgentFileDescriptorVo): void;
   /** 链路 / 组件 / 连接器引用卡：由宿主决定打开哪个 tab，与普通会话同一个出口 */
   (e: 'ref-open', item: AgentRefItem): void;
   /** 会话附件（图片 / 文档）：交宿主在资源查看里打开，不再新开浏览器标签页 */
@@ -189,38 +181,10 @@ function onChipRemove(key: string) {
 const detailVisible = ref(false);
 const detailItem = ref<AgentContextItem | null>(null);
 const detailAnchor = ref<HTMLElement | null>(null);
-/** 执行记录里的运行文件不是会话上下文：用轻量条目复用同一套浮层，跳转时回传原始描述符 */
-const detailRecordFile = ref<AgentFileDescriptorVo | null>(null);
 
 function openContext(item: AgentContextItem, anchor?: HTMLElement) {
-  detailRecordFile.value = null;
   detailItem.value = item;
   detailAnchor.value = anchor ?? null;
-  detailVisible.value = true;
-}
-
-/** 系统卡里的文件：带锚点时先冒泡看大小/类型，不带锚点（缩略图）直接打开 */
-function onSystemFileOpen(file: AgentFileDescriptorVo, anchor?: HTMLElement) {
-  if (!anchor) {
-    emit('open-file', file);
-    return;
-  }
-  const image = !!file.mimeType?.startsWith('image/');
-  detailRecordFile.value = file;
-  detailItem.value = {
-    id: `rec-file:${file.fileKey}`,
-    kind: 'excerpt',
-    type: image ? 'image' : 'document',
-    title: file.fileName || file.fileKey,
-    preview: [
-      fileExtFromName(file.fileName) || fileExtFromMime(file.mimeType),
-      file.fileSize ? formatFileSize(file.fileSize) : ''
-    ]
-      .filter(Boolean)
-      .join(' · '),
-    fingerprint: `rec-file|${file.fileKey}`
-  };
-  detailAnchor.value = anchor;
   detailVisible.value = true;
 }
 
@@ -228,9 +192,6 @@ const detailJumpLabel = computed(() => {
   const item = detailItem.value;
   if (!item) {
     return '';
-  }
-  if (detailRecordFile.value) {
-    return item.type === 'image' ? '查看原图' : '查看文件';
   }
   if (isResourceContext(item)) {
     return refMeta(item.type).openLabel;
@@ -242,11 +203,6 @@ const detailJumpLabel = computed(() => {
 });
 
 function onDetailJump(text: string) {
-  const file = detailRecordFile.value;
-  if (file) {
-    emit('open-file', file);
-    return;
-  }
   const item = detailItem.value;
   if (!item) {
     return;
@@ -278,22 +234,18 @@ const followUps = computed(() => {
     return [];
   }
   const last = items.value[items.value.length - 1];
-  if (last?.type === 'chat' && last.message.role === 'assistant' && last.message.status !== 'streaming') {
+  if (last && last.message.role === 'assistant' && last.message.status !== 'streaming') {
     const list = last.message.followUps?.length ? last.message.followUps : suggestions.value;
     return list.slice(0, MAX_FOLLOW_UPS);
   }
   // 用户已经开口但还没回答时不抢注意力
-  return items.value.some((it) => it.type === 'chat') ? [] : suggestions.value.slice(0, MAX_FOLLOW_UPS);
+  return items.value.length ? [] : suggestions.value.slice(0, MAX_FOLLOW_UPS);
 });
 
 /** 待选的选择卡：与普通会话一致，从消息流抽出来整块顶替输入区 */
 const floatingCard = computed(() => {
   for (let mi = items.value.length - 1; mi >= 0; mi -= 1) {
-    const item = items.value[mi];
-    if (item.type !== 'chat') {
-      continue;
-    }
-    const segments = item.message.segments;
+    const segments = items.value[mi].message.segments;
     for (let si = segments.length - 1; si >= 0; si -= 1) {
       const seg = segments[si];
       if (seg.kind === 'card' && seg.status === 'pending' && seg.card.kind === DATABUS_CARD_KIND_CHOICE) {
@@ -311,15 +263,10 @@ const awaitingFirstToken = computed(() => {
   }
   const last = items.value[items.value.length - 1];
   return (
-    last?.type === 'chat' &&
-    last.message.role === 'assistant' &&
+    last?.message.role === 'assistant' &&
     !last.message.segments.some((seg) => seg.kind === 'text' && !!seg.text)
   );
 });
-
-function itemKey(item: RecordTimelineItem): string {
-  return item.type === 'system' ? item.id : item.message.id;
-}
 
 /** 新消息进来或刷新完成时贴底：记录会话默认看最新 */
 function toLatest() {
@@ -420,6 +367,23 @@ function onFloatingCancel() {
   height: 100%;
   min-height: 0;
   background: var(--db-bg-elevated);
+}
+
+/* 空态提示：左侧对齐，不再用居中插图，建议 pill 紧跟在下面 */
+.record-conv__welcome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--db-ink-muted, #6e6e73);
+}
+
+.record-conv__welcome-icon {
+  flex: none;
+  font-size: 14px;
+  color: var(--db-blue, #007aff);
 }
 
 .record-conv__system {

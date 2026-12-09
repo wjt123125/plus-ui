@@ -1,11 +1,10 @@
 /**
  * 记录会话的数据接入层（只服务「绑定执行记录」的会话）。
  *
- * 与普通会话的 run 历史加载器并列：这里只调 timeline 接口，输出统一的消息项，
- * 再由 RecordConversationPanel 交给同一套消息渲染原子块。两个加载器互不合并，
- * 但都归一化成「系统项 / 人 / AI」三种展示项。
+ * 执行明细由工作区的记录详情 tab 承载，本会话只承载「围绕这次执行的问答」：
+ * timeline 只装人 / AI 问答，执行事实不重复进入聊天流。
  *
- * 刷新语义：timeline 只重建系统消息与已落库问答；本页刚发出、还没进 timeline 的
+ * 刷新语义：timeline 只重建已落库问答；本页刚发出、还没进 timeline 的
  * 问答留在 useAgentChat 的会话桶里，按 runId 去重后追加，刷新不会覆盖。
  */
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
@@ -15,7 +14,6 @@ import {
 } from '@/api/databus/agent';
 import type {
   AgentConversationTimelineVo,
-  AgentFileDescriptorVo,
   AgentTimelineMessageVo
 } from '@/api/databus/agent/types';
 import type { AgentChatMessage, AgentSegment } from '../useAgentChat';
@@ -30,46 +28,19 @@ const { rememberSession, sessionMessages, sessionRunning } = useAgentChat();
  */
 const suggestionCache = new Map<string, string[]>();
 
-/** 记录会话里的一条系统消息（入参 / 节点 / 出参） */
-export interface RecordSystemItem {
-  type: 'system';
-  /** 稳定 id：exec:{recordId} / exec:{recordId}:node:{nodeId} */
-  id: string;
-  sourceType?: string;
-  sourceId?: string;
-  title?: string;
-  text?: string;
-  files?: AgentFileDescriptorVo[];
-}
-
 /** 记录会话里的一条问答（人 / AI）：直接复用普通会话的消息模型 */
 export interface RecordChatItem {
-  type: 'chat';
   message: AgentChatMessage;
 }
-
-export type RecordTimelineItem = RecordSystemItem | RecordChatItem;
 
 /** 时间线里人/AI 消息的正文转成统一段结构（记录没有思考过程，只有正文） */
 function chatSegments(content?: string): AgentSegment[] {
   return content ? [{ kind: 'text', text: content }] : [];
 }
 
-/** 时间线消息 → 展示项；系统消息保留来源、文件与折叠态 */
-function timelineItem(m: AgentTimelineMessageVo): RecordTimelineItem {
-  if (m.role === 'SYSTEM') {
-    return {
-      type: 'system',
-      id: m.id,
-      sourceType: m.sourceType,
-      sourceId: m.sourceId,
-      title: m.title,
-      text: m.content,
-      files: m.files
-    };
-  }
+/** 时间线消息 → 展示项 */
+function timelineItem(m: AgentTimelineMessageVo): RecordChatItem {
   return {
-    type: 'chat',
     message: {
       id: m.id,
       role: m.role === 'HUMAN' ? 'user' : 'assistant',
@@ -163,10 +134,10 @@ export function useRecordConversation(conversationId: Ref<string> | ComputedRef<
 
   const running = computed(() => !!timeline.value?.running || sessionRunning(conversationId.value));
 
-  /** 统一展示项：timeline 打底，本页新问答按 runId 去重后追加 */
-  const items = computed<RecordTimelineItem[]>(() => {
+  /** 统一展示项：timeline 问答打底，本页新问答按 runId 去重后追加 */
+  const items = computed<RecordChatItem[]>(() => {
     const id = conversationId.value;
-    const result: RecordTimelineItem[] = [];
+    const result: RecordChatItem[] = [];
     const knownRuns = new Set<string>();
     for (const m of timeline.value?.messages ?? []) {
       if (m.runId) {
@@ -181,7 +152,7 @@ export function useRecordConversation(conversationId: Ref<string> | ComputedRef<
       if (m.role === 'system' || (m.runId && knownRuns.has(m.runId))) {
         continue;
       }
-      result.push({ type: 'chat', message: m });
+      result.push({ message: m });
     }
     return result;
   });

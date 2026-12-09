@@ -63,6 +63,10 @@ export function previewCanvasKey(draftId: number | string): string {
 export function previewResultKey(runId: number): string {
   return `preview-result:${runId}`;
 }
+/** 执行记录详情 tab key（同记录单例，雪花 id 用字符串防精度丢失） */
+export function executionRecordKey(recordId: number | string): string {
+  return `execution:record:${recordId}`;
+}
 export function detailKey(code: string): string {
   return `component:detail:${code}`;
 }
@@ -170,12 +174,13 @@ export function useWorkspaceTabs() {
     'model',
     'model-list',
     'ai-model',
-    'ai-model-list',
-    // 记录会话已改由 AI 助手栏承载：旧版持久化的记录 tab 恢复时直接丢弃
-    'execution-record'
+    'ai-model-list'
   ]);
   const restoredTabs = (Array.isArray(store.value.tabs) ? store.value.tabs : [])
     .filter((t) => !LEGACY_TAB_KINDS.has(t.kind as string))
+    // 持久化数据里可能残留没带 recordId 的记录 tab（旧版点记录直接进 AI 栏），恢复时丢弃；
+    // 带 recordId 的记录详情 tab 正常保留
+    .filter((t) => !(t.kind === 'execution-record' && t.recordId == null))
     .map((t) => ({ ...t, dirty: false }));
   wb.tabs.value = restoredTabs;
   wb.activeKey.value = restoredTabs.some((t) => t.key === store.value.activeKey)
@@ -250,6 +255,23 @@ export function useWorkspaceTabs() {
       title,
       code: '',
       previewRunId: runId,
+      dirty: false
+    });
+  }
+
+  /** 打开/聚焦执行记录详情 tab（同记录单例；标题已知时顺手刷新，未知则用兜底标题） */
+  function openExecutionRecord(recordId: number | string, title?: string): string {
+    const key = executionRecordKey(recordId);
+    const existed = wb.tabs.value.find((t) => t.key === key);
+    if (existed && title) {
+      existed.title = title;
+    }
+    return wb.open({
+      key,
+      kind: 'execution-record',
+      title: existed?.title || title || '执行记录',
+      code: '',
+      recordId,
       dirty: false
     });
   }
@@ -804,6 +826,7 @@ export function useWorkspaceTabs() {
     openPreviewCanvas,
     closePreviewCanvas,
     openPreviewResult,
+    openExecutionRecord,
     refreshTitleIfOpen,
     openDetail,
     openMarket,

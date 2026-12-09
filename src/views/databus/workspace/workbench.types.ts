@@ -36,6 +36,9 @@ export type WorkspaceTabKind =
   | 'connection-list'
   | 'connection-form'
   | 'execution-list'
+  // 执行记录详情：列表点行/终端详情打开，按记录 id 单例；
+  // 正文只放结构化执行事实，提问走 AI 栏的附属会话
+  | 'execution-record'
   // 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，同链路单例
   | 'schedule'
   // 手动执行（2026-12-02 由弹窗改 tab）：树右键锁定链路单例，记录页入口为 manual-exec:new
@@ -97,6 +100,8 @@ export interface WorkspaceTab extends WorkbenchTab {
   previewDraftId?: number | string;
   /** preview-result：终端运行行 id（结果本体在内存 useRunConsole，不随 tab 落盘） */
   previewRunId?: number;
+  /** execution-record：执行记录主键（雪花 id 超 2^53，后端可能下发字符串，原样透传） */
+  recordId?: number | string;
   /** market-manage：当前视角（pane 内切视角即回写，随会话落盘 → 刷新恢复现场） */
   marketScope?: MarketScope;
   /** market-publish：来路（返回钮回跳市场/管理 tab；随会话落盘，刷新后回跳目标不丢） */

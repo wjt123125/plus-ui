@@ -245,12 +245,23 @@
             @cancel="requestClose(tab.key)"
             @dirty-change="(dirty: boolean) => emit('dirty-change', tab.key, dirty)"
           />
-          <!-- 管理页 pane（2026-10-20 tab 化，§10 步骤3）：执行记录列表（记录详情改在 AI 栏的记录会话中打开） -->
+          <!-- 执行记录详情：结构化正文；提问走 AI 栏附属会话，tab 内不嵌输入框 -->
+          <ExecutionRecordPane
+            v-else-if="tab.kind === 'execution-record' && tab.recordId != null"
+            :record-id="tab.recordId"
+            :active="tab.key === activeKey"
+            :refresh-token="refreshTokens[tab.key] ?? 0"
+            @rerun="(result: DatabusExecutionResult) => emit('execution-rerun', result)"
+            @open-file="(file: DatabusExecutionFileVo) => emit('open-file', file)"
+            @ask-ai="(id: number | string, title?: string) => emit('open-conversation', id, title)"
+          />
+          <!-- 管理页 pane（2026-10-20 tab 化，§10 步骤3）：执行记录列表（点行打开记录详情 tab） -->
           <ExecutionPane
             v-else-if="tab.kind === 'execution-list'"
             :active="tab.key === activeKey"
             :refresh-token="refreshTokens[tab.key] ?? 0"
             @open="(id: number | string, title?: string) => emit('open-execution', id, title)"
+            @open-conversation="(id: number | string, title?: string) => emit('open-conversation', id, title)"
             @manual-execute="emit('manual-execute')"
           />
           <!-- 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，pane 自取链路状态 -->
@@ -363,6 +374,7 @@ import ComponentReviewPane from './ComponentReviewPane.vue';
 import PreviewResultPane from './PreviewResultPane.vue';
 import ConnectionPane from './ConnectionPane.vue';
 import ExecutionPane from './ExecutionPane.vue';
+import ExecutionRecordPane from './ExecutionRecordPane.vue';
 import SchedulePane from './SchedulePane.vue';
 import ManualExecutePane from './ManualExecutePane.vue';
 import AlertRuleFormPane from './AlertRuleFormPane.vue';
@@ -415,6 +427,8 @@ const TAB_META: Record<WorkspaceTabKind, { icon: string; color: string }> = {
   // 管理页 tab（2026-10-20 扩展，§4.1）；图标一律取自 lucide 子集现有 key（见 useLucideSubset）
   'connection-list': { icon: 'lucide:database', color: '#22B8CF' },
   'connection-form': { icon: 'lucide:file-pen', color: '#2DD288' },
+  // 执行记录详情：gauge 与执行列表 play 区分，同色表示同一执行语义
+  'execution-record': { icon: 'lucide:gauge', color: '#4F8EF7' },
   'execution-list': { icon: 'lucide:play', color: '#4F8EF7' },
   // 定时调度（2026-12-02 由树右键弹窗改 tab）：alarm-clock＝按 cron 定时触发的语义
   schedule: { icon: 'lucide:alarm-clock', color: '#A371F7' },
@@ -503,8 +517,12 @@ const emit = defineEmits<{
   /** 新建向导：保存回报宿主派发后续动作（开画布/刷树/刷列表，向导 tab 保留）；切段确认后同步 tab.filetype */
   (e: 'create-saved', tab: WorkspaceTab, payload: CreateSavedPayload): void;
   (e: 'create-filetype', tab: WorkspaceTab, filetype: CreateFileType): void;
-  /** 执行记录：列表点「查看记录」在 AI 栏打开记录会话（宿主顺带刷新列表 tab） */
+  /** 执行记录：列表点行 / 终端详情打开结构化记录详情 tab */
   (e: 'open-execution', recordId: number | string, title?: string): void;
+  /** 执行记录详情「问 AI」：宿主在 AI 栏打开绑定该记录的会话 */
+  (e: 'open-conversation', recordId: number | string, title?: string): void;
+  /** 执行记录详情「重跑」：宿主开新记录 tab 并刷新执行列表 */
+  (e: 'execution-rerun', result: DatabusExecutionResult): void;
   /** 执行记录页「手动执行」入口：宿主开 manual-exec:new tab（不再弹窗） */
   (e: 'manual-execute'): void;
   /** 手动执行 tab 执行完成：宿主写运行终端并刷新执行列表 tab */
@@ -616,6 +634,8 @@ const tabMenu = reactive({ visible: false, x: 0, y: 0, key: '', index: 0, kind: 
 const STANDALONE_KINDS: WorkspaceTabKind[] = [
   'connection-list',
   'execution-list',
+  // 记录详情裸页 /databus/standalone/execution/:id，便于单独放大排查
+  'execution-record',
   'monitor-overview',
   // 详情页也提供裸页（?tab= 保留当前域），便于单独放大/上大屏
   'monitor-detail',

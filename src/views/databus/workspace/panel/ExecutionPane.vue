@@ -2,7 +2,7 @@
   执行记录 pane（列表 + 记录两视图，2026-10-20 管理页 tab 化，databus-workspace-tabs.md §10 步骤3）。
   同一组件既是工作台 execution-list tab 的内容，也是路由瘦壳（execution/index.vue）的内核，故：
     - embedded=true（路由页宿主）：列表↔记录由 pane 内部 activeRecordId 切换，记录视图带「返回列表」
-    - embedded=false（工作台 tab 宿主）：只渲染列表；点行统一 emit('open')，由宿主在 AI 栏打开记录会话
+    - embedded=false（工作台 tab 宿主）：只渲染列表；点行统一 emit('open')，由宿主打开记录详情 tab
   红线：无路由依赖、不 import Layout、不自行 router.push；动作一律 emit 上抛。
   列表视图整体平移自原 execution/index.vue；限宽居中骨架统一用全局 .db-pane-inner（2026-10-31 收敛，勿再自写 max-width）。
 -->
@@ -167,7 +167,14 @@
                           class="db-menu-item is-primary"
                           command="detail"
                         >
-                          <el-icon><View /></el-icon><span>打开会话</span>
+                          <el-icon><View /></el-icon><span>查看详情</span>
+                        </el-dropdown-item>
+                        <el-dropdown-item
+                          v-hasPermi="['databus:execution:query']"
+                          class="db-menu-item"
+                          command="ask-ai"
+                        >
+                          <el-icon><ChatDotRound /></el-icon><span>AI 分析</span>
                         </el-dropdown-item>
                         <el-dropdown-item
                           v-hasPermi="['databus:execution:execute']"
@@ -217,8 +224,10 @@
         :record-id="viewRecordId"
         :active="active"
         :refresh-token="refreshToken"
+        :chat-enabled="!embedded"
         @rerun="handleRerunResult"
-        @open-file="(file: DatabusExecutionFileVo) => emit('open-file', file)"
+        @open-file="handleOpenFile"
+        @ask-ai="(id: number | string, title?: string) => emit('open-conversation', id, title)"
       />
     </div>
 
@@ -227,9 +236,10 @@
 </template>
 
 <script setup lang="ts" name="ExecutionPane">
-import { ArrowLeft, Delete, RefreshRight, VideoPlay, View } from '@element-plus/icons-vue';
+import { ArrowLeft, ChatDotRound, Delete, RefreshRight, VideoPlay, View } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { cleanupExecution, listExecution, rerunExecution } from '@/api/databus/execution';
+import { buildDatabusFileContentUrl } from '@/api/databus/file';
 import type {
   DatabusExecutionFileVo,
   DatabusExecutionQuery,
@@ -258,8 +268,10 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  /** 非 embedded：打开（或聚焦）一条执行记录 tab */
+  /** 非 embedded：打开（或聚焦）一条执行记录详情 tab */
   (e: 'open', recordId: number | string, title?: string): void;
+  /** 非 embedded：打开绑定这条记录的 AI 会话 */
+  (e: 'open-conversation', recordId: number | string, title?: string): void;
   /** 非 embedded：请求宿主刷新执行列表 tab */
   (e: 'refresh'): void;
   /** 非 embedded：打开「手动执行」tab（不再弹窗）；embedded 独立窗口无 tab 容器，仍走本地弹窗 */
@@ -370,12 +382,21 @@ const getList = async () => {
 const refreshList = () => (props.embedded ? getList() : emit('refresh'));
 
 /** 打开（或聚焦）一条记录：embedded 切内部记录视图，否则上抛开新 tab */
-const openRecord = (id: number | string) => {
+const openRecord = (id: number | string, title?: string) => {
   if (props.embedded) {
     activeRecordId.value = id;
     return;
   }
-  emit('open', id);
+  emit('open', id, title);
+};
+
+/** 记录里的运行文件：工作台上抛宿主开预览 tab；独立页没有 tab 容器，直接新窗口打开 */
+const handleOpenFile = (file: DatabusExecutionFileVo) => {
+  if (props.embedded) {
+    window.open(buildDatabusFileContentUrl(file.fileId), '_blank');
+    return;
+  }
+  emit('open-file', file);
 };
 
 /** 记录视图「返回列表」（仅 embedded 需要） */
@@ -458,9 +479,9 @@ const handleExecuted = async (result: DatabusExecutionResult) => {
   }
 };
 
-/** 列表行/打开会话入口 */
+/** 列表行：行点击与「查看详情」都打开记录详情 tab */
 const openDetail = (row: DatabusExecutionVo) => {
-  openRecord(row.id);
+  openRecord(row.id, `执行记录 · #${row.chainCode}`);
 };
 
 /** 列表行内重跑：就地气泡确认 → 调接口 → 打开新记录 */
@@ -499,9 +520,15 @@ const statusLabel = (status: string) => {
 /** 触发来源展示名（未知来源原样透出，避免历史数据被吞） */
 const triggerLabel = (source: string) => TRIGGER_LABELS[source] ?? source;
 
-/** 行尾「更多」菜单：打开会话是行点击的等价入口，重跑走就地气泡确认 */
+/** 行尾「更多」菜单：详情与 AI 分析是两条独立入口，重跑走就地气泡确认 */
 const onRowCommand = (row: DatabusExecutionVo, cmd: string) => {
-  if (cmd === 'detail') openDetail(row);
+  if (cmd === 'detail') {
+    openDetail(row);
+    return;
+  }
+  if (cmd === 'ask-ai') {
+    emit('open-conversation', row.id, `执行记录 · #${row.chainCode}`);
+  }
 };
 
 const formatTime = (t?: string | null) => {

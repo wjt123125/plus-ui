@@ -327,33 +327,33 @@ export interface AgentFileDescriptorVo {
   direction?: string;
 }
 
-/** 统一会话时间线里的一条消息（SYSTEM / HUMAN / AI） */
+/** 记录会话时间线里的一条消息（HUMAN / AI） */
 export interface AgentTimelineMessageVo {
-  /** 稳定消息 id：exec:{recordId} / exec:{recordId}:node:{nodeId} / exec:{recordId}:output / run:{runId} */
+  /** 稳定消息 id：run:{runId} / run:{runId}:ai */
   id: string;
-  /** 发言者：SYSTEM / HUMAN / AI */
-  role: 'SYSTEM' | 'HUMAN' | 'AI';
-  /** 系统消息来源：EXECUTION_INPUT / EXECUTION_NODE / EXECUTION_OUTPUT；人和 AI 消息为 RUN */
+  /** 发言者：HUMAN / AI */
+  role: 'HUMAN' | 'AI';
+  /** 消息来源，固定为 RUN */
   sourceType?: string;
-  /** 来源 id：记录 id 或节点 id */
+  /** 来源 id：run id */
   sourceId?: string;
-  /** 来源标题：如「执行入参」「节点 tag」「执行出参」 */
+  /** 发言者标题：我 / AI */
   title?: string;
-  /** 文本内容（系统消息为脱敏后的 JSON 片段） */
+  /** 脱敏后的文本内容 */
   content?: string;
-  /** 关联文件（执行文件 / 会话附件），统一描述 */
+  /** 关联文件（会话附件），统一描述 */
   files?: AgentFileDescriptorVo[];
-  /** 是否默认折叠（节点明细默认折叠） */
+  /** 是否默认折叠 */
   collapsed?: boolean;
-  /** 状态：系统消息取节点/记录状态；人和 AI 消息取 run 状态 */
+  /** 消息对应的 run 状态 */
   status?: string;
-  /** 产生该消息的 run id（人和 AI 消息有值） */
+  /** 产生该消息的 run id */
   runId?: string;
   /** 时间 */
   createTime?: string;
 }
 
-/** 记录会话时间线：系统消息 + 提问 + AI 回答合并成一条有序列表 */
+/** 记录会话时间线：提问 + AI 回答合并成一条有序列表，执行事实由记录详情界面承载 */
 export interface AgentConversationTimelineVo {
   conversationId: string;
   /** 会话类型：AI / RECORD */
@@ -366,14 +366,10 @@ export interface AgentConversationTimelineVo {
   title?: string;
   /** 是否有运行中的 run */
   running?: boolean;
-  /** 记录开始时间（运行中状态条用） */
-  startTime?: string;
   /** 是否因条数上限被截断 */
   truncated?: boolean;
   /** 绑定记录是否已被清理 */
   recordMissing?: boolean;
-  /** 是否采集了过程明细（false=基础档，未采集过程） */
-  processCollected?: boolean;
   /** 有序消息 */
   messages?: AgentTimelineMessageVo[];
 }
