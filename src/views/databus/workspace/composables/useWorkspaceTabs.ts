@@ -98,13 +98,6 @@ export function connectionFormKey(id: number | 'new'): string {
 export function scheduleKey(chainId: number | string): string {
   return `schedule:${chainId}`;
 }
-/**
- * 手动执行 tab key（2026-12-02 由弹窗改 tab）：
- * 锁定链路的树右键入口按链单例；记录页「手动执行」不带链，用 new 全局单例。
- */
-export function manualExecKey(chainId?: number | string): string {
-  return chainId == null ? 'manual-exec:new' : `manual-exec:${chainId}`;
-}
 /** 告警规则表单 tab key（同规则单例；新增用 new） */
 export function alertRuleFormKey(ruleId?: number | string): string {
   return ruleId == null || ruleId === '' ? 'alert-rule-form:new' : `alert-rule-form:${ruleId}`;
@@ -174,7 +167,9 @@ export function useWorkspaceTabs() {
     'model',
     'model-list',
     'ai-model',
-    'ai-model-list'
+    'ai-model-list',
+    // 手动执行已收口到画布运行（发布即执行），旧会话里残留的 manual-exec tab 恢复时剔除
+    'manual-exec'
   ]);
   const restoredTabs = (Array.isArray(store.value.tabs) ? store.value.tabs : [])
     .filter((t) => !LEGACY_TAB_KINDS.has(t.kind as string))
@@ -554,21 +549,6 @@ export function useWorkspaceTabs() {
   }
 
   /**
-   * 打开/聚焦手动执行 tab（kind manual-exec）。
-   * 带 chainId＝树右键锁链单例；不带＝记录页入口（manual-exec:new 全局单例，现场选链）。
-   */
-  function openManualExec(chainId?: number | string, title?: string): string {
-    return wb.open({
-      key: manualExecKey(chainId),
-      kind: 'manual-exec',
-      title: title ? `手动执行 · ${title}` : '手动执行',
-      code: '',
-      chainId,
-      dirty: false
-    });
-  }
-
-  /**
    * 打开/聚焦告警规则表单 tab（kind alert-rule-form，同规则单例）。
    * 不带 id＝新增（alert-rule-form:new）；编辑态聚焦时顺手刷新标题。pane 自取详情回显。
    */
@@ -844,7 +824,6 @@ export function useWorkspaceTabs() {
     openConnectionForm,
     openExecutionList,
     openSchedule,
-    openManualExec,
     openAlertRuleForm,
     openAlertRules,
     openMonitorOverview,

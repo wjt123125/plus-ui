@@ -143,6 +143,9 @@ import { useChainOptions } from './composables/useChainOptions';
 import { useRunConsole } from '@/views/databus/workbench/composables/useRunConsole';
 import { useWorkspaceTerminal } from '@/views/databus/workspace/composables/useWorkspaceTerminal';
 import { DATABUS_CHAIN_DEF_TYPE } from '@/constants/databus-chain';
+import { CHAIN_STATUS } from '@/constants/databus';
+import { checkPermi } from '@/utils/permission';
+import type { DatabusExecutionResult } from '@/api/databus/execution/types';
 import { DATABUS_TEMPLATE_FLAG_NO } from '@/constants/databus-common';
 
 defineOptions({ name: 'ChainCanvasPane' });
@@ -389,6 +392,7 @@ const {
   editingId,
   chainId,
   chainName,
+  chainStatus,
   chainOwner,
   chainSaving,
   loadedUpdateTime,
@@ -419,6 +423,18 @@ const {
 const isReadonly = computed(
   () => props.readonly === true || (chainOwner.value != null && chainOwner.value !== useUserStore().userId)
 );
+
+/**
+ * 已发布链路 → 运行走正式执行（跑已发布版本、落执行记录）；
+ * 未发布 / 无执行权限 / 独立编辑器窗口 → 仍跑当前画布、不落库。
+ * 用户只看到同一个「运行」入口，模式判断只收在这一处，界面不体现。
+ */
+const publishedChainId = computed<number | string | null>(() => {
+  if (props.host !== 'workbench' || isPreview.value || isReadonly.value) return null;
+  if (chainStatus.value !== CHAIN_STATUS.ENABLED) return null;
+  if (!checkPermi(['databus:execution:execute'])) return null;
+  return editingId.value;
+});
 
 // ── tab 脏圆点信号（上报工作台 tab 壳，editor 宿主无人接听、无副作用） ──
 // 不用 useFlowHistory.isDirty()：它是普通函数非响应式，且语义是「防抖窗口内
@@ -491,17 +507,29 @@ function onPreviewResult(payload: PreviewRunPayload) {
   const steps = payload.result.steps ?? [];
   const costMs = steps.reduce((sum, s) => sum + (s.timeSpent ?? 0), 0);
   runConsole.appendPreview({
-    title: previewRunTitle.value || chainName.value || '试运行',
+    title: previewRunTitle.value || chainName.value || '运行',
     code: previewRunCode.value || chainId.value || '',
     chainId: editingId.value ?? undefined,
     level: payload.result.success ? 'success' : 'error',
-    text: payload.result.success ? '' : payload.result.errorMessage || payload.result.message || '试运行失败',
+    text: payload.result.success ? '' : payload.result.errorMessage || payload.result.message || '运行失败',
     costMs: costMs || null,
     result: payload.result,
     titleByTag: payload.titleByTag,
     requestJson: payload.requestJson
   });
   // 终端可能已开在别的流（watch 只在 open 由 false→true 时切）
+  switchTab('run');
+}
+
+/** 正式执行结果：落一条链路运行记录到终端（行尾可跳执行详情） */
+function onChainResult(result: DatabusExecutionResult) {
+  runConsole.appendChain({
+    code: chainId.value || result.chainId || '',
+    level: result.success ? 'success' : 'error',
+    text: result.success ? '' : result.message || '执行失败',
+    costMs: result.costTime ?? null,
+    recordId: result.recordId ?? null
+  });
   switchTab('run');
 }
 
@@ -521,6 +549,8 @@ const {
   ensureCanvasHasNodes,
   ensureDataSpacesValid,
   draftComponentId: computed(() => props.previewDraftId),
+  publishedChainId,
+  onChainResult,
   onResult: props.host === 'workbench' ? onPreviewResult : undefined
 });
 
@@ -555,9 +585,26 @@ async function syncIfStale() {
   }
 }
 
-/** 试运行前先对齐版本，避免拿漏推送的旧结构跑出假失败 */
+/** 发布/下线在资源树完成，常驻画布的状态会滞后；运行前补查一次，避免刚发布却仍走试运行 */
+async function refreshChainStatusIfStale() {
+  const id = editingId.value;
+  if (id == null || isPreview.value || chainStatus.value === CHAIN_STATUS.ENABLED) {
+    return;
+  }
+  try {
+    const { data } = await getChain(id);
+    chainStatus.value = data.status ?? chainStatus.value;
+  } catch {
+    // 状态补查失败不阻断运行：按本地状态继续
+  }
+}
+
+/** 运行前先对齐版本，避免拿漏推送的旧结构跑出假失败；已发布链路跑库里的版本，无需对齐画布 */
 async function handlePreviewExecute() {
-  await syncIfStale();
+  await refreshChainStatusIfStale();
+  if (publishedChainId.value == null) {
+    await syncIfStale();
+  }
   await runPreview();
 }
 

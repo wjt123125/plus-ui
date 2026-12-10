@@ -1,7 +1,7 @@
-<!-- 试运行浮钮：右上浮层唯一的主操作（IDE 化去顶栏后，保存走 Ctrl+S/右键菜单，不设按钮） -->
+<!-- 运行浮钮：右上浮层唯一的主操作（IDE 化去顶栏后，保存走 Ctrl+S/右键菜单，不设按钮） -->
 <template>
   <el-tooltip
-    content="试运行"
+    content="运行"
     placement="bottom"
     :disabled="act.previewVisible.value"
   >

@@ -262,7 +262,6 @@
             :refresh-token="refreshTokens[tab.key] ?? 0"
             @open="(id: number | string, title?: string) => emit('open-execution', id, title)"
             @open-conversation="(id: number | string, title?: string) => emit('open-conversation', id, title)"
-            @manual-execute="emit('manual-execute')"
           />
           <!-- 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，pane 自取链路状态 -->
           <SchedulePane
@@ -270,13 +269,6 @@
             :chain-id="tab.chainId"
             :refresh-token="refreshTokens[tab.key] ?? 0"
             @dirty-change="(dirty: boolean) => emit('dirty-change', tab.key, dirty)"
-          />
-          <!-- 手动执行（2026-12-02 由弹窗改 tab）：树右键锁链 / 记录页入口现场选链 -->
-          <ManualExecutePane
-            v-else-if="tab.kind === 'manual-exec'"
-            :chain-id="tab.chainId"
-            @dirty-change="(dirty: boolean) => emit('dirty-change', tab.key, dirty)"
-            @executed="(result: DatabusExecutionResult, code: string) => emit('manual-executed', result, code)"
           />
           <!-- 告警规则表单（kind=alert-rule-form）：新增/编辑各开表单 tab -->
           <AlertRuleFormPane
@@ -376,7 +368,6 @@ import ConnectionPane from './ConnectionPane.vue';
 import ExecutionPane from './ExecutionPane.vue';
 import ExecutionRecordPane from './ExecutionRecordPane.vue';
 import SchedulePane from './SchedulePane.vue';
-import ManualExecutePane from './ManualExecutePane.vue';
 import AlertRuleFormPane from './AlertRuleFormPane.vue';
 import AlertRulePane from './AlertRulePane.vue';
 import MonitorPane from './MonitorPane.vue';
@@ -432,8 +423,6 @@ const TAB_META: Record<WorkspaceTabKind, { icon: string; color: string }> = {
   'execution-list': { icon: 'lucide:play', color: '#4F8EF7' },
   // 定时调度（2026-12-02 由树右键弹窗改 tab）：alarm-clock＝按 cron 定时触发的语义
   schedule: { icon: 'lucide:alarm-clock', color: '#A371F7' },
-  // 手动执行（2026-12-02 由弹窗改 tab）：play 与执行语义一致
-  'manual-exec': { icon: 'lucide:play', color: '#A371F7' },
   // 告警规则表单：与告警记录同色系，circle-alert＝规则语义
   'alert-rule-form': { icon: 'lucide:circle-alert', color: '#FF8A5B' },
   // 告警规则列表：bell 与 launcher 入口同图标同色
@@ -523,10 +512,6 @@ const emit = defineEmits<{
   (e: 'open-conversation', recordId: number | string, title?: string): void;
   /** 执行记录详情「重跑」：宿主开新记录 tab 并刷新执行列表 */
   (e: 'execution-rerun', result: DatabusExecutionResult): void;
-  /** 执行记录页「手动执行」入口：宿主开 manual-exec:new tab（不再弹窗） */
-  (e: 'manual-execute'): void;
-  /** 手动执行 tab 执行完成：宿主写运行终端并刷新执行列表 tab */
-  (e: 'manual-executed', result: DatabusExecutionResult, chainCode: string): void;
   /** 执行记录里点「查看文件/查看原图」：宿主开运行文件预览 tab */
   (e: 'open-file', file: DatabusExecutionFileVo): void;
   /** 告警规则新增/编辑：宿主开 alert-rule-form tab（不带 id＝新增） */

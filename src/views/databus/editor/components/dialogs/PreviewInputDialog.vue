@@ -1,7 +1,7 @@
 <!--
-  试运行入参：锚定右上「试运行」浮钮的冒泡卡片，不再用居中模态对话框。
+  运行入参：锚定右上「运行」浮钮的冒泡卡片，不再用居中模态对话框。
   内容仍是 AI 助手式输入坞（FileInputFields flat）：附件卡在上、整份请求 JSON 在下。
-  显隐只由右上试运行浮钮切换（或 ESC），失焦不自动关闭，避免写一半被丢掉。
+  显隐只由右上运行浮钮切换（或 ESC），失焦不自动关闭，避免写一半被丢掉。
 -->
 <template>
   <el-popover
@@ -27,8 +27,8 @@
             type="button"
             class="pv-pop__send"
             :class="{ 'is-running': loading }"
-            :title="loading ? '执行中' : '试运行'"
-            :aria-label="loading ? '执行中' : '试运行'"
+            :title="loading ? '执行中' : '运行'"
+            :aria-label="loading ? '执行中' : '运行'"
             @click="emit('execute')"
           >
             <SvgIcon

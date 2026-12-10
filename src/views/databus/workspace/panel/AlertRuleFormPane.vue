@@ -222,7 +222,7 @@
                   {{ jsonEditVisible ? '收起' : 'JSON' }}
                 </el-button>
               </div>
-              <!-- JSON 导入视图：表单是唯一真值源，此处仅作粘贴/批量编辑的导入视图（ManualExecuteDialog 同款编辑器） -->
+              <!-- JSON 导入视图：表单是唯一真值源，此处仅作粘贴/批量编辑的导入视图 -->
               <template v-if="jsonEditVisible">
                 <JsonCodeEditor
                   v-model="jsonParamsText"

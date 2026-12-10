@@ -4,14 +4,17 @@ import { ElMessage } from 'element-plus';
 import { previewRun as previewRunApi } from '@/api/databus/el';
 import type { NodeStep, PreviewRunVo } from '@/api/databus/el/types';
 import type { ChainInputParam } from '@/api/databus/chain/types';
+import { executeChain } from '@/api/databus/execution';
+import type { DatabusExecutionResult } from '@/api/databus/execution/types';
 import { buildDefaultsJson, getPathValue } from '../input-params';
 import { getDef } from '../cmp-defs';
 import type { ElNode, ElTreeModel } from './useElTreeModel';
 
 /**
- * 试运行：生成 EL → 校验 → 真执行，结果只回前端、不落库。
- * 持有：入参浮层与结果弹窗的显隐/执行态、必填即时拦截、结果步骤的标题推断。
- * 结果 banner / 上下文快照等纯展示派生由 PreviewResultBody 内部计算。
+ * 运行入口：按当前画布生成 EL → 校验 → 执行。
+ * - 链路未发布：走试运行，结果只回前端、不落库；
+ * - 链路已发布：走正式执行，按链路档位落一条执行记录。
+ * 两种模式对用户是同一个按钮，不额外区分；分支只在这里按链路状态收一处。
  */
 export interface PreviewRunPayload {
   result: PreviewRunVo;
@@ -28,13 +31,25 @@ export interface PreviewRunStore {
   ensureDataSpacesValid: () => boolean;
   /** 草稿预览链路：草稿行主键，随请求下发（后端临时注册、跑完摘除） */
   draftComponentId?: Ref<number | string | null>;
+  /** 已发布链路 id：有值时走正式执行（落记录），为空时走画布试运行 */
+  publishedChainId?: Ref<number | string | null>;
+  /** 正式执行结果落点（宿主写入运行终端/结果 tab） */
+  onChainResult?: (result: DatabusExecutionResult, requestJson: string) => void;
   /** 结果落点：工作台宿主交终端 + 结果 tab；不传则保留结果弹窗（独立编辑器窗口无终端） */
   onResult?: (payload: PreviewRunPayload) => void;
 }
 
 export function usePreviewRun(store: PreviewRunStore) {
-  const { treeModel, inputParams, ensureCanvasHasNodes, ensureDataSpacesValid, draftComponentId, onResult } =
-    store;
+  const {
+    treeModel,
+    inputParams,
+    ensureCanvasHasNodes,
+    ensureDataSpacesValid,
+    draftComponentId,
+    publishedChainId,
+    onChainResult,
+    onResult
+  } = store;
 
   const previewVisible = ref(false);
   const previewRunning = ref(false);
@@ -81,8 +96,29 @@ export function usePreviewRun(store: PreviewRunStore) {
       // 文件类入参空着时，用户看不懂 JsonPath：直说「上传文件」
       const isFile = missing.type === 'file' || missing.type === 'files';
       ElMessage.error(
-        isFile ? '请先上传必填文件，再点试运行' : `缺少必填入参：${missing.path}`
+        isFile ? '请先上传必填文件，再点运行' : `缺少必填入参：${missing.path}`
       );
+      return;
+    }
+
+    // 已发布链路走正式执行：跑已发布版本、按档位落记录；未发布仍跑当前画布、不落库
+    const publishedId = publishedChainId?.value ?? null;
+    if (publishedId != null) {
+      previewRunning.value = true;
+      try {
+        const { data } = await executeChain({
+          chainId: publishedId,
+          requestJson: previewRequest.value
+        });
+        previewVisible.value = false;
+        if (!data) {
+          ElMessage.error('执行接口无返回');
+          return;
+        }
+        onChainResult?.(data, previewRequest.value);
+      } finally {
+        previewRunning.value = false;
+      }
       return;
     }
 
@@ -105,7 +141,7 @@ export function usePreviewRun(store: PreviewRunStore) {
       });
       previewVisible.value = false;
       if (!data) {
-        ElMessage.error('试运行接口无返回');
+        ElMessage.error('运行接口无返回');
         return;
       }
       if (onResult) {

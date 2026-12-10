@@ -333,6 +333,11 @@
   color: var(--el-color-warning);
 }
 
+.db-menu-popper .db-menu-item.is-info .svg-icon,
+.db-menu-popper .db-menu-item.is-info .el-icon {
+  color: var(--el-color-info);
+}
+
 .db-menu-popper .el-dropdown-menu__item.is-danger,
 .db-menu-popper .el-dropdown-menu__item.is-danger:hover,
 .db-menu-popper .el-dropdown-menu__item.is-danger:focus {

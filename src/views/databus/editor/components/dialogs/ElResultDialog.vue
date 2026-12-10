@@ -14,7 +14,7 @@
       </el-descriptions-item>
     </el-descriptions>
     <template #footer>
-      <span class="el-result-dialog__hint">当前仅生成 EL 表达式，链路尚未落库；可点「试运行」按 EL 真跑一次。</span>
+      <span class="el-result-dialog__hint">当前仅生成 EL 表达式，链路尚未落库；可点「运行」按 EL 真跑一次。</span>
       <el-button type="primary" @click="emit('update:visible', false)">知道了</el-button>
     </template>
   </el-dialog>

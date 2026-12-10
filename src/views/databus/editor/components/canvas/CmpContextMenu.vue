@@ -68,7 +68,7 @@
           <span class="cmp-ctx-menu__shortcut">Ctrl+S</span>
         </li>
         <li class="cmp-ctx-menu__item" @click="onPreview">
-          <el-icon><VideoPlay /></el-icon><span>试运行</span>
+          <el-icon><VideoPlay /></el-icon><span>运行</span>
         </li>
         <li class="cmp-ctx-menu__item" @click="onInputParams">
           <el-icon><Operation /></el-icon><span>入参登记</span>

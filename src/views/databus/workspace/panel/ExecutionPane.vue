@@ -35,14 +35,6 @@
                   <span>{{ cleaning ? '清理中…' : '清理过期记录' }}</span>
                 </button>
               </DbConfirmBubble>
-              <button
-                v-hasPermi="['databus:execution:execute']"
-                class="add-btn"
-                @click="handleManualExecute"
-              >
-                <el-icon><VideoPlay /></el-icon>
-                <span>手动执行</span>
-              </button>
             </div>
           </div>
 
@@ -113,7 +105,7 @@
             </div>
             <el-empty
               v-else-if="recordList.length === 0"
-              description="暂无执行记录（手动执行一条已发布链路产生首条记录）"
+              description="暂无执行记录"
               :image-size="80"
             />
             <ul v-else class="db-list">
@@ -145,7 +137,7 @@
                     </div>
                   </div>
                 </div>
-                <!-- ops 区阻断冒泡：行点击=打开会话；打开会话/重跑收进「更多」，危险语义的重跑仍就地确认 -->
+                <!-- ops 区阻断冒泡：行点击=打开详情；执行/AI 分析/重跑收进「更多」（执行=默认入参跑一次，重跑=历史入参重跑） -->
                 <div class="db-row__ops" @click.stop>
                   <el-dropdown
                     trigger="click"
@@ -163,22 +155,22 @@
                     <template #dropdown>
                       <el-dropdown-menu>
                         <el-dropdown-item
-                          v-hasPermi="['databus:execution:query']"
-                          class="db-menu-item is-primary"
-                          command="detail"
+                          v-hasPermi="['databus:execution:execute']"
+                          class="db-menu-item is-success"
+                          command="execute"
                         >
-                          <el-icon><View /></el-icon><span>查看详情</span>
+                          <el-icon><VideoPlay /></el-icon><span>执行</span>
                         </el-dropdown-item>
                         <el-dropdown-item
                           v-hasPermi="['databus:execution:query']"
-                          class="db-menu-item"
+                          class="db-menu-item is-info"
                           command="ask-ai"
                         >
                           <el-icon><ChatDotRound /></el-icon><span>AI 分析</span>
                         </el-dropdown-item>
                         <el-dropdown-item
                           v-hasPermi="['databus:execution:execute']"
-                          class="db-menu-item is-success"
+                          class="db-menu-item is-warning"
                           @click.prevent
                         >
                           <DbConfirmBubble
@@ -230,15 +222,15 @@
         @ask-ai="(id: number | string, title?: string) => emit('open-conversation', id, title)"
       />
     </div>
-
-    <ManualExecuteDialog v-model:visible="executeDialogVisible" @executed="handleExecuted" />
   </div>
 </template>
 
 <script setup lang="ts" name="ExecutionPane">
-import { ArrowLeft, ChatDotRound, Delete, RefreshRight, VideoPlay, View } from '@element-plus/icons-vue';
+import { ArrowLeft, ChatDotRound, Delete, RefreshRight, VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
-import { cleanupExecution, listExecution, rerunExecution } from '@/api/databus/execution';
+import { cleanupExecution, executeChain, listExecution, rerunExecution } from '@/api/databus/execution';
+import { getChain } from '@/api/databus/chain';
+import { buildDefaultsJson } from '@/views/databus/editor/input-params';
 import { buildDatabusFileContentUrl } from '@/api/databus/file';
 import type {
   DatabusExecutionFileVo,
@@ -249,7 +241,6 @@ import type {
 } from '@/api/databus/execution/types';
 import { useChainOptions } from '@/views/databus/editor/composables/useChainOptions';
 import { useLoading } from '@/hooks/async/useLoading';
-import ManualExecuteDialog from '@/views/databus/execution/ManualExecuteDialog.vue';
 import ExecutionRecordBody from './ExecutionRecordBody.vue';
 import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
 import StatusDot from '@/views/databus/workspace/components/StatusDot.vue';
@@ -274,8 +265,6 @@ const emit = defineEmits<{
   (e: 'open-conversation', recordId: number | string, title?: string): void;
   /** 非 embedded：请求宿主刷新执行列表 tab */
   (e: 'refresh'): void;
-  /** 非 embedded：打开「手动执行」tab（不再弹窗）；embedded 独立窗口无 tab 容器，仍走本地弹窗 */
-  (e: 'manual-execute'): void;
   /** 非 embedded：执行记录里点了「查看文件」，宿主开运行文件预览 tab */
   (e: 'open-file', file: DatabusExecutionFileVo): void;
 }>();
@@ -357,8 +346,6 @@ const queryParams = ref<DatabusExecutionQuery>({
   endTime: undefined
 });
 
-const executeDialogVisible = ref(false);
-
 /**
  * 链路建议：共享 useChainOptions 数据通道（与编辑器切换器/CHAIN 引用选择器同源缓存）。
  * 不按状态过滤、含模板——历史记录里的链路此刻可能已下线/草稿/转模板，仍要能选到精确编码。
@@ -436,18 +423,6 @@ const handleChainChange = (val: string | undefined) => {
   handleQuery();
 };
 
-/**
- * 手动执行入口：工作台 tab 宿主上抛开 manual-exec:new tab；
- * 独立窗口（embedded）没有 tab 容器，保留弹窗作为兜底。
- */
-const handleManualExecute = () => {
-  if (props.embedded) {
-    executeDialogVisible.value = true;
-    return;
-  }
-  emit('manual-execute');
-};
-
 /** 保留期清理：就地气泡确认后调手动端点（与凌晨定时任务同入口），报删除行数并刷新 */
 const cleaning = ref(false);
 
@@ -466,19 +441,6 @@ const handleCleanup = async () => {
   }
 };
 
-/** 手动执行完成：提示成败 + 刷新列表；有 recordId 直接打开新记录 */
-const handleExecuted = async (result: DatabusExecutionResult) => {
-  if (result.success) {
-    ElMessage.success(`执行成功，耗时 ${formatDuration(result.costTime)}`);
-  } else {
-    ElMessage.error(`执行失败：${result.message || '未知错误'}`);
-  }
-  await refreshList();
-  if (result.recordId) {
-    openRecord(result.recordId);
-  }
-};
-
 /** 列表行：行点击与「查看详情」都打开记录详情 tab */
 const openDetail = (row: DatabusExecutionVo) => {
   openRecord(row.id, `执行记录 · #${row.chainCode}`);
@@ -490,17 +452,36 @@ const handleRerunRow = async (row: DatabusExecutionVo) => {
   await handleRerunResult(res.data);
 };
 
-/** 记录视图内重跑完成：提示 + 刷新列表 + 切到新记录 */
-const handleRerunResult = async (result: DatabusExecutionResult) => {
+/** 执行/重跑共用收尾：提示成败 + 刷新列表 + 打开新记录 */
+const handleRunResult = async (result: DatabusExecutionResult, action: string) => {
   if (result.success) {
-    ElMessage.success(`重跑成功，耗时 ${formatDuration(result.costTime)}`);
+    ElMessage.success(`${action}成功，耗时 ${formatDuration(result.costTime)}`);
   } else {
-    ElMessage.error(`重跑失败：${result.message || '未知错误'}`);
+    ElMessage.error(`${action}失败：${result.message || '未知错误'}`);
   }
   await refreshList();
   if (result.recordId) {
     openRecord(result.recordId);
   }
+};
+
+/** 记录视图内重跑完成：提示 + 刷新列表 + 切到新记录 */
+const handleRerunResult = async (result: DatabusExecutionResult) => {
+  await handleRunResult(result, '重跑');
+};
+
+/** 列表行内执行：按链路登记的默认入参直接跑一次（重跑在「更多」里，用历史入参） */
+const handleExecuteRow = async (row: DatabusExecutionVo) => {
+  if (row.chainId == null) {
+    ElMessage.warning('链路已删除，无法执行');
+    return;
+  }
+  const { data: chain } = await getChain(row.chainId);
+  const res = await executeChain({
+    chainId: row.chainId,
+    requestJson: JSON.stringify(buildDefaultsJson(chain.inputParams ?? []))
+  });
+  await handleRunResult(res.data, '执行');
 };
 
 /** 状态 → 圆点色调（状态短词只作为圆点 hover 提示，不再行内显示 tag） */
@@ -520,10 +501,10 @@ const statusLabel = (status: string) => {
 /** 触发来源展示名（未知来源原样透出，避免历史数据被吞） */
 const triggerLabel = (source: string) => TRIGGER_LABELS[source] ?? source;
 
-/** 行尾「更多」菜单：详情与 AI 分析是两条独立入口，重跑走就地气泡确认 */
+/** 行尾「更多」菜单：执行（默认入参跑一次）/ AI 分析 / 重跑（历史入参重跑） */
 const onRowCommand = (row: DatabusExecutionVo, cmd: string) => {
-  if (cmd === 'detail') {
-    openDetail(row);
+  if (cmd === 'execute') {
+    handleExecuteRow(row);
     return;
   }
   if (cmd === 'ask-ai') {
@@ -699,34 +680,6 @@ watch(
   &:disabled {
     cursor: not-allowed;
     opacity: 0.6;
-  }
-}
-
-.add-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 20px;
-  border: none;
-  border-radius: var(--db-r-control, 10px);
-  background: var(--el-color-primary);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-
-  &:hover {
-    background: var(--el-color-primary-light-3);
-  }
-
-  &:active {
-    background: var(--el-color-primary-dark-2);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--el-color-primary);
-    outline-offset: 2px;
   }
 }
 

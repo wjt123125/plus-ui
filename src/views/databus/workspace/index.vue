@@ -132,8 +132,6 @@
           @open-execution="onOpenExecutionRecord"
           @open-conversation="onOpenExecutionConversation"
           @execution-rerun="onExecutionRerun"
-          @manual-execute="wb.openManualExec()"
-          @manual-executed="onManualExecuted"
           @open-file="onExecutionFileOpen"
           @open-alert-rule="onOpenAlertRule"
           @alert-rule-saved="onAlertRuleSaved"
@@ -541,7 +539,6 @@ const {
   open: consoleOpen,
   run,
   comp,
-  switchTab: switchTerminalTab,
   close: closeTerminal
 } = useWorkspaceTerminal();
 /** header 收起态角标：两条流错误数之和 */
@@ -1624,14 +1621,6 @@ function onTreeCommand(command: ResourceMenuCommand, node: ResourceTreeNode) {
     case 'offline-chain':
       void handleOffline(node);
       break;
-    case 'execute-chain': {
-      const chainId = nodeChainId(node);
-      if (chainId != null) {
-        // 2026-12-02 由弹窗改 tab（容器选型 §2.3）：锁链单例，执行结果仍写运行终端
-        wb.openManualExec(chainId, node.label);
-      }
-      break;
-    }
     case 'schedule-chain': {
       const chainId = nodeChainId(node);
       if (chainId != null) {
@@ -1889,23 +1878,6 @@ async function handleDeleteChain(node: ResourceTreeNode) {
   }
   removeRecent(DATABUS_RESOURCE_TYPE_CHAIN, chainId);
   void reloadTree();
-}
-
-/**
- * 手动执行 tab 执行完成：成败概要写入运行终端（自动弹出），行尾自带「详情 ↗」跳执行记录；
- * 同时刷新执行列表 tab（未打开时 refresh 为 no-op，下次打开自会取数）。
- */
-function onManualExecuted(result: DatabusExecutionResult, chainCode: string) {
-  run.appendChain({
-    level: result.success ? 'success' : 'error',
-    code: chainCode || String(result.chainId ?? ''),
-    text: result.message ?? '',
-    costMs: result.costTime,
-    recordId: result.recordId ?? null
-  });
-  // 显式切「运行」：容器此前若被收起过（open 残留 true）watch 不会触发
-  switchTerminalTab('run');
-  refresh(EXECUTION_LIST_KEY);
 }
 
 /**

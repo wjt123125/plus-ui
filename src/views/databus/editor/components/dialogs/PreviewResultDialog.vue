@@ -5,7 +5,7 @@
 <template>
   <el-dialog
     :model-value="visible"
-    title="试运行结果"
+    title="运行结果"
     width="880px"
     append-to-body
     class="db-scope"

@@ -41,8 +41,6 @@ export type WorkspaceTabKind =
   | 'execution-record'
   // 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，同链路单例
   | 'schedule'
-  // 手动执行（2026-12-02 由弹窗改 tab）：树右键锁定链路单例，记录页入口为 manual-exec:new
-  | 'manual-exec'
   // 告警规则表单：新增/编辑各开表单 tab
   | 'alert-rule-form'
   // 告警规则列表（全局单例，风格对齐连接管理）
@@ -298,7 +296,6 @@ export type ResourceMenuCommand =
   | 'copy-chain'
   | 'publish-chain'
   | 'offline-chain'
-  | 'execute-chain'
   | 'schedule-chain'
   | 'delete-chain'
   // 组件

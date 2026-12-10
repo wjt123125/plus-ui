@@ -55,6 +55,8 @@ export function useChainDocument(store: ChainDocumentStore) {
   const chainId = ref('');
   /** 当前编辑链路的业务元数据（标题展示 + 保存时原样回传，避免丢档位/备注） */
   const chainName = ref('');
+  /** 链路发布状态：运行入口据此决定走正式执行（落记录）还是画布试运行 */
+  const chainStatus = ref('');
   const logLevel = ref<string>(LOG_LEVEL.BASIC);
   const remark = ref('');
   const chainSaving = ref(false);
@@ -87,6 +89,7 @@ export function useChainDocument(store: ChainDocumentStore) {
     editingId.value = data.id ?? id;
     chainId.value = data.chainCode;
     chainName.value = data.chainName;
+    chainStatus.value = data.status ?? '';
     chainOwner.value = data.createBy ?? null;
     logLevel.value = data.logLevel ?? LOG_LEVEL.BASIC;
     remark.value = data.remark ?? '';
@@ -192,6 +195,7 @@ export function useChainDocument(store: ChainDocumentStore) {
     editingId,
     chainId,
     chainName,
+    chainStatus,
     chainOwner,
     logLevel,
     remark,

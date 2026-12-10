@@ -7,7 +7,7 @@
       @click.stop
       @contextmenu.prevent
     >
-      <!-- 链路叶子：打开画布/编辑/复制 · 发布或下线/执行 · 移动归属/收藏 · 复制编码 · 删除 -->
+      <!-- 链路叶子：打开画布/编辑/复制 · 发布或下线 · 移动归属/收藏 · 复制编码 · 删除；执行统一在画布运行浮钮 -->
       <template v-if="kind === DATABUS_RESOURCE_TYPE_CHAIN">
         <li class="res-tree-ctx__item is-primary" @click="onCommand('open')">
           <SvgIcon icon-class="lucide:spline" /><span>打开画布</span>
@@ -37,14 +37,6 @@
           @click="onCommand('offline-chain')"
         >
           <SvgIcon icon-class="lucide:power" /><span>下线</span>
-        </li>
-        <li
-          v-if="menu.node.status === CHAIN_STATUS.ENABLED"
-          v-hasPermi="['databus:execution:execute']"
-          class="res-tree-ctx__item is-success"
-          @click="onCommand('execute-chain')"
-        >
-          <SvgIcon icon-class="lucide:play" /><span>执行</span>
         </li>
         <li
           v-hasPermi="['databus:editor:edit']"
