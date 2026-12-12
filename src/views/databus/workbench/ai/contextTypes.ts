@@ -102,7 +102,7 @@ const CONTEXT_TYPES: Record<AgentContextType, AgentContextMeta> = {
   chain: { label: '链路' },
   component: { label: '组件' },
   connector: { label: '连接器' },
-  'execution-record': { label: '执行明细' },
+  'execution-record': { label: '执行记录' },
   chat: { label: '会话消息' },
   image: { label: '图片' },
   document: { label: '文档' },

@@ -130,7 +130,6 @@
           @create-saved="onCreateSaved"
           @create-filetype="onCreateFiletype"
           @open-execution="onOpenExecutionRecord"
-          @open-conversation="onOpenExecutionConversation"
           @execution-rerun="onExecutionRerun"
           @open-file="onExecutionFileOpen"
           @open-alert-rule="onOpenAlertRule"
@@ -223,7 +222,7 @@ import {
   toggleComponent
 } from '@/api/databus/component';
 import type { ComponentOption, ScriptRuntime, ScriptSaveResult } from '@/api/databus/component/types';
-import { openRecordConversation, reportAgentCanvasSkip } from '@/api/databus/agent';
+import { reportAgentCanvasSkip } from '@/api/databus/agent';
 import { delChain, offlineChain, publishChain } from '@/api/databus/chain';
 import type { ChainPublishResultVo } from '@/api/databus/chain/types';
 import { publishMarketBatch, uninstallMarketItem } from '@/api/databus/market';
@@ -1098,46 +1097,11 @@ function onCreateFiletype(tab: WorkspaceTab, filetype: CreateFileType) {
 
 /**
  * 打开一条执行记录详情 tab：列表点行、终端「详情」、RunConsole「详情」共用。
- * 执行记录是工作区的主界面，聊天只在 AI 栏按需唤起。
+ * 详情只负责「看」；要问 AI 用记录上的「加入会话」把引用卡投到 AI 栏。
  */
 function onOpenExecutionRecord(recordId: number | string, title?: string) {
   wb.openExecutionRecord(recordId, title);
   refresh(EXECUTION_LIST_KEY);
-}
-
-/** 列表「AI 分析」：打开（或恢复）绑定这条记录的会话，并切到 AI 栏 */
-function onOpenExecutionConversation(recordId: number | string, title?: string) {
-  void openExecutionConversation(recordId, title);
-}
-
-/**
- * 打开一条执行记录会话：先解析/恢复绑定该记录的会话，再展开 AI 栏并切过去。
- */
-async function openExecutionConversation(
-  recordId: number | string,
-  title?: string
-): Promise<void> {
-  try {
-    const { data } = await openRecordConversation(recordId);
-    const conversationIdValue = data?.conversationId;
-    if (!conversationIdValue) {
-      ElMessage.warning('记录会话打开失败，请稍后重试');
-      return;
-    }
-    // 先记住元信息：AI 栏据此立即挂记录视图，不等下一次列表刷新
-    rememberSession({
-      conversationId: conversationIdValue,
-      conversationType: 'RECORD',
-      bindType: data.bindType || 'EXECUTION_RECORD',
-      bindId: data.bindId != null ? String(data.bindId) : String(recordId),
-      title: data.title || title
-    });
-    aiCollapsed.value = false;
-    switchSession(conversationIdValue);
-    refresh(EXECUTION_LIST_KEY);
-  } catch {
-    /* 拦截器已提示 */
-  }
 }
 
 /** 详情页重跑完成：提示成败、刷新列表并切到新记录，原记录保持可回看 */
@@ -1214,7 +1178,7 @@ function onHistoryTypeChange(type: '' | 'AI' | 'RECORD') {
 }
 
 /**
- * AI 对话里点引用卡：链路开画布 tab、组件开详情 tab、连接器开包详情 tab。
+ * AI 对话里点引用卡：链路开画布 tab、组件开详情 tab、连接器开包详情 tab、执行记录开记录详情 tab。
  * 组件只带 code 时按台账反查，查不到（如未登记的内置件）只提示、不跳转。
  */
 function onAgentRefOpen(item: AgentRefItem) {
@@ -1224,6 +1188,14 @@ function onAgentRefOpen(item: AgentRefItem) {
       return;
     }
     openChainCanvas(item.id, item.name);
+    return;
+  }
+  if (item.type === 'execution-record') {
+    if (item.id == null) {
+      ElMessage.warning(`执行记录「${item.name}」缺少 id，暂无法打开`);
+      return;
+    }
+    onOpenExecutionRecord(item.id, item.name);
     return;
   }
   if (item.type === 'connector') {
@@ -1373,7 +1345,6 @@ const {
   searchSessions,
   sessionType,
   setSessionType,
-  rememberSession,
   isRecordConversation,
   renameSession,
   pinSession,

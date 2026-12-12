@@ -97,7 +97,7 @@
           />
 
           <!-- 行列表替代 el-table：一次执行一行，常态只留状态与链路编码，
-               起止时间/耗时/错误原因随 hover 展开；行尾打开会话/重跑。
+               起止时间/耗时/错误原因随 hover 展开；行尾更多菜单收查看链路/加入会话/重跑。
                首屏用骨架屏占位，翻页/筛选仍走容器遮罩 loading -->
           <div v-loading="loading && recordList.length > 0" class="db-list--framed">
             <div v-if="loading && recordList.length === 0" class="list-skeleton">
@@ -137,7 +137,8 @@
                     </div>
                   </div>
                 </div>
-                <!-- ops 区阻断冒泡：行点击=打开详情；执行/AI 分析/重跑收进「更多」（执行=默认入参跑一次，重跑=历史入参重跑） -->
+                <!-- ops 区阻断冒泡：行点击=打开详情；查看链路/加入会话/重跑收进「更多」
+                     （查看链路=跳画布、执行在画布右上运行键；重跑=按本记录历史入参重跑一次） -->
                 <div class="db-row__ops" @click.stop>
                   <el-dropdown
                     trigger="click"
@@ -155,18 +156,18 @@
                     <template #dropdown>
                       <el-dropdown-menu>
                         <el-dropdown-item
-                          v-hasPermi="['databus:execution:execute']"
+                          v-if="!embedded && row.chainId != null"
                           class="db-menu-item is-success"
-                          command="execute"
+                          command="open-chain"
                         >
-                          <el-icon><VideoPlay /></el-icon><span>执行</span>
+                          <el-icon><Link /></el-icon><span>查看链路</span>
                         </el-dropdown-item>
                         <el-dropdown-item
-                          v-hasPermi="['databus:execution:query']"
-                          class="db-menu-item is-info"
-                          command="ask-ai"
+                          v-if="!embedded"
+                          class="db-menu-item is-primary"
+                          command="add-context"
                         >
-                          <el-icon><ChatDotRound /></el-icon><span>AI 分析</span>
+                          <el-icon><SvgIcon icon-class="lucide:sparkles" /></el-icon><span>加入会话</span>
                         </el-dropdown-item>
                         <el-dropdown-item
                           v-hasPermi="['databus:execution:execute']"
@@ -219,18 +220,15 @@
         :chat-enabled="!embedded"
         @rerun="handleRerunResult"
         @open-file="handleOpenFile"
-        @ask-ai="(id: number | string, title?: string) => emit('open-conversation', id, title)"
       />
     </div>
   </div>
 </template>
 
 <script setup lang="ts" name="ExecutionPane">
-import { ArrowLeft, ChatDotRound, Delete, RefreshRight, VideoPlay } from '@element-plus/icons-vue';
+import { ArrowLeft, Delete, Link, RefreshRight } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
-import { cleanupExecution, executeChain, listExecution, rerunExecution } from '@/api/databus/execution';
-import { getChain } from '@/api/databus/chain';
-import { buildDefaultsJson } from '@/views/databus/editor/input-params';
+import { cleanupExecution, listExecution, rerunExecution } from '@/api/databus/execution';
 import { buildDatabusFileContentUrl } from '@/api/databus/file';
 import type {
   DatabusExecutionFileVo,
@@ -246,6 +244,7 @@ import DbSeg from '@/views/databus/workspace/components/DbSeg.vue';
 import StatusDot from '@/views/databus/workspace/components/StatusDot.vue';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import { EXECUTION_STATUS } from '@/constants/databus';
+import { useResourceActions } from '@/views/databus/workbench/ai/useResourceActions';
 
 const props = defineProps<{
   /** 记录视图主键（雪花 id 超 2^53，故与 VO 同宽）；embedded 时忽略，改由内部状态驱动 */
@@ -261,8 +260,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 非 embedded：打开（或聚焦）一条执行记录详情 tab */
   (e: 'open', recordId: number | string, title?: string): void;
-  /** 非 embedded：打开绑定这条记录的 AI 会话 */
-  (e: 'open-conversation', recordId: number | string, title?: string): void;
+  /** 非 embedded：打开（或聚焦）该记录所属链路的画布 tab */
+  (e: 'open-chain', chainId: number | string, title?: string): void;
   /** 非 embedded：请求宿主刷新执行列表 tab */
   (e: 'refresh'): void;
   /** 非 embedded：执行记录里点了「查看文件」，宿主开运行文件预览 tab */
@@ -368,6 +367,11 @@ const getList = async () => {
 /** 刷新列表：embedded 自刷，否则上抛宿主（刷新 execution-list tab） */
 const refreshList = () => (props.embedded ? getList() : emit('refresh'));
 
+/** 记录的统一展示名：列表菜单、引用卡标题、详情 tab 标题共用一份口径 */
+const recordTitle = (row: DatabusExecutionVo) => `执行记录 · #${row.chainCode}`;
+
+const { addToSession } = useResourceActions();
+
 /** 打开（或聚焦）一条记录：embedded 切内部记录视图，否则上抛开新 tab */
 const openRecord = (id: number | string, title?: string) => {
   if (props.embedded) {
@@ -443,7 +447,7 @@ const handleCleanup = async () => {
 
 /** 列表行：行点击与「查看详情」都打开记录详情 tab */
 const openDetail = (row: DatabusExecutionVo) => {
-  openRecord(row.id, `执行记录 · #${row.chainCode}`);
+  openRecord(row.id, recordTitle(row));
 };
 
 /** 列表行内重跑：就地气泡确认 → 调接口 → 打开新记录 */
@@ -452,12 +456,12 @@ const handleRerunRow = async (row: DatabusExecutionVo) => {
   await handleRerunResult(res.data);
 };
 
-/** 执行/重跑共用收尾：提示成败 + 刷新列表 + 打开新记录 */
-const handleRunResult = async (result: DatabusExecutionResult, action: string) => {
+/** 重跑收尾：提示成败 + 刷新列表 + 打开新记录 */
+const handleRerunResult = async (result: DatabusExecutionResult) => {
   if (result.success) {
-    ElMessage.success(`${action}成功，耗时 ${formatDuration(result.costTime)}`);
+    ElMessage.success(`重跑成功，耗时 ${formatDuration(result.costTime)}`);
   } else {
-    ElMessage.error(`${action}失败：${result.message || '未知错误'}`);
+    ElMessage.error(`重跑失败：${result.message || '未知错误'}`);
   }
   await refreshList();
   if (result.recordId) {
@@ -465,23 +469,14 @@ const handleRunResult = async (result: DatabusExecutionResult, action: string) =
   }
 };
 
-/** 记录视图内重跑完成：提示 + 刷新列表 + 切到新记录 */
-const handleRerunResult = async (result: DatabusExecutionResult) => {
-  await handleRunResult(result, '重跑');
-};
-
-/** 列表行内执行：按链路登记的默认入参直接跑一次（重跑在「更多」里，用历史入参） */
-const handleExecuteRow = async (row: DatabusExecutionVo) => {
+/** 查看链路：打开（或聚焦）这条记录所属链路的画布，执行统一在画布上用播放键跑 */
+const openChain = (row: DatabusExecutionVo) => {
   if (row.chainId == null) {
-    ElMessage.warning('链路已删除，无法执行');
+    ElMessage.warning('链路已删除，无法查看');
     return;
   }
-  const { data: chain } = await getChain(row.chainId);
-  const res = await executeChain({
-    chainId: row.chainId,
-    requestJson: JSON.stringify(buildDefaultsJson(chain.inputParams ?? []))
-  });
-  await handleRunResult(res.data, '执行');
+  const chain = chainOptions.value.find((c) => String(c.id) === String(row.chainId));
+  emit('open-chain', row.chainId, chain?.chainName || row.chainCode);
 };
 
 /** 状态 → 圆点色调（状态短词只作为圆点 hover 提示，不再行内显示 tag） */
@@ -501,14 +496,22 @@ const statusLabel = (status: string) => {
 /** 触发来源展示名（未知来源原样透出，避免历史数据被吞） */
 const triggerLabel = (source: string) => TRIGGER_LABELS[source] ?? source;
 
-/** 行尾「更多」菜单：执行（默认入参跑一次）/ AI 分析 / 重跑（历史入参重跑） */
+/** 行尾「更多」菜单：查看链路（跳画布，执行在画布播放键）/ 加入会话（引用卡进 AI 输入区）/ 重跑（历史入参重跑） */
 const onRowCommand = (row: DatabusExecutionVo, cmd: string) => {
-  if (cmd === 'execute') {
-    handleExecuteRow(row);
+  if (cmd === 'open-chain') {
+    openChain(row);
     return;
   }
-  if (cmd === 'ask-ai') {
-    emit('open-conversation', row.id, `执行记录 · #${row.chainCode}`);
+  if (cmd === 'add-context') {
+    // 与资源树/画布一致：整件记录作引用卡进输入区，点卡片看详情浮层，浮层「查看详情」开记录 tab
+    addToSession({
+      type: 'execution-record',
+      id: row.id,
+      code: row.chainCode,
+      name: recordTitle(row),
+      codeLabel: '执行记录编号'
+    });
+    ElMessage.success(`已加入会话：${recordTitle(row)}`);
   }
 };
 

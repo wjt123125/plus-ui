@@ -245,7 +245,7 @@
             @cancel="requestClose(tab.key)"
             @dirty-change="(dirty: boolean) => emit('dirty-change', tab.key, dirty)"
           />
-          <!-- 执行记录详情：结构化正文；提问走 AI 栏附属会话，tab 内不嵌输入框 -->
+          <!-- 执行记录详情：结构化正文；tab 内不嵌输入框，要问 AI 用「加入会话」投到 AI 栏 -->
           <ExecutionRecordPane
             v-else-if="tab.kind === 'execution-record' && tab.recordId != null"
             :record-id="tab.recordId"
@@ -253,7 +253,6 @@
             :refresh-token="refreshTokens[tab.key] ?? 0"
             @rerun="(result: DatabusExecutionResult) => emit('execution-rerun', result)"
             @open-file="(file: DatabusExecutionFileVo) => emit('open-file', file)"
-            @ask-ai="(id: number | string, title?: string) => emit('open-conversation', id, title)"
           />
           <!-- 管理页 pane（2026-10-20 tab 化，§10 步骤3）：执行记录列表（点行打开记录详情 tab） -->
           <ExecutionPane
@@ -261,7 +260,7 @@
             :active="tab.key === activeKey"
             :refresh-token="refreshTokens[tab.key] ?? 0"
             @open="(id: number | string, title?: string) => emit('open-execution', id, title)"
-            @open-conversation="(id: number | string, title?: string) => emit('open-conversation', id, title)"
+            @open-chain="(id: number | string, title?: string) => emit('open-chain', id, title || '')"
           />
           <!-- 定时调度（2026-12-02 由树右键弹窗改 tab）：单链路一份 cron 配置，pane 自取链路状态 -->
           <SchedulePane
@@ -508,8 +507,6 @@ const emit = defineEmits<{
   (e: 'create-filetype', tab: WorkspaceTab, filetype: CreateFileType): void;
   /** 执行记录：列表点行 / 终端详情打开结构化记录详情 tab */
   (e: 'open-execution', recordId: number | string, title?: string): void;
-  /** 执行记录详情「问 AI」：宿主在 AI 栏打开绑定该记录的会话 */
-  (e: 'open-conversation', recordId: number | string, title?: string): void;
   /** 执行记录详情「重跑」：宿主开新记录 tab 并刷新执行列表 */
   (e: 'execution-rerun', result: DatabusExecutionResult): void;
   /** 执行记录里点「查看文件/查看原图」：宿主开运行文件预览 tab */

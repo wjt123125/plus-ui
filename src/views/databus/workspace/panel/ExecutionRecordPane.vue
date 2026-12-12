@@ -17,7 +17,6 @@
           :chat-enabled="chatEnabled"
           @rerun="(result: DatabusExecutionResult) => emit('rerun', result)"
           @open-file="(file: DatabusExecutionFileVo) => emit('open-file', file)"
-          @ask-ai="(id: number | string, title?: string) => emit('ask-ai', id, title)"
         />
       </div>
     </div>
@@ -38,7 +37,7 @@ withDefaults(
     active?: boolean;
     /** 宿主自增的重载令牌 */
     refreshToken?: number;
-    /** 是否显示「问 AI / 加入会话」；独立页无 AI 栏时关掉 */
+    /** 是否显示「加入会话」；独立页无 AI 栏时关掉 */
     chatEnabled?: boolean;
   }>(),
   { active: false, refreshToken: 0, chatEnabled: true }
@@ -47,7 +46,6 @@ withDefaults(
 const emit = defineEmits<{
   (e: 'rerun', result: DatabusExecutionResult): void;
   (e: 'open-file', file: DatabusExecutionFileVo): void;
-  (e: 'ask-ai', recordId: number | string, title?: string): void;
 }>();
 </script>
 

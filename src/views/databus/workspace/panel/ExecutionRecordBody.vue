@@ -1,15 +1,14 @@
 <!--
   执行记录详情正文。
   版式与「试运行结果」同口径：结果横幅 → 失败原因 → 入参 → 出参 → 执行过程 → 运行文件。
-  记录是「看」的界面：节点过程、耗时、信息量都要一眼可见；聊天只走右侧 AI 栏，
-  本组件只提供「加入会话 / 问 AI」两个入口，不内嵌输入框。
+  记录是「看」的界面：节点过程、耗时、信息量都要一眼可见；不内嵌输入框，
+  只提供「加入会话」把记录（或单步片段）投到 AI 栏输入区。
 -->
 <template>
   <div v-loading="loading && !detail" class="er">
     <template v-if="detail">
-      <!-- 操作条：刷新 / 重跑 / 问 AI / 加入会话；聊天入口独立页隐藏 -->
+      <!-- 操作条：重跑 / 加入会话；独立页没有 AI 栏，隐藏加入会话 -->
       <div class="er__toolbar">
-        <el-button size="small" :loading="refreshing" @click="refresh">刷新</el-button>
         <el-button
           v-hasPermi="['databus:execution:execute']"
           type="primary"
@@ -19,14 +18,9 @@
         >
           重跑
         </el-button>
-        <template v-if="chatEnabled">
-          <el-button size="small" @click="handleAskAi">
-            <SvgIcon class="er__btn-icon" icon-class="lucide:sparkles" />问 AI
-          </el-button>
-          <el-button size="small" @click="addRecordToChat">
-            <SvgIcon class="er__btn-icon" icon-class="lucide:message-square-plus" />加入会话
-          </el-button>
-        </template>
+        <el-button v-if="chatEnabled" size="small" @click="addRecordToChat">
+          <SvgIcon class="er__btn-icon" icon-class="lucide:sparkles" />加入会话
+        </el-button>
       </div>
 
       <!-- 结果横幅：页面唯一焦点；成败靠底色与图标，耗时用大号等宽数字承载 -->
@@ -239,7 +233,7 @@
     <!-- 加载失败：给重试入口，不让页面空白 -->
     <div v-else-if="loadError" class="er__load-error">
       <el-alert :title="loadError" type="error" :closable="false" show-icon />
-      <el-button size="small" @click="refresh">重试</el-button>
+      <el-button size="small" @click="load(false)">重试</el-button>
     </div>
 
     <el-empty v-else-if="!loading" description="未找到执行记录" :image-size="90" />
@@ -276,6 +270,7 @@ import StatusDot from '@/views/databus/workspace/components/StatusDot.vue';
 import { usePaneRefresh } from '@/views/databus/workspace/composables/usePaneRefresh';
 import { formatDuration, formatTime } from '@/views/databus/workspace/panel/monitor/monitorFormat';
 import { nextContextId, useAgentContext } from '@/views/databus/workbench/ai/useAgentContext';
+import { useResourceActions } from '@/views/databus/workbench/ai/useResourceActions';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 
 defineOptions({ name: 'ExecutionRecordBody' });
@@ -290,7 +285,7 @@ const props = withDefaults(
     refreshToken?: number;
     /** 当前 tab 是否激活：进行中记录只在激活时轮询 */
     active?: boolean;
-    /** 是否显示「问 AI / 加入会话」；独立页没有 AI 栏时关掉 */
+    /** 是否显示「加入会话」；独立页没有 AI 栏时关掉 */
     chatEnabled?: boolean;
   }>(),
   { recordId: null, refreshToken: 0, active: false, chatEnabled: true }
@@ -301,15 +296,13 @@ const emit = defineEmits<{
   rerun: [result: DatabusExecutionResult];
   /** 打开执行文件预览 */
   openFile: [file: DatabusExecutionFileVo];
-  /** 打开绑定这条记录的 AI 会话 */
-  askAi: [recordId: number | string, title?: string];
 }>();
 
 const { addContext } = useAgentContext();
+const { addToSession } = useResourceActions();
 
 const detail = ref<ExecutionDetailVo>();
 const loading = ref(false);
-const refreshing = ref(false);
 const rerunning = ref(false);
 const loadError = ref('');
 const now = ref(Date.now());
@@ -506,15 +499,6 @@ async function load(silent: boolean) {
   }
 }
 
-async function refresh() {
-  refreshing.value = true;
-  try {
-    await load(true);
-  } finally {
-    refreshing.value = false;
-  }
-}
-
 async function handleRerun() {
   if (props.recordId === null || props.recordId === undefined) {
     return;
@@ -530,59 +514,24 @@ async function handleRerun() {
   }
 }
 
-function handleAskAi() {
-  if (props.recordId === null || props.recordId === undefined) {
-    return;
-  }
-  emit('askAi', props.recordId, recordTitle.value);
-}
-
 const recordTitle = computed(() => {
   const code = execution.value?.chainCode;
   return code ? `执行记录 · #${code}` : `执行记录 #${props.recordId}`;
 });
 
-/** 整条记录加入会话：结论 + 各步摘要，作为「执行明细」上下文卡 */
+/** 整条记录加入会话：与链路/组件同一套引用卡逻辑，模型按 id 调记录读取工具补明细 */
 function addRecordToChat() {
   const exec = execution.value;
-  if (!exec) {
+  if (!exec || props.recordId == null) {
     return;
   }
-  const lines: string[] = [
-    `执行记录：#${exec.chainCode}`,
-    `状态：${verdict.value}`,
-    `触发来源：${triggerLabel(exec.triggerSource)}`,
-    `开始：${formatTime(exec.startTime)}`,
-    `结束：${formatTime(exec.endTime)}`,
-    `耗时：${costText.value}`,
-    `步数：${nodes.value.length}`
-  ];
-  if (exec.errorMsg) {
-    lines.push(`失败原因：${exec.errorMsg}`);
-  }
-  const failed = nodes.value.filter((n) => n.status === 'FAILED');
-  if (failed.length) {
-    lines.push(`失败步骤：${failed.map((n) => n.tag || n.nodeType).join('、')}`);
-  }
-  const text = lines.join('\n');
-  addContext({
-    id: nextContextId(),
-    kind: 'excerpt',
+  addToSession({
     type: 'execution-record',
-    title: `执行明细 · #${exec.chainCode}`,
-    preview: text.replace(/\s+/g, ' ').trim().slice(0, 120),
-    payload: { text },
-    source: {
-      assetType: 'chain',
-      assetId: exec.chainId ?? undefined,
-      assetName: exec.chainCode,
-      recordId: props.recordId ?? undefined,
-      anchor: `execution-record-${props.recordId ?? ''}`,
-      capturedAt: new Date().toISOString()
-    },
-    fingerprint: `execution-record|${props.recordId ?? ''}|all`
+    id: props.recordId,
+    code: exec.chainCode,
+    name: recordTitle.value,
+    codeLabel: '执行记录编号'
   });
-  revealAi();
   ElMessage.success('已加入会话');
 }
 

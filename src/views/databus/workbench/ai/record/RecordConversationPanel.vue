@@ -362,6 +362,11 @@ function onFloatingCancel() {
 
 <style scoped lang="scss">
 .record-conv {
+  /* 引用类型色：与 AgentChatPanel 同名变量保持一致，否则记录会话里的引用芯片取不到色 */
+  --db-ref-chain: #5457d6;
+  --db-ref-component: #0f8f6f;
+  --db-ref-connector: #a371f7;
+  --db-ref-record: #4f8ef7;
   display: flex;
   flex-direction: column;
   height: 100%;

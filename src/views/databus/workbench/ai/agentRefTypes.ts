@@ -5,7 +5,7 @@
  * 按它渲染；新消息的引用走 attachments，只有旧历史才需要靠标签与 idKey 从正文还原。
  * 这样各处不用散落「type === 'chain' ? ... : ...」。
  */
-export type AgentRefType = 'chain' | 'component' | 'connector';
+export type AgentRefType = 'chain' | 'component' | 'connector' | 'execution-record';
 
 export interface AgentRefMeta {
   /** 芯片与旧历史引用段里显示的中文类型名，如「链路」 */
@@ -23,7 +23,9 @@ export interface AgentRefMeta {
 const REF_TYPES: Record<AgentRefType, AgentRefMeta> = {
   chain: { label: '链路', icon: 'lucide:spline', color: 'var(--db-ref-chain)', idKey: 'chainId', openLabel: '打开链路' },
   component: { label: '组件', icon: 'lucide:box', color: 'var(--db-ref-component)', idKey: 'componentId', openLabel: '查看组件' },
-  connector: { label: '连接器', icon: 'lucide:plug', color: 'var(--db-ref-connector)', idKey: 'connectorId', openLabel: '打开连接器包' }
+  connector: { label: '连接器', icon: 'lucide:plug', color: 'var(--db-ref-connector)', idKey: 'connectorId', openLabel: '打开连接器包' },
+  // 执行记录：与执行记录 tab 同图标（gauge＝运行状态）；浮层按钮「查看详情」开记录详情 tab
+  'execution-record': { label: '执行记录', icon: 'lucide:gauge', color: 'var(--db-ref-record)', idKey: 'recordId', openLabel: '查看详情' }
 };
 
 /** 未注册类型兜底成中性灰，漏配也不会渲染空白芯片 */

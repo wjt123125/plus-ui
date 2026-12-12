@@ -646,7 +646,7 @@ watch(detailItemExists, (exists) => {
 
 /**
  * 详情浮层底部按钮：
- * - 整件资源按类型给「打开链路 / 查看组件 / 打开连接器包」；
+ * - 整件资源按类型给「打开链路 / 查看组件 / 打开连接器包 / 查看详情（执行记录）」；
  * - 图片/文档给了附件 id 才给「查看原图 / 查看文件」；
  * - 文字摘录只有带来源锚点时才给「跳转到消息」。
  */
@@ -1192,6 +1192,7 @@ defineExpose({ newSession });
   --db-ref-chain: #5457d6;
   --db-ref-component: #0f8f6f;
   --db-ref-connector: #a371f7;
+  --db-ref-record: #4f8ef7;
   flex: 1;
   min-height: 0;
   display: flex;

@@ -10,7 +10,7 @@ import type { AgentContextItem } from './contextTypes';
 
 /** 一个可引用的资源：上下文类型 + 主键/编码 + 展示文案 */
 export interface HoverResourceAction {
-  /** 上下文类型：chain / component / connector */
+  /** 上下文类型：chain / component / connector / execution-record */
   type: string;
   id?: number | string;
   code?: string;

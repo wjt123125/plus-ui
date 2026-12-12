@@ -83,7 +83,7 @@ import { useAgentChat } from '@/views/databus/workbench/ai/useAgentChat';
 
 defineOptions({ name: 'WorkbenchTerminal' });
 
-/** 运行日志行「详情 ↗」上抛宿主：由工作台在 AI 栏打开记录会话 */
+/** 运行日志行「详情 ↗」上抛宿主：由工作台打开该条执行记录的详情 tab */
 const emit = defineEmits<{
   (e: 'view-record', recordId: number | string, title?: string): void;
   (e: 'view-preview', runId: number, title?: string): void;
