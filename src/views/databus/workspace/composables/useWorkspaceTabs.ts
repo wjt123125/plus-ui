@@ -9,6 +9,7 @@
  *   / market-item:{id}（物料详情，同 id 单例）
  *   / market-review:{id}（物料审核，同 id 单例，2026-10-24 审核详情弹窗 tab 化）
  *   / connector-pkg:{type}:{version}（连接器包查看，同 type+version 单例，2026-10-29 「看包」弹窗 tab 化）
+ *   / open:app（开放应用，全局单例）/ open-app-form:{id}（开放应用详情，同应用单例，新建 :new，2026-12-13）
  * 会话落 localStorage：刷新恢复上次打开的 tab（无历史=空白工作台）；重复打开只聚焦。
  */
 import { reactive, watch } from 'vue';
@@ -50,6 +51,12 @@ export const ALERT_RECORD_KEY = 'alert:record';
 export const ALERT_RULE_LIST_KEY = 'alert:rule-list';
 /** 运行健康：库存脚本件启动期编译/注册状态（全局单例诊断页） */
 export const RUNTIME_HEALTH_KEY = 'runtime:health';
+/** 开放应用（全局单例；外部系统接入的应用/密钥/审计，2026-12-12） */
+export const OPEN_APP_KEY = 'open:app';
+/** 开放应用详情/编辑 tab key（同应用单例；新建用 new，2026-12-13 由应用列表内弹窗/抽屉提为 tab） */
+export function openAppFormKey(id?: number | string): string {
+  return id == null || id === 'new' ? 'open-app-form:new' : `open-app-form:${id}`;
+}
 export const SETTINGS_KEY = 'settings';
 
 export function canvasKey(chainId: WorkspaceTab['chainId']): string {
@@ -627,6 +634,34 @@ export function useWorkspaceTabs() {
     });
   }
 
+  /** 打开/聚焦开放应用 tab（全局单例；外部系统接入面：应用 + 密钥 + 审计） */
+  function openOpenApp(): string {
+    return wb.open({
+      key: OPEN_APP_KEY,
+      kind: 'open-app',
+      title: '开放应用',
+      code: '',
+      dirty: false
+    });
+  }
+
+  /** 打开/聚焦开放应用详情 tab（id='new' 即新建；编辑态聚焦时顺手刷新标题） */
+  function openOpenAppForm(id: number | string, title?: string): string {
+    const key = openAppFormKey(id);
+    const existed = wb.tabs.value.find((t) => t.key === key);
+    if (existed && title) {
+      existed.title = title; // 应用可能已改名，聚焦时顺手刷新
+    }
+    return wb.open({
+      key,
+      kind: 'open-app-form',
+      title: title ?? (id === 'new' ? '新建应用' : '应用详情'),
+      code: '',
+      openAppId: id,
+      dirty: false
+    });
+  }
+
   /** 打开/聚焦设置 tab（全局单例；左导航三组配置） */
   function openSettings(): string {
     return wb.open({
@@ -830,6 +865,8 @@ export function useWorkspaceTabs() {
     openMonitorDetail,
     openAlertRecord,
     openRuntimeHealth,
+    openOpenApp,
+    openOpenAppForm,
     openSettings,
     openResourceView,
     openDatabusFileView,

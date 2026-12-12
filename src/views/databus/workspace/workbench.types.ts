@@ -52,6 +52,11 @@ export type WorkspaceTabKind =
   // 运行健康（2026-11-26）：库存脚本件启动期编译/注册状态。诊断页独立成 tab，
   // 资源树只留树头角标，不再用警示条占用导航位（导航面 ↔ 诊断面分离）
   | 'runtime-health'
+  // 开放应用（2026-12-12）：外部系统接入面，应用/密钥/审计三块收在一个全局单例 tab
+  | 'open-app'
+  // 开放应用详情/编辑（2026-12-13 由应用列表内的弹窗提为独立 tab，同应用单例，新建用 :new）：
+  // 详情内分段承载「基本信息 / 密钥」，密钥不再单独开抽屉
+  | 'open-app-form'
   | 'settings'
   // 新建向导（单例 tab，顶部 filetype 分段四合一，2026-10-21 新建入口收敛）
   | 'create'
@@ -127,6 +132,8 @@ export interface WorkspaceTab extends WorkbenchTab {
   filetype?: CreateFileType;
   /** connection-form：连接主键（新建为 'new'） */
   formId?: number | 'new';
+  /** open-app-form：开放应用主键（新建为 'new'；pane 自取详情与密钥） */
+  openAppId?: number | string;
   /** alert-rule-form：规则主键；空为新增（同 id 单例） */
   ruleId?: number | string;
   /** resource-view：后端附件主键（雪花 id 超 2^53，后端下发字符串，原样透传不要转 Number） */
@@ -146,6 +153,13 @@ export interface WorkspaceTab extends WorkbenchTab {
 /** 连接表单保存回报（新增时后端不回填主键，宿主据 isNew 关对象 tab 并刷新连接列表） */
 export interface ConnectionSaved {
   connectionName: string;
+  isNew: boolean;
+}
+
+/** 开放应用保存回报（新增时后端不回填主键，宿主据 isNew 关对象 tab 并刷新应用列表） */
+export interface OpenAppSaved {
+  appCode: string;
+  appName: string;
   isNew: boolean;
 }
 
@@ -198,6 +212,8 @@ export type LauncherCommand =
   | 'admin-rule'
   // 运行健康（2026-11-26）：库存脚本件启动期失败件的诊断入口
   | 'admin-health'
+  // 开放应用（2026-12-12）：外部系统接入面（应用/密钥/审计）
+  | 'admin-open-app'
   | 'admin-settings';
 
 /** 工作面板 tab 右键菜单命令（WorkspaceWorkPanel 派发；关闭族语义由 useWorkspaceTabs 承接，独立窗由宿主承接，§6.4） */

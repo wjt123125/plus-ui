@@ -244,6 +244,10 @@ const LUCIDE_SUBSET: IconifyJSON = {
     gauge: {
       body: `<path ${S} d="m12 14l4-4M3.34 19a10 10 0 1 1 17.32 0"/>`
     },
+    // 开放应用（2026-12-12）：外部系统凭据，钥匙＝API Key 语义
+    'key-round': {
+      body: `<g ${S}><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></g>`
+    },
     'alarm-clock': {
       body: `<g ${S}><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3L2 6m20 0l-3-3M6.38 18.7L4 21m13.64-2.33L20 21"/></g>`
     },

@@ -309,6 +309,22 @@
             @open-component="(code: string, name: string) => emit('open-component', code, name)"
             @edit="(code: string, name: string) => emit('health-edit', code, name)"
           />
+          <!-- 开放应用（2026-12-12）：外部系统接入面（应用/密钥/审计），自取数，激活即重取 -->
+          <OpenAppPane
+            v-else-if="tab.kind === 'open-app'"
+            :active="tab.key === activeKey"
+            :refresh-token="refreshTokens[tab.key] ?? 0"
+            @open="(id: number | string, title: string) => emit('open-open-app', id, title)"
+          />
+          <!-- 开放应用详情/编辑（2026-12-13 列表内弹窗/抽屉提为 tab）：详情内分「基本信息 / 密钥」两段 -->
+          <OpenAppFormPane
+            v-else-if="tab.kind === 'open-app-form'"
+            :app-id="tab.openAppId ?? 'new'"
+            :refresh-token="refreshTokens[tab.key] ?? 0"
+            @saved="(payload: OpenAppSaved) => emit('open-app-saved', tab, payload)"
+            @cancel="requestClose(tab.key)"
+            @dirty-change="(dirty: boolean) => emit('dirty-change', tab.key, dirty)"
+          />
           <!-- 资源查看器（2026-11-30）：AI 附件「查看原图/查看文件」与文件卡缩略图共用；
                同附件单例，pane 自己按 attachmentId 走鉴权接口取流，不把文件本体塞进 tab；
                2026-12-07 起兼容执行记录运行文件：来源=databus 时按 fileId 取流 -->
@@ -355,7 +371,7 @@ import type { CmpProperty } from '@/api/databus/el/types';
 import type { DatabusMarketItemVo } from '@/api/databus/market/types';
 import type { MarketPublishedInfo } from '../market/marketDisplay';
 import { canvasKey } from '../composables/useWorkspaceTabs';
-import type { ComponentSaved, ConnectionSaved, CreateFileType, CreateSavedPayload, LauncherCommand, MarketScope, TabMenuCommand, WorkspaceTab, WorkspaceTabKind } from '../workbench.types';
+import type { ComponentSaved, ConnectionSaved, CreateFileType, CreateSavedPayload, LauncherCommand, MarketScope, OpenAppSaved, TabMenuCommand, WorkspaceTab, WorkspaceTabKind } from '../workbench.types';
 import { LAUNCHER_ENTRIES } from './launcherEntries';
 import DetailPane from './DetailPane.vue';
 import FormPane from './FormPane.vue';
@@ -374,6 +390,8 @@ import MonitorDetailPane from './MonitorDetailPane.vue';
 import type { MonitorDetailTab } from '../composables/useMonitorWindow';
 import AlertPane from './AlertPane.vue';
 import RuntimeHealthPane from './RuntimeHealthPane.vue';
+import OpenAppPane from './OpenAppPane.vue';
+import OpenAppFormPane from './OpenAppFormPane.vue';
 import SettingsPane from './SettingsPane.vue';
 import TabContextMenu from './TabContextMenu.vue';
 import MarketPane from '../market/MarketPane.vue';
@@ -432,6 +450,10 @@ const TAB_META: Record<WorkspaceTabKind, { icon: string; color: string }> = {
   'alert-record': { icon: 'lucide:circle-alert', color: '#FF8A5B' },
   // 运行健康（2026-11-26）：启动期失败件诊断页，与告警记录同色系但图标区分（gauge＝运行状态）
   'runtime-health': { icon: 'lucide:gauge', color: '#FF8A5B' },
+  // 开放应用（2026-12-12）：外部系统接入面，钥匙＝凭据语义
+  'open-app': { icon: 'lucide:key-round', color: '#E879A6' },
+  // 开放应用详情/编辑（2026-12-13）：与列表同色系，file-pen＝可编辑对象
+  'open-app-form': { icon: 'lucide:file-pen', color: '#E879A6' },
   // 资源查看器（2026-11-30）：AI 附件图片/文档共用，图标取照片语义，与详情 tab 的文档语义错开
   'resource-view': { icon: 'lucide:image', color: '#22B8CF' },
   settings: { icon: 'lucide:settings', color: '#2DD288' },
@@ -502,6 +524,9 @@ const emit = defineEmits<{
   /** 连接管理：列表点卡片/新增开新对象 tab；对象保存回报宿主（关 tab / 刷列表 / 改标题） */
   (e: 'open-connection', id: number | 'new', title: string): void;
   (e: 'connection-saved', tab: WorkspaceTab, payload: ConnectionSaved): void;
+  /** 开放应用：列表点新增/编辑开详情 tab；对象保存回报宿主（关 tab / 刷列表 / 改标题） */
+  (e: 'open-open-app', id: number | string, title: string): void;
+  (e: 'open-app-saved', tab: WorkspaceTab, payload: OpenAppSaved): void;
   /** 新建向导：保存回报宿主派发后续动作（开画布/刷树/刷列表，向导 tab 保留）；切段确认后同步 tab.filetype */
   (e: 'create-saved', tab: WorkspaceTab, payload: CreateSavedPayload): void;
   (e: 'create-filetype', tab: WorkspaceTab, filetype: CreateFileType): void;

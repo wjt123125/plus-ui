@@ -41,5 +41,7 @@ export const LAUNCHER_ENTRIES: LauncherEntry[] = [
   { key: 'admin-rule', label: '告警规则', icon: 'lucide:bell', color: '#F59E0B' },
   // 运行健康（2026-11-26）：库存脚本件启动期失败件的诊断页；gauge＝运行状态语义
   { key: 'admin-health', label: '运行健康', icon: 'lucide:gauge', color: '#FF8A5B' },
+  // 开放应用（2026-12-12）：外部系统接入面，key 图标表示凭据；与其它管理入口同口径不做前端权限过滤
+  { key: 'admin-open-app', label: '开放应用', icon: 'lucide:key-round', color: '#E879A6' },
   { key: 'admin-settings', label: '设置', icon: 'lucide:settings', color: '#2DD288' }
 ];

@@ -127,6 +127,8 @@
           @market-open-source-canvas="onMarketOpenSourceCanvas"
           @open-connection="onOpenConnection"
           @connection-saved="onConnectionSaved"
+          @open-open-app="onOpenApp"
+          @open-app-saved="onOpenAppSaved"
           @create-saved="onCreateSaved"
           @create-filetype="onCreateFiletype"
           @open-execution="onOpenExecutionRecord"
@@ -290,6 +292,7 @@ import type {
   FormPreset,
   LauncherCommand,
   MarketScope,
+  OpenAppSaved,
   ResourceMenuCommand,
   ResourceTreeNode,
   TabMenuCommand,
@@ -374,6 +377,10 @@ function onLauncherCommand(cmd: LauncherCommand) {
     // 运行健康（2026-11-26）：库存脚本件启动期失败件诊断页，树头角标同入口
     case 'admin-health':
       wb.openRuntimeHealth();
+      break;
+    // 开放应用（2026-12-12）：外部系统接入面，原来是条错误菜单，改成工作台 tab
+    case 'admin-open-app':
+      wb.openOpenApp();
       break;
     case 'admin-settings':
       wb.openSettings();
@@ -1056,6 +1063,27 @@ function onConnectionSaved(tab: WorkspaceTab, payload: ConnectionSaved) {
     wb.close(tab.key);
   } else {
     tab.title = payload.connectionName;
+  }
+}
+
+/**
+ * 开放应用：列表点「新增应用 / 编辑」开详情 tab（kind=open-app-form，同应用单例，新建用 'new'）。
+ * 密钥不再是独立抽屉，作为详情 tab 内的「密钥」分段。
+ */
+function onOpenApp(id: number | string, title: string) {
+  wb.openOpenAppForm(id, id === 'new' ? '新建应用' : title);
+}
+
+/**
+ * 开放应用保存成功：刷新应用列表 tab；新建时后端不回填主键，关掉对象 tab（避免重复保存），
+ * 编辑时把标题改成最新应用名。
+ */
+function onOpenAppSaved(tab: WorkspaceTab, payload: OpenAppSaved) {
+  refreshByKind('open-app');
+  if (payload.isNew) {
+    wb.close(tab.key);
+  } else {
+    tab.title = payload.appName;
   }
 }
 
