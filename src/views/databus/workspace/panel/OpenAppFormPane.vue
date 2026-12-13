@@ -5,7 +5,8 @@
 
   两个 tab（el-tabs + 全局 db-tabs）：
   - 基本信息：应用编码/名称、鉴权方式、每分钟上限、调用范围、允许链路、IP 白名单、备注；
-  - 密钥：行内签发（备注 + 过期时间 + 签发按钮）+ 一次性令牌条 + 密钥列表（吊销）。
+  - 密钥：行内签发（用途备注必填 + 过期时间 + 签发按钮）+ 一次性令牌条 +
+    密钥列表（用途为标题，前缀/时间收进 hover 提示，行尾三点菜单：吊销/重新激活/删除）。
   密钥单独成 tab 而不是再加一层抽屉：它随应用生命周期变化，明文又只在签发响应里出现一次，
   放在详情里原地签发与对账即可，少一层浮层，也不会出现「打开抽屉后看不见应用列表」的割裂。
 
@@ -47,11 +48,21 @@
           <el-tabs v-model="activeTab" class="open-app-form__tabs db-tabs">
             <el-tab-pane label="基本信息" name="basic">
               <div class="open-app-form__row">
-                <el-form-item label="应用编码" prop="appCode">
-                  <el-input v-model="form.appCode" maxlength="64" placeholder="外部系统标识，唯一，如 erp-sync" />
+                <el-form-item prop="appCode">
+                  <template #label>
+                    应用编码
+                    <el-tooltip
+                      content="外部系统唯一标识，如 erp-sync；仅字母、数字、下划线、短横线，2-64 位"
+                      placement="top"
+                      :show-after="200"
+                    >
+                      <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
+                    </el-tooltip>
+                  </template>
+                  <el-input v-model="form.appCode" maxlength="64" />
                 </el-form-item>
                 <el-form-item label="应用名称" prop="appName">
-                  <el-input v-model="form.appName" maxlength="128" placeholder="给人看的名字" />
+                  <el-input v-model="form.appName" maxlength="128" />
                 </el-form-item>
               </div>
 
@@ -62,10 +73,15 @@
                     <el-option label="API Key + 签名（预留）" value="HMAC" />
                   </el-select>
                 </el-form-item>
-                <el-form-item label="每分钟上限" prop="rateLimit">
+                <el-form-item prop="rateLimit">
+                  <template #label>
+                    每分钟上限
+                    <el-tooltip content="按密钥计数，超出返回 429" placement="top" :show-after="200">
+                      <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
+                    </el-tooltip>
+                  </template>
                   <el-input
                     :model-value="form.rateLimit == null ? '' : String(form.rateLimit)"
-                    placeholder="60"
                     @update:model-value="handleRateLimitUpdate"
                   >
                     <template #suffix><span class="open-app-form__unit">次/分钟</span></template>
@@ -76,26 +92,44 @@
               <el-form-item label="调用范围" prop="scopes">
                 <!-- 与「上架物料 · 标签」同一款平铺 chips：点选 toggle，再点取消 -->
                 <TagSelect v-model="form.scopes" :options="scopeTagOptions" />
-                <div class="open-app-form__hint">默认全部放行；只放行部分接口时按需勾选。限流按密钥计数，超限返回 429</div>
               </el-form-item>
 
               <div class="open-app-form__row">
-                <el-form-item label="允许链路" prop="allowedChains">
-                  <el-input v-model="form.allowedChains" placeholder="链路编码逗号分隔；空或 * 不限制" />
+                <el-form-item prop="allowedChains">
+                  <template #label>
+                    允许链路
+                    <el-tooltip content="只放行选中的已发布链路；留空表示全部允许" placement="top" :show-after="200">
+                      <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
+                    </el-tooltip>
+                  </template>
+                  <ChainSelect
+                    :model-value="allowedChainCodes"
+                    multiple
+                    status="ENABLED"
+                    :show-status-tag="false"
+                    placeholder="不限制"
+                    @update:model-value="onAllowedChainsChange"
+                  />
                 </el-form-item>
-                <el-form-item label="IP 白名单" prop="ipAllowlist">
-                  <el-input v-model="form.ipAllowlist" placeholder="IP 逗号分隔；空不限制" />
+                <el-form-item prop="ipAllowlist">
+                  <template #label>
+                    IP 白名单
+                    <el-tooltip content="IP 逗号分隔；留空表示不限制" placement="top" :show-after="200">
+                      <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
+                    </el-tooltip>
+                  </template>
+                  <el-input v-model="form.ipAllowlist" />
                 </el-form-item>
               </div>
 
-              <el-form-item label="备注" prop="remark">
-                <el-input
-                  v-model="form.remark"
-                  type="textarea"
-                  :rows="4"
-                  maxlength="255"
-                  placeholder="用途、对接方、联系人等"
-                />
+              <el-form-item prop="remark">
+                <template #label>
+                  备注
+                  <el-tooltip content="用途、对接方、联系人等，方便以后辨认" placement="top" :show-after="200">
+                    <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
+                  </el-tooltip>
+                </template>
+                <el-input v-model="form.remark" type="textarea" :rows="4" maxlength="255" />
               </el-form-item>
             </el-tab-pane>
 
@@ -107,14 +141,29 @@
 
               <template v-else>
                 <div class="open-app-form__row">
-                  <el-form-item label="用途备注">
-                    <el-input v-model="keyForm.remark" maxlength="100" placeholder="如：ERP 生产环境" />
+                  <el-form-item required>
+                    <template #label>
+                      用途备注
+                      <el-tooltip
+                        content="谁在用，如 ERP 生产环境 · 财务系统调用；列表里按这条用途区分密钥"
+                        placement="top"
+                        :show-after="200"
+                      >
+                        <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
+                      </el-tooltip>
+                    </template>
+                    <el-input v-model="keyForm.remark" maxlength="100" />
                   </el-form-item>
-                  <el-form-item label="过期时间">
+                  <el-form-item>
+                    <template #label>
+                      过期时间
+                      <el-tooltip content="留空＝长期有效" placement="top" :show-after="200">
+                        <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
+                      </el-tooltip>
+                    </template>
                     <el-date-picker
                       v-model="keyForm.expiresAt"
                       type="datetime"
-                      placeholder="留空＝长期有效"
                       value-format="YYYY-MM-DDTHH:mm:ss"
                       clearable
                       class="open-app-form__full"
@@ -131,7 +180,6 @@
                   >
                     签发密钥
                   </el-button>
-                  <span class="open-app-form__hint">明文令牌只在签发响应里出现一次，之后只留前缀用于对账。</span>
                 </div>
 
                 <el-alert
@@ -162,28 +210,73 @@
                             :tone="key.status === '0' ? 'success' : 'info'"
                             :label="key.status === '0' ? '有效' : '已吊销'"
                           />
-                          <span class="db-mono open-app-form__key-prefix">{{ key.keyPrefix }}…</span>
+                          <span class="db-row__name" :title="key.remark || undefined">
+                            {{ key.remark || '未填写用途' }}
+                          </span>
                         </div>
                         <div class="db-row__hint db-row__hint--indent">
                           <div class="db-row__summary">
-                            创建 {{ fmtTime(key.createTime) }} · 最近使用 {{ fmtTime(key.lastUsedAt) || '未使用' }}
+                            <span class="db-mono">{{ key.keyPrefix }}…</span> · 创建
+                            {{ fmtTime(key.createTime) }} · 最近使用 {{ fmtTime(key.lastUsedAt) || '未使用' }}
                           </div>
                           <div class="db-row__hint-line db-row__hint-time">
                             过期 {{ fmtTime(key.expiresAt) || '长期' }}
                           </div>
                         </div>
                       </div>
-                      <div class="db-row__aside">
-                        <el-button
-                          v-if="key.status === '0'"
-                          v-hasPermi="['databus:open:key']"
-                          size="small"
-                          text
-                          type="danger"
-                          @click="revokeKey(key)"
+                      <div class="db-row__ops" @click.stop>
+                        <el-dropdown
+                          trigger="click"
+                          placement="bottom-end"
+                          popper-class="db-menu-popper"
+                          @command="(cmd: string) => onKeyCommand(key, cmd)"
                         >
-                          吊销
-                        </el-button>
+                          <el-button size="small" text class="db-row__more" aria-label="更多操作">
+                            <svg class="db-row__dots" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                              <circle cx="12" cy="5" r="2.4" fill="currentColor" />
+                              <circle cx="12" cy="12" r="2.4" fill="currentColor" />
+                              <circle cx="12" cy="19" r="2.4" fill="currentColor" />
+                            </svg>
+                          </el-button>
+                          <template #dropdown>
+                            <el-dropdown-menu>
+                              <el-dropdown-item
+                                v-if="key.status === '0'"
+                                v-hasPermi="['databus:open:key']"
+                                class="db-menu-item is-warning"
+                                command="revoke"
+                              >
+                                <SvgIcon icon-class="lucide:ban" /><span>吊销</span>
+                              </el-dropdown-item>
+                              <el-dropdown-item
+                                v-else
+                                v-hasPermi="['databus:open:key']"
+                                class="db-menu-item is-success"
+                                command="activate"
+                              >
+                                <SvgIcon icon-class="lucide:rotate-ccw" /><span>重新激活</span>
+                              </el-dropdown-item>
+                              <el-dropdown-item
+                                v-hasPermi="['databus:open:key']"
+                                class="db-menu-item is-danger"
+                                divided
+                                @click.prevent
+                              >
+                                <DbConfirmBubble
+                                  title="删除密钥"
+                                  :content="`删除后记录消失，使用「${key.keyPrefix}…」的外部系统立即失效。确认删除？`"
+                                  confirm-text="删除"
+                                  danger
+                                  @confirm="removeKey(key)"
+                                >
+                                  <span class="db-menu-trigger">
+                                    <SvgIcon icon-class="lucide:trash" /><span>删除</span>
+                                  </span>
+                                </DbConfirmBubble>
+                              </el-dropdown-item>
+                            </el-dropdown-menu>
+                          </template>
+                        </el-dropdown>
                       </div>
                     </li>
                   </ul>
@@ -219,8 +312,10 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import type { FormRules } from 'element-plus';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import {
+  activateOpenKey,
   addOpenApp,
   createOpenKey,
+  delOpenKey,
   getOpenApp,
   listOpenKeys,
   OPEN_SCOPE_OPTIONS,
@@ -237,6 +332,7 @@ import type {
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import modal from '@/plugins/modal';
 import TagSelect from '@/views/databus/workspace/market/TagSelect.vue';
+import ChainSelect from '@/views/databus/editor/components/common/ChainSelect.vue';
 import StatusDot from '../components/StatusDot.vue';
 import type { OpenAppSaved } from '../workbench.types';
 
@@ -310,6 +406,18 @@ function emptyForm(): AppFormModel {
 }
 
 const form = ref<AppFormModel>(emptyForm());
+
+/** 允许链路：库里存逗号串，选择器吃数组；空与 * 都表示不限制 */
+const allowedChainCodes = computed<string[]>(() => {
+  const raw = form.value.allowedChains.trim();
+  if (!raw || raw === '*') return [];
+  return raw.split(',').map((c) => c.trim()).filter(Boolean);
+});
+
+function onAllowedChainsChange(codes: (string | number)[] | string | number) {
+  const list = Array.isArray(codes) ? codes : codes === '' ? [] : [codes];
+  form.value.allowedChains = list.map(String).join(',');
+}
 
 /** 调用范围候选：直接复用接口范围常量，落地为 TagSelect 的 chips */
 const scopeTagOptions = OPEN_SCOPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
@@ -488,10 +596,15 @@ async function issueKey() {
   if (!isEdit.value) {
     return;
   }
+  const remark = keyForm.remark.trim();
+  if (!remark) {
+    ElMessage.warning('请填写密钥用途，之后才能认出是谁在用');
+    return;
+  }
   issuing.value = true;
   try {
     const res = await createOpenKey(props.appId, {
-      remark: keyForm.remark || undefined,
+      remark,
       expiresAt: keyForm.expiresAt || undefined
     });
     newToken.value = res.data?.token ?? '';
@@ -504,6 +617,16 @@ async function issueKey() {
   }
 }
 
+function onKeyCommand(key: OpenKeyVo, command: string) {
+  if (command === 'revoke') {
+    revokeKey(key);
+    return;
+  }
+  if (command === 'activate') {
+    activateKey(key);
+  }
+}
+
 async function revokeKey(key: OpenKeyVo) {
   await ElMessageBox.confirm(`吊销后该密钥立即失效，确认吊销「${key.keyPrefix}…」？`, '吊销密钥', {
     type: 'warning',
@@ -512,6 +635,18 @@ async function revokeKey(key: OpenKeyVo) {
   });
   await revokeOpenKey(key.id);
   ElMessage.success('已吊销');
+  await loadKeys();
+}
+
+async function activateKey(key: OpenKeyVo) {
+  await activateOpenKey(key.id);
+  ElMessage.success('已重新激活');
+  await loadKeys();
+}
+
+async function removeKey(key: OpenKeyVo) {
+  await delOpenKey(key.id);
+  ElMessage.success('已删除');
   await loadKeys();
 }
 
@@ -652,6 +787,19 @@ function fmtTime(value?: string | null): string {
     }
   }
 
+  /* 说明收进 label 旁的细线 ⓘ：hover 才出现，不抢 label 的注意力 */
+  &__help {
+    margin-left: 5px;
+    font-size: 12px;
+    color: var(--el-text-color-placeholder);
+    cursor: help;
+    transition: color 0.15s;
+
+    &:hover {
+      color: var(--el-text-color-secondary);
+    }
+  }
+
   &__full {
     width: 100%;
   }
@@ -704,10 +852,6 @@ function fmtTime(value?: string | null): string {
     gap: 12px;
     flex-wrap: wrap;
     margin-bottom: 18px;
-
-    .open-app-form__hint {
-      margin-top: 0;
-    }
   }
 
   &__token {
@@ -741,11 +885,6 @@ function fmtTime(value?: string | null): string {
     font-size: 15px;
     color: var(--el-text-color-secondary);
     background: var(--el-fill-color-light);
-  }
-
-  &__key-prefix {
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
   }
 }
 </style>

@@ -88,6 +88,8 @@ export interface OpenKeyVo {
   /** 最近使用时间 */
   lastUsedAt?: string | null;
   createTime?: string;
+  /** 用途备注（签发时必填，列表用它区分是谁在用） */
+  remark?: string | null;
 }
 
 /**

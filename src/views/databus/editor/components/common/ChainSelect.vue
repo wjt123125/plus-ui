@@ -4,6 +4,7 @@
 
   可配置要点：
   - valueKey：选中值用表主键 id（执行场景）还是 chainCode（CHAIN 引用，Rule-DB 身份），默认 chainCode；
+  - multiple：多选（允许链路白名单这类场景），开启后 modelValue 为数组；
   - status：按状态过滤（'ENABLED' 仅已发布等），不传=全部状态；
   - includeTemplate：默认只列普通链（模板恒草稿不可发布，运行时永远无法被引用）；
   - excludeId：按表主键排除（CHAIN 引用时排除当前编辑链，防直接递归）；
@@ -18,11 +19,14 @@
   <div class="chain-select">
   <el-select
     class="chain-select__select"
-    :model-value="modelValue ?? ''"
+    :model-value="selectValue"
     :placeholder="placeholder"
     :disabled="disabled"
     :loading="loading"
     :clearable="clearable"
+    :multiple="multiple"
+    :collapse-tags="multiple"
+    :collapse-tags-tooltip="multiple"
     filterable
     style="width: 100%"
     @update:model-value="onValueChange"
@@ -45,14 +49,15 @@
       </el-tag>
       <span class="chain-select__code">#{{ opt.chainCode }}</span>
     </el-option>
-    <!-- 当前值不在候选：补只读项，避免下拉显示空白编码让人以为丢了选择 -->
+    <!-- 当前值不在候选：补只读项，避免下拉显示空白编码让人以为丢了选择（多选时逐个补） -->
     <el-option
-      v-if="missing"
-      :label="missingLabel"
-      :value="missingValue"
+      v-for="miss in missingList"
+      :key="`missing-${String(optValue(miss))}`"
+      :label="optionLabel(miss)"
+      :value="optValue(miss)"
       disabled
     >
-      <span>{{ missingLabel }}</span>
+      <span>{{ optionLabel(miss) }}</span>
       <span class="chain-select__code">当前选择已不可选，请重选</span>
     </el-option>
     <template #empty>
@@ -93,10 +98,12 @@ type SelectValue = string | number;
 
 const props = withDefaults(
   defineProps<{
-    /** 当前选中值：语义随 valueKey（chainCode 或 id） */
-    modelValue?: SelectValue | null;
+    /** 当前选中值：语义随 valueKey（chainCode 或 id）；multiple 时为数组 */
+    modelValue?: SelectValue | SelectValue[] | null;
     /** 值语义：chainCode=Rule-DB 链路编码（默认）；id=表主键 */
     valueKey?: 'chainCode' | 'id';
+    /** 多选（开启后 modelValue/emit 都是数组，候选项自动折叠标签） */
+    multiple?: boolean;
     /** 状态精确过滤（DRAFT 草稿 / ENABLED 已发布 / DISABLED 已下线）；不传=全部 */
     status?: string;
     /** 是否包含精选模板，默认 false（只列普通链） */
@@ -113,6 +120,7 @@ const props = withDefaults(
   }>(),
   {
     valueKey: 'chainCode',
+    multiple: false,
     includeTemplate: false,
     excludeId: null,
     placeholder: '选择链路',
@@ -124,8 +132,8 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: SelectValue): void;
-  (e: 'change', value: SelectValue): void;
+  (e: 'update:modelValue', value: SelectValue | SelectValue[]): void;
+  (e: 'change', value: SelectValue | SelectValue[]): void;
 }>();
 
 const STATUS_TEXT: Record<string, string> = { DRAFT: '草稿', ENABLED: '已发布', DISABLED: '已下线' };
@@ -174,34 +182,44 @@ function optionLabel(opt: DatabusChainVo): string {
   return `${opt.chainName} #${opt.chainCode}`;
 }
 
-/** 当前值在候选中找不到时（被删/转模板/状态不符/排除自身）补的只读项 */
-const missing = computed<DatabusChainVo | null>(() => {
+/** el-select 绑定值：多选空值是 []，单选空值是 '' */
+const selectValue = computed<SelectValue | SelectValue[]>(
+  () => props.modelValue ?? (props.multiple ? [] : '')
+);
+
+/** 归一成数组，单选/多选共用后续判断 */
+const values = computed<SelectValue[]>(() => {
   const val = props.modelValue;
-  if (val === undefined || val === null || val === '') return null;
-  const hit = options.value.some((o) => String(optValue(o)) === String(val));
-  if (hit) return null;
-  // 未过滤的全量缓存里可能还能找到名字（如被状态过滤/排除自身），尽量给可读展示
-  const raw = chains.value.find((o) => String(optValue(o)) === String(val));
-  // 彻底找不到：伪造行必须带上当前值对应的键，否则 disabled option 的 value 对不上无法回显
-  return (
-    raw ??
-    (props.valueKey === 'id'
-      ? { id: val, chainCode: String(val), chainName: String(val) }
-      : { chainCode: String(val), chainName: String(val) })
-  );
+  if (val === undefined || val === null || val === '') return [];
+  return Array.isArray(val) ? val : [val];
 });
 
-const missingValue = computed<SelectValue>(() =>
-  missing.value ? optValue(missing.value) : ''
-);
-const missingLabel = computed(() =>
-  missing.value ? optionLabel(missing.value) : ''
-);
+/** 当前值在候选中找不到时（被删/转模板/状态不符/排除自身）补的只读项，多选逐个补 */
+const missingList = computed<DatabusChainVo[]>(() => {
+  const missed: DatabusChainVo[] = [];
+  const seen = new Set<string>();
+  for (const val of values.value) {
+    const key = String(val);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (options.value.some((o) => String(optValue(o)) === key)) continue;
+    // 未过滤的全量缓存里可能还能找到名字（如被状态过滤/排除自身），尽量给可读展示；
+    // 彻底找不到：伪造行必须带上当前值对应的键，否则 disabled option 的 value 对不上无法回显
+    const raw = chains.value.find((o) => String(optValue(o)) === key);
+    missed.push(
+      raw ??
+        (props.valueKey === 'id'
+          ? { id: val, chainCode: String(val), chainName: String(val) }
+          : { chainCode: String(val), chainName: String(val) })
+    );
+  }
+  return missed;
+});
 
-function onValueChange(val: SelectValue) {
-  // clearable 清空时 el-select 给空串
-  emit('update:modelValue', val ?? '');
-  emit('change', val ?? '');
+function onValueChange(val: SelectValue | SelectValue[]) {
+  // clearable 清空时单选给空串、多选给空数组
+  emit('update:modelValue', val ?? (props.multiple ? [] : ''));
+  emit('change', val ?? (props.multiple ? [] : ''));
 }
 
 /**
@@ -209,6 +227,7 @@ function onValueChange(val: SelectValue) {
  * 找不到（值为空/已删除/伪造只读项）返回 null，按钮据此置灰。
  */
 const selectedOption = computed<DatabusChainVo | null>(() => {
+  if (props.multiple) return null;
   const val = props.modelValue;
   if (val === undefined || val === null || val === '') return null;
   return chains.value.find((o) => String(optValue(o)) === String(val)) ?? null;

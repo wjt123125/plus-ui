@@ -98,12 +98,12 @@ export function listOpenKeys(appId: number | string): AxiosPromise<OpenKeyVo[]> 
 }
 
 /**
- * 签发新密钥；明文令牌只在本次响应返回
+ * 签发新密钥；明文令牌只在本次响应返回，用途备注必填
  * POST /databus/open-admin/apps/{appId}/keys（权限 databus:open:key）
  */
 export function createOpenKey(
   appId: number | string,
-  params?: { remark?: string; expiresAt?: string }
+  params: { remark: string; expiresAt?: string }
 ): AxiosPromise<OpenKeyVo> {
   return request({
     url: `/databus/open-admin/apps/${appId}/keys`,
@@ -120,6 +120,28 @@ export function revokeOpenKey(keyId: number | string) {
   return request({
     url: `/databus/open-admin/apps/keys/${keyId}/revoke`,
     method: 'post'
+  });
+}
+
+/**
+ * 重新激活已吊销的密钥（已过期的密钥不允许激活）
+ * POST /databus/open-admin/apps/keys/{keyId}/activate（权限 databus:open:key）
+ */
+export function activateOpenKey(keyId: number | string) {
+  return request({
+    url: `/databus/open-admin/apps/keys/${keyId}/activate`,
+    method: 'post'
+  });
+}
+
+/**
+ * 删除密钥（逻辑删除，删除后不再出现在列表中）
+ * DELETE /databus/open-admin/apps/keys/{keyId}（权限 databus:open:key）
+ */
+export function delOpenKey(keyId: number | string) {
+  return request({
+    url: `/databus/open-admin/apps/keys/${keyId}`,
+    method: 'delete'
   });
 }
 

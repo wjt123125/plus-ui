@@ -77,7 +77,9 @@ const editingChainId = computed(() => {
   return id === undefined || id === null || id === '' ? null : String(id);
 });
 
-function onChainRefChange(chainCode: string) {
+/** ChainSelect 单选模式只给标量；签名兼容其联合类型，多选值取第一个 */
+function onChainRefChange(value: string | number | (string | number)[]) {
+  const chainCode = String(Array.isArray(value) ? (value[0] ?? '') : value);
   const n = ctx.elNode.value;
   if (!n) return;
   treeModel.updateChainRef(n.id, chainCode);
