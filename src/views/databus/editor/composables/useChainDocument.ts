@@ -3,11 +3,12 @@ import type { ComputedRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { getChain, updateChain } from '@/api/databus/chain';
-import type { ChainInputParam } from '@/api/databus/chain/types';
+import type { ChainInputParam, ChainVariable } from '@/api/databus/chain/types';
 import type { CmpProperty } from '@/api/databus/el/types';
 import type { Edge, Node } from '@vue-flow/core';
 import { LOG_LEVEL } from '@/constants/databus';
 import type { CmpNodeData, ElTreeModel } from './useElTreeModel';
+import { flattenInputSugar } from './inputSugar';
 
 /**
  * 链路文档状态：当前编辑链路的标识与业务元数据、入参登记表，
@@ -75,6 +76,15 @@ export function useChainDocument(store: ChainDocumentStore) {
     inputParams.value = JSON.parse(JSON.stringify(params));
   }
 
+  /** 变量清单（跟链路走；BIND/COMPUTED 声明式绑定来源节点产出，INPUT 声明链路入参） */
+  const variables = ref<ChainVariable[]>([]);
+  const variablesVisible = ref(false);
+
+  /** 变量清单保存：深拷贝落到编辑器状态（保存链路时随链持久化） */
+  function onVariablesSave(list: ChainVariable[]) {
+    variables.value = JSON.parse(JSON.stringify(list));
+  }
+
   /**
    * 按链路主键加载已保存链路到画布：
    * 取 Vo 的 cmpProperty 对象（后端 TypeHandler 已反序列化）→ 载入模型树 →
@@ -94,6 +104,7 @@ export function useChainDocument(store: ChainDocumentStore) {
     logLevel.value = data.logLevel ?? LOG_LEVEL.BASIC;
     remark.value = data.remark ?? '';
     inputParams.value = data.inputParams ? JSON.parse(JSON.stringify(data.inputParams)) : [];
+    variables.value = data.variables ? JSON.parse(JSON.stringify(data.variables)) : [];
     loadedUpdateTime.value = data.updateTime ?? null;
 
     treeModel.loadFromCmpProperty(cmpProperty);
@@ -118,11 +129,18 @@ export function useChainDocument(store: ChainDocumentStore) {
     if (!ensureCanvasHasNodes()) return;
     if (!ensureDataSpacesValid()) return;
 
-    const cmpProperty = treeModel.toCmpProperty();
-    if (!cmpProperty) {
+    const rawProperty = treeModel.toCmpProperty();
+    if (!rawProperty) {
       ElMessage.warning('画布上还没有真实组件');
       return;
     }
+    // $.input 编辑期糖：保存时拍平为直接前驱节点引用；禁用边界上使用则拦截保存
+    const flattened = flattenInputSugar(rawProperty);
+    if (flattened.errors.length) {
+      ElMessage.error(flattened.errors.join('；'));
+      return;
+    }
+    const cmpProperty = flattened.tree;
     const canvasData = JSON.stringify({ nodes: getNodes.value, edges: getEdges.value });
 
     chainSaving.value = true;
@@ -135,6 +153,7 @@ export function useChainDocument(store: ChainDocumentStore) {
         canvasData,
         logLevel: logLevel.value,
         inputParams: inputParams.value,
+        variables: variables.value,
         remark: remark.value
       });
       ElMessage.success('链路已保存');
@@ -204,6 +223,9 @@ export function useChainDocument(store: ChainDocumentStore) {
     inputParams,
     inputParamsVisible,
     onInputParamsSave,
+    variables,
+    variablesVisible,
+    onVariablesSave,
     loadChainToEditor,
     saveChain,
     backToList,

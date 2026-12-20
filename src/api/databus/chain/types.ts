@@ -20,6 +20,34 @@ export interface ChainInputParam {
 }
 
 /**
+ * 变量清单条目的来源：链路入参 / 绑定节点产出 / 计算变量组件产出
+ */
+export type ChainVariableSource = 'INPUT' | 'BIND' | 'COMPUTED';
+
+/**
+ * 变量清单条目，与后端 org.dromara.databus.el.bean.ChainVariable 对齐。
+ * 声明式映射：读 $.vars.<name> 时系统按来源解析（BIND/COMPUTED 解析到来源节点产出）。
+ */
+export interface ChainVariable {
+  /** 变量名（$.vars.<变量名>，不可重复） */
+  name?: string;
+  /** 类型：string / number / boolean / object / array */
+  type?: 'string' | 'number' | 'boolean' | 'object' | 'array';
+  /** 来源 */
+  source?: ChainVariableSource;
+  /** 是否必填（仅 INPUT 有意用） */
+  required?: boolean;
+  /** 默认值（仅 INPUT；试运行预填） */
+  defaultValue?: unknown;
+  /** 来源节点标识（BIND / COMPUTED） */
+  nodeId?: string;
+  /** 来源产出字段名（BIND / COMPUTED） */
+  field?: string;
+  /** 说明 */
+  description?: string;
+}
+
+/**
  * 数据总线链路视图对象，与后端 org.dromara.databus.domain.vo.DatabusChainVo 对齐。
  *
  * 三层物料模型第三层（链路实例）：发布后 EL 推 Rule-DB（lf_chain）作为执行期权威源，
@@ -48,6 +76,8 @@ export interface DatabusChainVo {
   logLevel?: string;
   /** 链路入参登记表（试运行预填 + 执行前必填校验） */
   inputParams?: ChainInputParam[];
+  /** 变量清单（编辑器变量面板 + 执行期声明式绑定 + INPUT 变量必填校验） */
+  variables?: ChainVariable[];
   /** 是否精选模板（0否 1是；模板恒为草稿，不可发布） */
   isTemplate?: string;
   /** 模板说明（模板库卡片展示：适用场景/前置条件） */
@@ -115,6 +145,8 @@ export interface DatabusChainBo {
   logLevel?: string;
   /** 链路入参登记表 */
   inputParams?: ChainInputParam[];
+  /** 变量清单（名字/类型/来源/绑定源/必填） */
+  variables?: ChainVariable[];
   /** 备注 */
   remark?: string;
   /** 归属目录 id（仅新建生效：工作台树右键新建直挂；null=未归组。

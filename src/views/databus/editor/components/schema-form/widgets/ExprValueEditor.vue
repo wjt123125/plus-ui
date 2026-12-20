@@ -10,19 +10,22 @@
       @update:model-value="emit('update:modelValue', $event)"
     />
     <el-input v-else :model-value="complexPreview" readonly placeholder="（空）">
-      <template #append>
-        <span class="expr-value__tag">复杂类型</span>
+      <template #suffix>
+        <el-tooltip
+          content="当前值为数字/布尔/对象/数组，表单模式不直接编辑，避免类型误转；请切到 JSON 高级模式修改"
+          placement="top"
+          :show-after="200"
+        >
+          <span class="expr-value__tag">复杂类型</span>
+        </el-tooltip>
       </template>
     </el-input>
-    <div v-if="!isString && modelValue != null" class="expr-value__hint">
-      当前值为数字/布尔/对象/数组，表单模式不直接编辑，避免类型误转；请切到 JSON 高级模式修改
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ElInput } from 'element-plus';
+import { ElInput, ElTooltip } from 'element-plus';
 import ExprInput from './ExprInput.vue';
 
 defineOptions({ name: 'ExprValueEditor' });
@@ -53,15 +56,16 @@ const complexPreview = computed(() => {
 </script>
 
 <style scoped>
-.expr-value__hint {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
-}
-
 .expr-value__tag {
-  font-size: 11px;
-  color: var(--el-color-warning);
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--db-r-pill, 999px);
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
+  font-size: var(--db-fs-xs, 11px);
+  line-height: 18px;
+  cursor: help;
 }
 </style>

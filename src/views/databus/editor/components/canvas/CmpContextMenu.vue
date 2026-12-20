@@ -32,6 +32,9 @@
         <li class="cmp-ctx-menu__item" @click="onInputParams">
           <el-icon><Operation /></el-icon><span>入参登记</span>
         </li>
+        <li class="cmp-ctx-menu__item" @click="onVariables">
+          <el-icon><Operation /></el-icon><span>变量清单</span>
+        </li>
       </template>
 
       <template v-else-if="ctrl.menu.scene === 'edge'">
@@ -72,6 +75,9 @@
         </li>
         <li class="cmp-ctx-menu__item" @click="onInputParams">
           <el-icon><Operation /></el-icon><span>入参登记</span>
+        </li>
+        <li class="cmp-ctx-menu__item" @click="onVariables">
+          <el-icon><Operation /></el-icon><span>变量清单</span>
         </li>
         <li class="cmp-ctx-menu__item" @click="onSaveAsEl">
           <el-icon><Check /></el-icon><span>生成 EL</span>
@@ -254,6 +260,11 @@ function onPreview() {
 function onInputParams() {
   ctrl.closeMenu();
   act.openInputParams();
+}
+
+function onVariables() {
+  ctrl.closeMenu();
+  act.openVariables();
 }
 
 function onSaveAsEl() {

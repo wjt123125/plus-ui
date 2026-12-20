@@ -143,9 +143,18 @@ export interface PropSchema {
   ui?: PropUi | null;
 }
 
+/** 组件产出声明（会给出的字段：名字 / 五种类型之一 / 说明） */
+export interface OutSchema {
+  name: string;
+  type: 'string' | 'number' | 'boolean' | 'object' | 'array';
+  description?: string | null;
+}
+
 /** schema 体 */
 export interface ComponentSchemaBody {
   fields: PropSchema[];
+  /** 产出字段声明（节点会写到 $.nodes.<节点标识>.<字段> 的字段；老数据可能为空） */
+  outputs?: OutSchema[] | null;
 }
 
 /** /options 单项物料 */

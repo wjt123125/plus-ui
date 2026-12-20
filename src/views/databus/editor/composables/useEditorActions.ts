@@ -25,6 +25,8 @@ export interface EditorActions {
   preview: () => void;
   /** 打开入参登记 */
   openInputParams: () => void;
+  /** 打开变量清单 */
+  openVariables: () => void;
   /** 生成 EL */
   saveAsEl: () => void | Promise<void>;
   /** 保存链路请求中（预留：菜单项/浮钮态） */

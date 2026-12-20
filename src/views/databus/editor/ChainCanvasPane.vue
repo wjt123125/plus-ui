@@ -3,25 +3,46 @@
     ref="rootRef"
     class="databus-editor"
     :class="{
-      'is-palette-collapsed': paletteCollapsed,
+      'is-inspector-collapsed': inspectorCollapsed,
+      'is-inspector-resizing': inspectorResizing,
       'is-props-collapsed': propsCollapsed,
       'is-embedded': host === 'workbench',
       'is-readonly': isReadonly,
       'is-preview': isPreview
     }"
+    :style="editorStyle"
   >
-    <!-- 三栏：组件面板 / 画布 / 参数表单（IDE 化后无顶栏，网格单行，画布吃满高度；
-         文档动作收口到画布空白右键菜单 + 快捷键 + 右上浮钮，见 useEditorActions） -->
+    <!-- 三栏：检查器 / 画布 / 组件库（工作台内嵌时组件来源在右侧资源树，网格收成两列；
+         检查器选中节点→属性，未选中→链路数据；文档动作收口到画布空白右键菜单 + 快捷键 + 右上浮钮） -->
     <div class="databus-editor__body">
-      <div v-if="!isReadonly && !isPreview" class="databus-editor__palette">
-        <CmpPalette @collapse="setPaletteCollapsed(true)" />
+      <div v-if="!isReadonly && !isPreview" class="databus-editor__inspector">
+        <div class="databus-editor__inspector-inner">
+          <EditorDrawer
+            :port="drawerPort"
+            :collapsed="inspectorCollapsed"
+            :collapsible="true"
+            @fold="setInspectorCollapsed(true)"
+          />
+        </div>
+        <div
+          class="databus-editor__inspector-resizer"
+          :class="{ 'is-dragging': inspectorResizing }"
+          title="拖拽调整宽度，双击复位"
+          @pointerdown="startInspectorResize"
+          @dblclick="resetInspectorWidth"
+        >
+          <DbResizeNeedle />
+        </div>
       </div>
       <div class="databus-editor__canvas-wrap">
         <FlowCanvas
           :nodes="initial.nodes"
           :edges="initial.edges"
           :readonly="isReadonly"
-          @select="ctrl.select($event)"
+          :el-preview="drawerPort.elPreview"
+          :outline="drawerPort.outline"
+          :show-aux="showCanvasAux"
+          @select="onCanvasSelect"
           @drop-node="onDropNode"
           @node-dblclick="onNodeDblClick"
         />
@@ -30,38 +51,38 @@
           v-if="host === 'editor'"
           :chain-name="chainName"
           :dirty="dirty"
-          :collapsed="paletteCollapsed"
+          :collapsed="inspectorCollapsed"
           @back="backToList"
         />
+        <!-- 左侧检查器收起后的展开钮（两宿主通用） -->
         <button
-          v-if="paletteCollapsed && !isReadonly && !isPreview"
+          v-if="inspectorCollapsed && !isReadonly && !isPreview"
           type="button"
-          class="databus-editor__palette-expand"
-          title="展开物料区"
-          @click="setPaletteCollapsed(false)"
+          class="databus-editor__inspector-expand"
+          title="展开数据区"
+          @click="setInspectorCollapsed(false)"
         >
           <el-icon><Expand /></el-icon>
         </button>
-        <!-- 浮动展开钮仅全屏编辑器宿主：工作台宿主的抽屉在 Pane 外，开合由工作台开关管 -->
+        <!-- 浮动展开钮仅全屏编辑器宿主：工作台宿主的资源树在 Pane 外，开合由工作台 header「资源」管 -->
         <button
           v-if="host === 'editor' && propsCollapsed && !isReadonly"
           type="button"
           class="databus-editor__props-expand"
-          title="展开右侧面板"
+          title="展开组件库"
           @click="setPropsCollapsed(false)"
         >
           <el-icon><Expand /></el-icon>
         </button>
       </div>
-      <!-- 右抽屉槽仅全屏编辑器宿主挂 Pane 内（名片本地直传，无链路树 tab）；
-           工作台宿主的抽屉在工作台级（Pane 外），经 activePort 单例读取名片 -->
+      <!-- 全屏编辑器宿主右列：组件库（工作台里物料区已雪藏，组件来源改为右侧资源树拖拽） -->
       <div
         v-if="host === 'editor' && !isReadonly"
-        class="databus-editor__drawer"
+        class="databus-editor__library"
         :class="{ 'is-collapsed': propsCollapsed }"
       >
-        <div class="databus-editor__drawer-inner">
-          <EditorDrawer :port="drawerPort" :collapsed="propsCollapsed" @fold="setPropsCollapsed(true)" />
+        <div class="databus-editor__library-inner">
+          <CmpPalette @collapse="setPropsCollapsed(true)" />
         </div>
       </div>
     </div>
@@ -96,15 +117,23 @@
       :params="inputParams"
       @save="onInputParamsSave"
     />
+
+    <!-- 变量清单：声明式映射（链路入参 / 绑定节点产出 / 计算得出），保存后随链路持久化 -->
+    <VariablesDialog
+      v-model:visible="variablesVisible"
+      :variables="variables"
+      @save="handleVariablesSave"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useVueFlow, type Node, type Edge } from '@vue-flow/core';
 import { Expand } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
+import { ElIcon, ElMessage } from 'element-plus';
+import type { ChainVariable } from '@/api/databus/chain/types';
 import { useUserStore } from '@/store/modules/user';
 import { generateEl } from '@/api/databus/el';
 import { getChain } from '@/api/databus/chain';
@@ -115,6 +144,7 @@ import EditorIdentityCard from './components/shell/EditorIdentityCard.vue';
 import EditorDrawer from './components/drawer/EditorDrawer.vue';
 import ElResultDialog from './components/dialogs/ElResultDialog.vue';
 import InputParamsDialog from './components/dialogs/InputParamsDialog.vue';
+import VariablesDialog from './components/dialogs/VariablesDialog.vue';
 import PreviewInputDialog from './components/dialogs/PreviewInputDialog.vue';
 import PreviewResultDialog from './components/dialogs/PreviewResultDialog.vue';
 import { type CmpNodeData } from './composables/useElTreeModel';
@@ -133,8 +163,11 @@ import { useOutlineItems } from './composables/useOutlineItems';
 import { useAutoLayout } from './composables/useAutoLayout';
 import { useCanvasGuards } from './composables/useCanvasGuards';
 import { useChainDocument } from './composables/useChainDocument';
+import { CHAIN_VARIABLES_KEY } from './components/schema-form/widgets/dataSources';
 import { provideEditorActions } from './composables/useEditorActions';
 import { useEditorHotkeys } from './composables/useEditorHotkeys';
+import DbResizeNeedle from '@/views/databus/components/DbResizeNeedle.vue';
+import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
 import { usePanelCollapse } from './composables/usePanelCollapse';
 import { useDraftPreview } from './composables/useDraftPreview';
 import { usePreviewRun, type PreviewRunPayload } from './composables/usePreviewRun';
@@ -191,10 +224,82 @@ const treeModel = provideElTreeModel();
 // 初始画布：project 空树 → 仅 start 虚拟节点
 const initial = treeModel.project();
 
-// 物料区收起态两宿主通用；右侧抽屉收起态仅全屏编辑器宿主接 Pane 内第三列
-// （工作台宿主的抽屉在 Pane 外，开合由工作台自己管；key 与工作台抽屉合一）
-const { collapsed: paletteCollapsed, setCollapsed: setPaletteCollapsed } =
+// 左侧检查器（数据区）收起态：沿用原物料区持久化 key，两宿主通用
+const { collapsed: inspectorCollapsed, setCollapsed: setInspectorCollapsed } =
   usePanelCollapse('databus.palette.collapsed');
+// 检查器宽度：拖拽调整 + 记忆（默认 300，最小 240，最大 560）
+const INSPECTOR_DEFAULT_WIDTH = 300;
+const INSPECTOR_MIN_WIDTH = 240;
+const INSPECTOR_MAX_WIDTH = 560;
+const inspectorWidth = usePersisted('databus.inspector.width', INSPECTOR_DEFAULT_WIDTH);
+inspectorWidth.value = Math.min(
+  Math.max(Number(inspectorWidth.value) || INSPECTOR_DEFAULT_WIDTH, INSPECTOR_MIN_WIDTH),
+  INSPECTOR_MAX_WIDTH
+);
+/** 拖拽中的实时宽度（拖拽结束才写回持久化值，避免每帧写 localStorage） */
+const inspectorLiveWidth = ref<number | null>(null);
+const inspectorResizing = ref(false);
+const editorStyle = computed(() => {
+  if (inspectorCollapsed.value) return {};
+  const width = inspectorLiveWidth.value ?? inspectorWidth.value;
+  return { '--inspector-w': `${width}px` };
+});
+let inspectorResizeStartX = 0;
+let inspectorResizeStartWidth = 0;
+
+function startInspectorResize(event: PointerEvent) {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  event.preventDefault();
+  inspectorResizeStartX = event.clientX;
+  inspectorResizeStartWidth = inspectorLiveWidth.value ?? inspectorWidth.value;
+  inspectorLiveWidth.value = inspectorResizeStartWidth;
+  inspectorResizing.value = true;
+  (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+  window.addEventListener('pointermove', onInspectorResizeMove);
+  window.addEventListener('pointerup', onInspectorResizeUp);
+  window.addEventListener('pointercancel', onInspectorResizeUp);
+}
+
+function onInspectorResizeMove(event: PointerEvent) {
+  if (!inspectorResizing.value) return;
+  const maxByWindow = Math.max(
+    INSPECTOR_MIN_WIDTH,
+    Math.floor(window.innerWidth * 0.45)
+  );
+  const next = Math.min(
+    Math.max(inspectorResizeStartWidth + (event.clientX - inspectorResizeStartX), INSPECTOR_MIN_WIDTH),
+    Math.min(INSPECTOR_MAX_WIDTH, maxByWindow)
+  );
+  inspectorLiveWidth.value = next;
+}
+
+function onInspectorResizeUp() {
+  if (!inspectorResizing.value) return;
+  inspectorResizing.value = false;
+  if (inspectorLiveWidth.value != null) {
+    inspectorWidth.value = inspectorLiveWidth.value;
+  }
+  inspectorLiveWidth.value = null;
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+  window.removeEventListener('pointermove', onInspectorResizeMove);
+  window.removeEventListener('pointerup', onInspectorResizeUp);
+  window.removeEventListener('pointercancel', onInspectorResizeUp);
+}
+
+function resetInspectorWidth() {
+  inspectorWidth.value = INSPECTOR_DEFAULT_WIDTH;
+  inspectorLiveWidth.value = null;
+}
+
+onBeforeUnmount(() => {
+  if (inspectorResizing.value) {
+    onInspectorResizeUp();
+  }
+});
+// 全屏编辑器宿主右侧组件库收起态（工作台宿主的资源树开合由工作台 header 管）
 const { collapsed: drawerCollapsedRef, setCollapsed: setPropsCollapsed } =
   usePanelCollapse('databus.drawer.collapsed');
 const propsCollapsed = props.host === 'editor' ? drawerCollapsedRef : computed(() => false);
@@ -274,6 +379,12 @@ const selectedEdge = computed<Edge | null>(() => {
   return (getEdges.value.find((e) => e.id === ctrl.selectedId.value) as Edge | undefined) ?? null;
 });
 
+/** 画布选中/点空白：同步选中态，并自动展开左侧检查器（仅手动收起才保持关闭） */
+function onCanvasSelect(id: string | null) {
+  ctrl.select(id);
+  setInspectorCollapsed(false);
+}
+
 /** CmpProps 改参：重投影 + 入栈 + EL 预览刷新 */
 function onPropsChange() {
   ctrl.commit();
@@ -340,9 +451,13 @@ async function onNodeDblClick(node: Node<CmpNodeData>) {
 // treeModel/controller 随名片携带，供抽屉内属性子组件经 DrawerPortBridge 桥接 inject。
 const outlineItems = useOutlineItems(treeModel);
 
+/** 抽屉名片携带的变量清单（useChainDocument 在下方初始化，这里先占位再同步） */
+const portVariables = ref<ChainVariable[]>([]);
+
 const drawerPort: DrawerPort = {
   uid: nextDrawerPortUid(),
   treeModel,
+  variables: portVariables,
   controller: ctrl,
   selectedNode,
   selectedEdge,
@@ -355,6 +470,15 @@ const drawerPort: DrawerPort = {
     locate: (id) => ctrl.revealNode(id)
   }
 };
+
+// 其他入口引起的选中（如拖入新节点自动选中）同样自动展开检查器
+watch(
+  [drawerPort.selectedNode, drawerPort.selectedEdge],
+  ([node, edge]) => {
+    if (node || edge) setInspectorCollapsed(false);
+  },
+  { flush: 'post' }
+);
 
 if (props.host === 'workbench') {
   // 激活画布递名片（immediate：v-for 中仅激活 Pane 上报）；切走停 EL 后台刷新省请求。
@@ -399,6 +523,9 @@ const {
   inputParams,
   inputParamsVisible,
   onInputParamsSave,
+  variables,
+  variablesVisible,
+  onVariablesSave,
   loadChainToEditor,
   saveChain,
   backToList,
@@ -416,6 +543,32 @@ const {
   ensureCanvasHasNodes,
   ensureDataSpacesValid
 });
+
+// 参数框「可用数据 - 变量」组消费链路变量清单
+provide(CHAIN_VARIABLES_KEY, variables);
+watch(variables, (list) => { portVariables.value = list; }, { immediate: true });
+
+// 画布右上辅助工具（EL 预览 / 大纲）：仅编辑态且画布有真实节点时露出
+const showCanvasAux = computed(
+  () => !isReadonly.value && !isPreview.value && drawerPort.outline.items.value.length > 0
+);
+
+/**
+ * 变量清单保存：改名联动重写全树引用（画布参数、出参声明、表达式内路径片段），
+ * 有引用被改写时统一走 commit 重投影 + 入栈 + EL 预览刷新。
+ */
+function handleVariablesSave(
+  list: ChainVariable[],
+  renames: Array<{ from: string; to: string }> = []
+) {
+  onVariablesSave(list);
+  if (renames.length === 0) return;
+  const updated = treeModel.renameVariables(renames);
+  if (updated > 0) {
+    ElMessage.success(`变量已改名，联动更新了 ${updated} 处引用`);
+    ctrl.commit();
+  }
+}
 
 // 只读态（只读分享态：单列画布，不渲染物料区/右抽屉，编辑动作与快捷键全部短路）：
 // （decisions §十四-7 扩展）并入「非本人链路只读」——审核者从审核详情打开
@@ -546,6 +699,7 @@ const {
 } = usePreviewRun({
   treeModel,
   inputParams,
+  variables,
   ensureCanvasHasNodes,
   ensureDataSpacesValid,
   draftComponentId: computed(() => props.previewDraftId),
@@ -631,6 +785,7 @@ if (isReadonly.value) {
     save: () => {},
     preview: () => {},
     openInputParams: () => {},
+    openVariables: () => {},
     saveAsEl: () => {},
     chainSaving: ref(false),
     previewRunning: ref(false),
@@ -647,6 +802,9 @@ if (isReadonly.value) {
     preview: openPreview,
     openInputParams: () => {
       inputParamsVisible.value = true;
+    },
+    openVariables: () => {
+      variablesVisible.value = true;
     },
     saveAsEl,
     chainSaving,
@@ -760,18 +918,18 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 尺寸只定义一次：--palette-size/--props-size 是常量；
-   --palette-w/--props-w 是网格实际列宽，折叠时置 0。
-   IDE 化去顶栏后只有单行网格（物料/画布/属性），不再有 48px 工具栏行。 */
+/* 尺寸只定义一次：--inspector-size / --library-size 是常量；
+   --inspector-w / --library-w 是网格实际列宽，折叠时置 0。
+   单行网格：检查器（左）/ 画布（中）/ 组件库（右，仅全屏编辑器宿主）。 */
 .databus-editor {
-  --palette-size: 248px;
-  --props-size: 300px;
-  --palette-w: var(--palette-size);
-  --props-w: var(--props-size);
+  --inspector-size: 300px;
+  --library-size: 248px;
+  --inspector-w: var(--inspector-size);
+  --library-w: var(--library-size);
 
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: var(--palette-w) minmax(0, 1fr) var(--props-w);
+  grid-template-columns: var(--inspector-w) minmax(0, 1fr) var(--library-w);
 
   /* 跟随 plus-ui 满高页面惯例（workflow 设计器/AI 聊天页同值） */
   height: calc(100vh - 123px);
@@ -780,14 +938,14 @@ onMounted(() => {
   transition: grid-template-columns 0.2s ease;
 }
 
-/* 工作台内嵌宿主：高度交给工作台 tab 面板容器（其自身已处理满高滚动）；
-   右抽屉在 Pane 外，网格只留物料/画布两列（身份卡仅 editor 宿主渲染） */
+/* 工作台内嵌宿主：高度交给工作台 tab 面板容器；组件来源在右侧资源树，
+   网格只留检查器/画布两列（身份卡仅 editor 宿主渲染） */
 .databus-editor.is-embedded {
   height: 100%;
-  grid-template-columns: var(--palette-w) minmax(0, 1fr);
+  grid-template-columns: var(--inspector-w) minmax(0, 1fr);
 }
 
-/* 草稿预览链路：单节点不落库，物料区与右抽屉都不渲染，网格收成单列画布 */
+/* 草稿预览链路：单节点不落库，检查器与组件库都不渲染，网格收成单列画布 */
 .databus-editor.is-preview {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -796,7 +954,7 @@ onMounted(() => {
   grid-column: 1;
 }
 
-/* 只读分享态宿主：物料区/右抽屉都不渲染，网格收成单列画布，画布占第一轨道 */
+/* 只读分享态宿主：检查器/组件库都不渲染，网格收成单列画布，画布占第一轨道 */
 .databus-editor.is-readonly {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -805,13 +963,19 @@ onMounted(() => {
   grid-column: 1;
 }
 
-/* 折叠只改列宽变量；轨道收缩，画布自然外扩（浮层控件 absolute 在画布 wrap 内，不受影响） */
-.databus-editor.is-palette-collapsed {
-  --palette-w: 0px;
+/* 检查器收起：列宽归零，画布外扩 */
+.databus-editor.is-inspector-collapsed {
+  --inspector-w: 0px;
 }
 
+/* 拖拽调整宽度期间关闭列宽过渡，避免宽度追不上指针 */
+.databus-editor.is-inspector-resizing {
+  transition: none;
+}
+
+/* 全屏编辑器右侧组件库折叠：只改列宽变量 */
 .databus-editor.is-props-collapsed {
-  --props-w: 0px;
+  --library-w: 0px;
 }
 
 /* 全屏态脱离 RuoYi 外壳后需撑满整个屏幕（否则底部露出 123px 空带）；
@@ -821,28 +985,58 @@ onMounted(() => {
   background-color: var(--el-bg-color);
 }
 
-/* body 容器让位：物料 / 画布 / 属性直接成为网格条目（单行三列/两列） */
+/* body 容器让位：检查器 / 画布 / 组件库直接成为网格条目 */
 .databus-editor__body {
   display: contents;
 }
 
-.databus-editor__palette {
+/* 左列：检查器（选中节点→属性，未选中→链路数据；替代原物料区） */
+.databus-editor__inspector {
+  position: relative;
   grid-column: 1;
   min-width: 0;
   min-height: 0;
-  overflow: hidden auto;
+  overflow: hidden;
+  background: var(--db-surface, #fff);
   border-right: 1px solid var(--el-border-color-lighter);
   transition: border-right-color 0.2s ease;
 }
 
+/* 右缘拖拽热区：hover/拖拽时亮一条薄荷绿针线（与工作台 Splitter 同语言） */
+.databus-editor__inspector-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+/* 针梭示意线用共享 DbResizeNeedle，这里只管 hover / 拖拽显隐 */
+.databus-editor__inspector-resizer:hover :deep(.db-resize-needle),
+.databus-editor__inspector-resizer.is-dragging :deep(.db-resize-needle) {
+  opacity: 0.55;
+}
+
+.databus-editor__inspector-resizer.is-dragging :deep(.db-resize-needle) {
+  opacity: 1;
+}
+
+/* 收起时热区不生效（整列已宽 0） */
+.databus-editor.is-inspector-collapsed .databus-editor__inspector-resizer {
+  pointer-events: none;
+}
+
 /* 轨道收 0 时隐掉竖边，避免画布左缘残留一根线 */
-.databus-editor.is-palette-collapsed .databus-editor__palette {
+.databus-editor.is-inspector-collapsed .databus-editor__inspector {
   border-right-color: transparent;
 }
 
-/* 内容固定 248px 不参与挤压回流（折叠动画期间不重排） */
-.databus-editor__palette :deep(.cmp-palette) {
-  width: var(--palette-size);
+.databus-editor__inspector-inner {
+  width: 100%;
+  height: 100%;
 }
 
 .databus-editor__canvas-wrap {
@@ -852,8 +1046,36 @@ onMounted(() => {
   min-height: 0;
 }
 
-/* 收起后画布左上角的展开按钮：与画布浮层控件同语言（26×26、白底卡片） */
-.databus-editor__palette-expand {
+/* 右列：全屏编辑器组件库（工作台里物料区雪藏，组件来源改为资源树拖拽） */
+.databus-editor__library {
+  grid-column: 3;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--el-border-color-lighter);
+  transition: border-left-color 0.2s ease;
+}
+
+.databus-editor__library.is-collapsed {
+  border-left-color: transparent;
+}
+
+.databus-editor__library-inner {
+  width: var(--library-size);
+  height: 100%;
+  overflow: hidden auto;
+}
+
+.databus-editor__library :deep(.cmp-palette) {
+  width: var(--library-size);
+  height: 100%;
+}
+
+/* 收起后画布右上角展开钮：与画布浮层控件同语言（26×26 白底卡片）。
+   位于最右缘（right:12），自动排列圆钮在其左侧（FlowSidePanel margin-right:46 让位），
+   top:14 对齐圆钮中线（15 + 24/2 - 26/2） */
+/* 检查器收起后画布左上角的展开按钮：与画布浮层控件同语言（26×26、白底卡片） */
+.databus-editor__inspector-expand {
   position: absolute;
   top: 12px;
   left: 12px;
@@ -872,34 +1094,16 @@ onMounted(() => {
   transition: color 0.15s, border-color 0.15s;
 }
 
-.databus-editor__palette-expand:hover {
+.databus-editor__inspector-expand:hover {
   color: var(--el-color-primary);
   border-color: var(--el-color-primary-light-5);
 }
 
-/* 右抽屉槽（仅 editor 宿主渲染）：占第三列轨道，折叠时轨道收 0；
-   inner 固定 300 不参与挤压回流（与原属性面板同策略） */
-.databus-editor__drawer {
-  grid-column: 3;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border-left: 1px solid var(--el-border-color-lighter);
-  transition: border-left-color 0.2s ease;
+/* 全屏编辑器组件库收起时，右上工具组左移让出展开钮（12 + 26 + 8） */
+.databus-editor.is-props-collapsed:not(.is-embedded) :deep(.flow-side-panel.vue-flow__panel) {
+  margin-right: 46px;
 }
 
-.databus-editor__drawer.is-collapsed {
-  border-left-color: transparent;
-}
-
-.databus-editor__drawer-inner {
-  width: var(--props-size);
-  height: 100%;
-}
-
-/* 收起后画布右上角展开钮：与物料区展开钮同款（26×26 白底卡片）。
-   位于最右缘（right:12），自动排列圆钮在其左侧（FlowSidePanel margin-right:46 让位），
-   top:14 对齐圆钮中线（15 + 24/2 - 26/2） */
 .databus-editor__props-expand {
   position: absolute;
   top: 14px;
@@ -923,4 +1127,5 @@ onMounted(() => {
   color: var(--el-color-primary);
   border-color: var(--el-color-primary-light-5);
 }
+
 </style>

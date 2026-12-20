@@ -16,7 +16,8 @@ import { ref, shallowRef } from 'vue';
 import type {
   ComponentGroupOption,
   ComponentOption,
-  NodeTypeKind
+  NodeTypeKind,
+  OutSchema
 } from '@/api/databus/component/types';
 import { DATABUS_CHAIN_DEF_TYPE } from '@/constants/databus-chain';
 
@@ -62,6 +63,8 @@ export interface CmpDef {
   group?: string;
   /** 业务域分类（business 叶子的选择器分段依据），来自 /options domain */
   bizCategory?: string;
+  /** 组件产出声明（来自 /options schema.outputs），参数框「可用数据」面板展示用 */
+  outputs?: OutSchema[];
 }
 
 /**
@@ -347,6 +350,9 @@ function toCmpDef(opt: ComponentOption, validGroups: Set<string>): CmpDef {
   if (opt.domain) {
     def.bizCategory = opt.domain;
   }
+  if (opt.schema?.outputs?.length) {
+    def.outputs = opt.schema.outputs;
+  }
   return def;
 }
 
@@ -387,5 +393,5 @@ export function applyComponentOptions(options: ComponentOption[]): void {
  * - tag = 数据空间名（ElNode.cmpId 字段承载），画布强制唯一；默认名 = 注册名 + 同类型序号
  *   （httpRequest1、condition1），由 useElTreeModel 扫树计数生成。
  * - EL 形态：THEN(httpRequest.tag("httpRequest1").data("..."))
- * - 组件产出统一写在 $.数据空间名.xxx 下（response 组件例外，固定写 $.response.*）。
+ * - 组件产出统一写在 $.nodes.<节点标识>.<字段> 下（$.input 是编辑期糖，保存时拍平）。
  */

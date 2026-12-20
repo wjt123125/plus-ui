@@ -1676,13 +1676,74 @@ export function useElTreeModel() {
     const oldName = node.cmpId;
     if (!oldName || oldName === newName) return 0;
     node.cmpId = newName;
-    const refRe = new RegExp(`\\$\\.${escapeRegExp(oldName)}(?![A-Za-z0-9_])`, 'g');
+    const escaped = escapeRegExp(oldName);
+    const isPlain = (name: string) => /^[^\s.[\]'"$]+$/.test(name);
+    // 只重写新根区路径 $.nodes.<旧名>（点路径 + 括号路径），不保留旧根级写法
+    const patterns: string[] = [];
+    if (isPlain(oldName)) {
+      patterns.push(`\\$\\.nodes\\.${escaped}(?![\\w\\u4e00-\\u9fa5])`);
+    }
+    patterns.push(`\\$\\.nodes\\[\\s*(['"])${escaped}\\1\\s*\\]`);
+    const refRe = new RegExp(patterns.join('|'), 'g');
+    const nextPath = isPlain(newName)
+      ? `$.nodes.${newName}`
+      : `$.nodes['${newName.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}']`;
     let count = 0;
     for (const leaf of collectLeaves(root.value)) {
       if (!leaf.data) continue;
       leaf.data = leaf.data.replace(refRe, () => {
         count += 1;
-        return `$.${newName}`;
+        return nextPath;
+      });
+    }
+    return count;
+  }
+
+  /**
+   * 变量改名：一次替换全树叶子 data 文本中对旧变量名的路径引用。
+   * <p>
+   * 覆盖三种引用位置：画布参数里的 `{{ $.vars.名 }}` 片段、出参声明/组件配置里的路径、
+   * 表达式字段（如计算变量表达式）里的 `$.vars.名` 片段。同时支持点路径
+   * `$.vars.旧名` 与括号路径 `$.vars['旧名']` / `$.vars["旧名"]`；普通名字改后仍写点路径，
+   * 含空格/点号等特殊字符的新名字写括号路径。
+   * <p>
+   * 多个改名在同一次遍历里完成（先匹配旧名再按映射替换），避免 A→B、B→A 互换时串改。
+   *
+   * @param renames 改名对列表（from 旧名、to 新名）
+   * @returns 联动替换的引用处数
+   */
+  function renameVariables(renames: Array<{ from: string; to: string }>): number {
+    const valid = renames.filter((r) => r.from && r.to && r.from !== r.to);
+    if (!valid.length || !root.value) return 0;
+    const isPlainName = (name: string) => /^[^\s.[\]'"$]+$/.test(name);
+    const toPath = (name: string) =>
+      isPlainName(name) ? `$.vars.${name}` : `$.vars['${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}']`;
+    const byFrom = new Map(valid.map((r) => [r.from, r.to]));
+    const alternatives = valid.map((r) => escapeRegExp(r.from)).join('|');
+    const patterns: string[] = [];
+    const dotNames = valid.filter((r) => isPlainName(r.from)).map((r) => escapeRegExp(r.from));
+    if (dotNames.length) {
+      // 点路径边界：旧名后面不能紧跟字母/数字/下划线/中文，避免 订单金额 误伤 订单金额合计
+      patterns.push(`\\$\\.vars\\.(?:${dotNames.join('|')})(?![\\w\\u4e00-\\u9fa5])`);
+    }
+    // 括号路径：$.vars['旧名'] 或 $.vars["旧名"]
+    patterns.push(`\\$\\.vars\\[\\s*(['"])(?:${alternatives})\\1\\s*\\]`);
+    const re = new RegExp(patterns.join('|'), 'g');
+    let count = 0;
+    for (const leaf of collectLeaves(root.value)) {
+      if (!leaf.data) continue;
+      leaf.data = leaf.data.replace(re, (match) => {
+        let from: string | undefined;
+        if (match.startsWith('$.vars.')) {
+          from = match.slice('$.vars.'.length);
+        } else {
+          const m = /^\$\.vars\[\s*(['"])([\s\S]*?)\1\s*\]$/.exec(match);
+          from = m?.[2];
+        }
+        const to = from ? byFrom.get(from) : undefined;
+        if (to === undefined) return match;
+        count += 1;
+        return toPath(to);
       });
     }
     return count;
@@ -1872,6 +1933,7 @@ export function useElTreeModel() {
     updateLeafData,
     isDataSpaceNameTaken,
     renameDataSpace,
+    renameVariables,
     updateOperatorTag,
     updateChainRef,
     updateNodeTitle,

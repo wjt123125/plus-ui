@@ -3,7 +3,7 @@ import type { Ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { previewRun as previewRunApi } from '@/api/databus/el';
 import type { NodeStep, PreviewRunVo } from '@/api/databus/el/types';
-import type { ChainInputParam } from '@/api/databus/chain/types';
+import type { ChainInputParam, ChainVariable } from '@/api/databus/chain/types';
 import { executeChain } from '@/api/databus/execution';
 import type { DatabusExecutionResult } from '@/api/databus/execution/types';
 import { buildDefaultsJson, getPathValue } from '../input-params';
@@ -27,6 +27,8 @@ export interface PreviewRunPayload {
 export interface PreviewRunStore {
   treeModel: ElTreeModel;
   inputParams: Ref<ChainInputParam[]>;
+  /** 变量清单（试运行按清单做声明式绑定与 INPUT 必填校验） */
+  variables?: Ref<ChainVariable[]>;
   ensureCanvasHasNodes: () => boolean;
   ensureDataSpacesValid: () => boolean;
   /** 草稿预览链路：草稿行主键，随请求下发（后端临时注册、跑完摘除） */
@@ -43,6 +45,7 @@ export function usePreviewRun(store: PreviewRunStore) {
   const {
     treeModel,
     inputParams,
+    variables,
     ensureCanvasHasNodes,
     ensureDataSpacesValid,
     draftComponentId,
@@ -101,6 +104,23 @@ export function usePreviewRun(store: PreviewRunStore) {
       return;
     }
 
+    // 变量清单口径：INPUT 来源的必填变量按名字取入参 JSON 顶层键（后端另有复核）
+    const varList = variables?.value ?? [];
+    if (varList.length > 0) {
+      const data = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as Record<string, unknown>;
+      const missingVar = varList.find(v => {
+        if (v.source !== 'INPUT' || !v.required || !v.name) return false;
+        const value = data[v.name];
+        return value === undefined || value === null
+          || (typeof value === 'string' && value.length === 0)
+          || (Array.isArray(value) && value.length === 0);
+      });
+      if (missingVar) {
+        ElMessage.error(`缺少必填变量：${missingVar.name}`);
+        return;
+      }
+    }
+
     // 已发布链路走正式执行：跑已发布版本、按档位落记录；未发布仍跑当前画布、不落库
     const publishedId = publishedChainId?.value ?? null;
     if (publishedId != null) {
@@ -137,6 +157,7 @@ export function usePreviewRun(store: PreviewRunStore) {
         jsonEl: cmpProperty,
         requestJson: previewRequest.value,
         inputParams: inputParams.value,
+        variables: variables?.value ?? [],
         draftComponentId: draftComponentId?.value ?? null
       });
       previewVisible.value = false;

@@ -13,6 +13,39 @@ import {
 } from '../../../composables/useElTreeModel';
 import { BOOLEAN_OP_ARITY } from './constants';
 import { DATABUS_CHAIN_DEF_TYPE } from '@/constants/databus-chain';
+import { analyzeSugar } from '../../../composables/inputSugar';
+import {
+  useChainVariables,
+  type DataSourceField,
+  type DataSourceNode,
+  type DataSources
+} from '@/views/databus/editor/components/schema-form/widgets/dataSources';
+
+/** 循环组件编码（可用数据面板标注「循环」） */
+const LOOP_CODES = new Set(['forLoop', 'iteratorLoop', 'whileLoop']);
+
+/** 读取节点产出字段：脚本节点读配置自报 outputs，其余读组件定义 */
+function outputsOfElNode(node: ElNode): DataSourceField[] {
+  const code = node.componentCode;
+  if (!code) return [];
+  if (code === 'script' || code === 'booleanScript') {
+    try {
+      const cfg = node.data ? (JSON.parse(node.data) as { outputs?: unknown }) : null;
+      const outs = Array.isArray(cfg?.outputs) ? (cfg.outputs as Array<Record<string, unknown>>) : [];
+      return outs
+        .filter((o) => typeof o?.name === 'string' && (o.name as string).trim())
+        .map((o) => ({
+          name: o.name as string,
+          type: typeof o.type === 'string' ? o.type : undefined,
+          description: typeof o.description === 'string' ? o.description : undefined
+        }));
+    } catch {
+      return [];
+    }
+  }
+  const def = getDef(code);
+  return def?.outputs?.map((o) => ({ name: o.name, type: o.type, description: o.description })) ?? [];
+}
 
 const CMP_PROPS_CTX_KEY = Symbol('cmp-props-context');
 
@@ -43,6 +76,8 @@ export interface CmpPropsContext {
   isSwitchRouteLeaf: ComputedRef<boolean>;
   /** 可插入 Prompt 的数据空间名（遍历整棵树，排除当前节点与 aiChat 节点） */
   upstreamTags: ComputedRef<string[]>;
+  /** 参数框「可用数据」：上一步 / 可达上游节点 / 变量清单 */
+  dataSources: ComputedRef<DataSources>;
   /** AND/OR/NOT 算子节点 */
   isBooleanOpNode: ComputedRef<boolean>;
   /** CHAIN 引用节点（算子形态，只选子链） */
@@ -161,6 +196,55 @@ export function createPropsContext(
 
   const defaultTitleText = computed(() => titleDef.value?.label ?? '');
 
+  const chainVariables = useChainVariables();
+
+  /** 参数框可用数据：按编排树推导当前节点的直接前驱与可达上游 */
+  const dataSources = computed<DataSources>(() => {
+    const root = treeModel.root.value;
+    const sugar = analyzeSugar(treeModel.toCmpProperty());
+    const nodeByTag = new Map<string, ElNode>();
+    const collect = (n: ElNode | null | undefined) => {
+      if (!n) return;
+      if (n.cmpId && n.componentCode) nodeByTag.set(n.cmpId, n);
+      if (n.condition) collect(n.condition);
+      n.children?.forEach(collect);
+    };
+    collect(root);
+
+    const toSource = (tag: string): DataSourceNode | null => {
+      const n = nodeByTag.get(tag);
+      if (!n) return null;
+      const code = n.componentCode;
+      return {
+        tag,
+        title: n.title?.trim() || getDef(code)?.label || code,
+        outputs: outputsOfElNode(n),
+        isLoop: !!code && LOOP_CODES.has(code)
+      };
+    };
+
+    const currentTag = elNode.value?.cmpId ?? null;
+    const info = currentTag ? sugar.get(currentTag) : undefined;
+    const nodes = (info?.upstream ?? [])
+      .map(toSource)
+      .filter((x): x is DataSourceNode => x !== null);
+    const previousTag = info?.previousTag ?? null;
+    const previous = previousTag ? toSource(previousTag) : null;
+    const previousReason =
+      previous || !info
+        ? ''
+        : '当前节点没有唯一直接前驱';
+    const allTags = Array.from(new Set([...sugar.keys(), ...nodeByTag.keys()]));
+    return {
+      enabled: true,
+      previous,
+      previousReason,
+      nodes,
+      variables: chainVariables.value ?? [],
+      allTags
+    };
+  });
+
   return {
     canvasNode,
     elNode,
@@ -177,6 +261,7 @@ export function createPropsContext(
     switchModelId,
     isSwitchRouteLeaf,
     upstreamTags,
+    dataSources,
     isBooleanOpNode,
     isChainNode,
     canEditTitle,
