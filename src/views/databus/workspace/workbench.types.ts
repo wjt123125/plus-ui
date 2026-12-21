@@ -196,7 +196,7 @@ export type ResourceMark = 'error' | 'modified' | 'deprecated';
 /**
  * 工作台入口命令（tab 条「+」下拉与零 tab 空态卡共用，清单见 launcherEntries.ts）。
  * 只收「会真正开 tab」的入口：最近访问 / 收藏 / 系统组件是资源树常驻节，
- * 揭右抽屉即可定位，不作为入口重复投放。
+ * 展开右侧资源树即可定位，不作为入口重复投放。
  */
 export type LauncherCommand =
   | 'new'
@@ -238,7 +238,7 @@ export interface RecentResource {
 }
 
 /**
- * 统一资源树节点形态（右抽屉树 tab）：
+ * 统一资源树节点形态（右侧资源树）：
  * 收藏根 / 最近根 / 目录 / 未归组 / 系统根 / 系统分组
  * + 叶子：链路 / 自建组件 / 系统组件 / 收藏条目 / 市场引用叶子
  * —— 精选模板节已撤（2026-10-18 树瘦身，design §十二）：模板退役，探索诉求改由物料市场承担。

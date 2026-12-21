@@ -20,7 +20,7 @@ import type { ElPreviewController } from '../../composables/useElPreview';
 
 defineOptions({ name: 'FlowElPreview' });
 
-// 右侧抽屉化后不再 inject：控制器由 EditorDrawer 从激活画布的名片端口透传
+// EL 预览收进画布左侧检查器的「链路」页后不再 inject：控制器由 EditorDrawer 从 DrawerPort 透传
 const props = defineProps<{ preview: ElPreviewController }>();
 
 async function onCopy() {

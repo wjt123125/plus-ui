@@ -74,8 +74,6 @@ export interface CmpPropsContext {
   switchModelId: ComputedRef<string | null>;
   /** switchRoute 手写表单（cases.target 吃画布 case 名）；其余叶子走 schema/JSON */
   isSwitchRouteLeaf: ComputedRef<boolean>;
-  /** 可插入 Prompt 的数据空间名（遍历整棵树，排除当前节点与 aiChat 节点） */
-  upstreamTags: ComputedRef<string[]>;
   /** 参数框「可用数据」：上一步 / 可达上游节点 / 变量清单 */
   dataSources: ComputedRef<DataSources>;
   /** AND/OR/NOT 算子节点 */
@@ -116,22 +114,6 @@ export function createPropsContext(
       elNode.value?.componentCode === 'script' ||
       elNode.value?.componentCode === 'booleanScript'
   );
-
-  /** 通用控件可见的数据空间名：遍历整棵树，排除当前节点与 aiChat 节点 */
-  const upstreamTags = computed<string[]>(() => {
-    const tags: string[] = [];
-    const currentId = elNode.value?.id;
-    const walk = (n: ElNode | null | undefined) => {
-      if (!n) return;
-      if (n.componentCode && n.componentCode !== 'aiChat' && n.cmpId && n.id !== currentId) {
-        tags.push(n.cmpId);
-      }
-      if (n.condition) walk(n.condition);
-      n.children?.forEach(walk);
-    };
-    walk(treeModel.root.value);
-    return tags;
-  });
 
   const isConditionLeaf = computed(
     () =>
@@ -260,7 +242,6 @@ export function createPropsContext(
     needsCasesEdit,
     switchModelId,
     isSwitchRouteLeaf,
-    upstreamTags,
     dataSources,
     isBooleanOpNode,
     isChainNode,

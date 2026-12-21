@@ -1,8 +1,8 @@
 /**
  * 大纲列表：递归遍历 ElNode 模型树，扁平化为带缩进层级的列表。
  *
- * 从 FlowOutline 抽出（右侧抽屉化后，大纲数据由 ChainCanvasPane 组装进
- * DrawerPort 上报给抽屉壳，FlowOutline 退化为纯展示组件）。
+ * 从 FlowOutline 抽出（大纲数据由 ChainCanvasPane 组装进 DrawerPort
+ * 交给左侧检查器，FlowOutline 退化为纯展示组件）。
  * 直接遍历 ElNode 模型树，无需从画布重建拓扑。
  */
 import { computed, type ComputedRef } from 'vue';

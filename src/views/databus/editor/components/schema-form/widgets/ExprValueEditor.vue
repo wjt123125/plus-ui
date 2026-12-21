@@ -36,7 +36,7 @@ const props = defineProps<{
   placeholder?: string;
 }>();
 
-const defaultPlaceholder = '常量 或 {{ $.入参路径 }}';
+const defaultPlaceholder = '常量 或 {{ $.nodes.<节点>.<字段> }}';
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: unknown): void;

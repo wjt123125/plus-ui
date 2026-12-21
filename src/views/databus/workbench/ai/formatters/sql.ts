@@ -1,7 +1,7 @@
 /**
  * SQL 格式化：sql-formatter 是业界通用实现，不自写解析器。
  *
- * 链路里的 SQL 会混 {{ $.x }} / #{id} / ${name} 这类模板占位符，
+ * 链路里的 SQL 会混 {{ $.nodes.x.y }} / #{id} / ${name} 这类模板占位符，
  * 格式化器不认，先替换成普通标识符，格式化完再原样还原。
  */
 import { format } from 'sql-formatter';

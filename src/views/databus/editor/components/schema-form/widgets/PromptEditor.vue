@@ -22,19 +22,20 @@
           >
             {{ v.label }}
           </button>
-          <template v-if="filteredTags.length">
+          <template v-if="filteredFields.length">
             <div class="prompt-editor__var-group">上游节点</div>
             <button
-              v-for="t in filteredTags"
-              :key="t"
+              v-for="item in filteredFields"
+              :key="item.token"
               type="button"
               class="prompt-editor__var-item"
-              @click="insertVariable(`{{ $.${t} }}`)"
+              :title="item.description"
+              @click="insertVariable(item.token)"
             >
-              {{ t }}
+              {{ item.label }}
             </button>
           </template>
-          <div class="prompt-editor__var-hint">也可直接在文本里手写 &#123;&#123; $.path &#125;&#125;</div>
+          <div class="prompt-editor__var-hint">也可直接在文本里手写 &#123;&#123; $.nodes.&lt;节点&gt;.&lt;字段&gt; &#125;&#125;</div>
         </div>
       </el-popover>
     </div>
@@ -55,7 +56,7 @@
 import { computed, ref } from 'vue';
 import { ElButton, ElInput, ElPopover } from 'element-plus';
 import type { PropSchema } from '@/api/databus/component/types';
-import { useUpstreamTags } from './upstreamTags';
+import { useDataSources } from './dataSources';
 
 defineOptions({ name: 'PromptEditor' });
 
@@ -77,7 +78,7 @@ const BUILTIN_VARS = [
 
 const keyword = ref('');
 const textRef = ref<{ textarea?: HTMLTextAreaElement } | null>(null);
-const upstreamTags = useUpstreamTags();
+const dataSources = useDataSources();
 
 const text = computed(() => (typeof props.modelValue === 'string' ? props.modelValue : ''));
 
@@ -86,11 +87,21 @@ const filteredBuiltin = computed(() => {
   return kw ? BUILTIN_VARS.filter((v) => v.label.toLowerCase().includes(kw)) : BUILTIN_VARS;
 });
 
-const filteredTags = computed(() => {
+const filteredFields = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
-  return kw
-    ? upstreamTags.value.filter((t) => t.toLowerCase().includes(kw))
-    : upstreamTags.value;
+  const items: { label: string; description: string; token: string }[] = [];
+  for (const node of dataSources.value.nodes) {
+    for (const field of node.outputs) {
+      const label = `${node.tag}.${field.name}`;
+      if (kw && !label.toLowerCase().includes(kw)) continue;
+      items.push({
+        label,
+        description: field.description ?? '',
+        token: `{{ $.nodes.${node.tag}.${field.name} }}`
+      });
+    }
+  }
+  return items;
 });
 
 function onInput(value: string) {

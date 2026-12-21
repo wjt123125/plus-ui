@@ -5,9 +5,9 @@
  * - schedule() 由控制器在编辑动作完成后显式调用（不订阅 Vue Flow 事件——
  *   节点拖拽只改 cachedPosition 坐标缓存，不改树结构，无需刷新 EL）
  * - 后端 ExpressGenerator 权威生成，与保存路径同源
- * - active 由右侧抽屉按 tab 可见性控制（EL tab 不可见时不刷新，省请求）
+ * - active 由左侧检查器按「链路」页可见性控制（EL 页不可见时不刷新，省请求）
  *
- * 右侧抽屉化后实例经 DrawerPort.elPreview 透传给 FlowElPreview（不再 provide/inject）。
+ * 实例经 DrawerPort.elPreview 透传给 FlowElPreview（不再 provide/inject）。
  */
 import { onBeforeUnmount, ref, type Ref } from 'vue';
 import { generateEl } from '@/api/databus/el';
@@ -17,7 +17,7 @@ export interface ElPreviewController {
   elStr: Ref<string>;
   loading: Ref<boolean>;
   error: Ref<string | null>;
-  /** 是否激活刷新：右侧抽屉按 EL tab 可见性 + 画布激活态控制 */
+  /** 是否激活刷新：左侧检查器按「链路」页可见性 + 画布激活态控制 */
   active: Ref<boolean>;
   schedule: () => void;
   refresh: () => Promise<void>;

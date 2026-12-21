@@ -124,7 +124,7 @@ useLucideSubset();
   display: flex;
   align-items: center;
   justify-content: space-between;
-  /* 34px：与 AI 栏头、tab 条、资源树头、抽屉 tab 齐成一条水平线 */
+  /* 34px：与 AI 栏头、tab 条、资源树头、检查器头齐成一条水平线 */
   height: 34px;
   padding: 0 4px;
 

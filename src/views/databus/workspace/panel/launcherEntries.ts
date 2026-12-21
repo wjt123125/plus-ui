@@ -2,7 +2,7 @@
  * 工作台入口清单（唯一权威）。
  * 两处消费：tab 条「+」下拉（WorkspaceWorkPanel）与零 tab 空态卡（WorkbenchLauncher）。
  * 只收「会真正开 tab」的入口——最近访问 / 我的收藏 / 系统组件是资源树里的常驻节，
- * 用户在右抽屉直接可见，不再当作入口重复投放（2026-10-31 收敛）。
+ * 用户在右侧资源树直接可见，不再当作入口重复投放（2026-10-31 收敛）。
  */
 import type { LauncherCommand } from '../workbench.types';
 

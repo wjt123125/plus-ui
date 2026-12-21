@@ -25,7 +25,7 @@ import { DATABUS_CHAIN_DEF_TYPE } from '@/constants/databus-chain';
  * - type 为 EL 关键字时是算子（THEN/IF/SWITCH/...），可能含 condition/children
  * - type 为 'NodeComponent'/'NodeBooleanComponent' 时是业务组件叶子：
  *   componentCode = 组件注册名（序列化 CmpProperty.id / EL nodeId，可重复）；
- *   cmpId = 数据空间名（序列化为 properties.tag，画布唯一，组件产出挂在 $.cmpId.xxx 下）
+ *   cmpId = 数据空间名（序列化为 properties.tag，画布唯一，组件产出挂在 $.nodes.<cmpId>.<字段> 下）
  */
 export interface ElNode {
   /** 画布稳定 id（uuid 风格），用于投影时 reconcile 与坐标缓存 */
@@ -629,7 +629,7 @@ const COND_OP_SYMBOLS: Record<string, string> = {
   contains: '包含'
 };
 
-/** `{{ $.x }}` 简化为 `$.x`；非表达式原文返回 */
+/** `{{ $.nodes.x.y }}` 简化为 `$.nodes.x.y`；非表达式原文返回 */
 function condExprText(raw: unknown): string {
   const s = String(raw ?? '').trim();
   if (!s) return '';
@@ -1666,7 +1666,7 @@ export function useElTreeModel() {
 
   /**
    * 修改叶子的数据空间名，并联动替换全树叶子 data 文本中对旧名的路径引用。
-   * 只按 JSONPath 路径段精确匹配：$.oldName 后面不能是字母/数字/下划线，
+   * 只按 JSONPath 路径段精确匹配：$.nodes.<oldName> 后面不能是字母/数字/下划线，
    * 因此 httpRequest1 不会误伤 httpRequest10，也不会动到 key 写法。
    * 返回联动替换的引用处数；新旧名相同或叶子不存在返回 0。
    */

@@ -12,7 +12,7 @@ import { applyComponentOptions } from '../cmp-defs';
  */
 let pending: Promise<ComponentOption[]> | null = null;
 const options = ref<ComponentOption[]>([]);
-/** 瞬态选项（草稿预览链路）：不进物料区，只并入 optionMap 供右抽屉出 cfg 表单 */
+/** 瞬态选项（草稿预览链路）：不进物料区，只并入 optionMap 供检查器出 cfg 表单 */
 const transientOptions = ref<ComponentOption[]>([]);
 const loaded = ref(false);
 const error = ref(false);

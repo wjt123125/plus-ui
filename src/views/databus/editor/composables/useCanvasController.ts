@@ -73,14 +73,14 @@ const PASTE_OFFSET = 30;
 export interface CanvasController {
   selectedId: Ref<string | null>;
   /** 选中动作序号：每次 select() 自增。selectedId 值不变时（重复点同一节点）
-   *  仍会变，供右侧抽屉区分「选中态翻转」与「又点了一次」 */
+   *  仍会变，供检查器区分「选中态翻转」与「又点了一次」 */
   selectSeq: Ref<number>;
   canPaste: Ref<boolean>;
   picker: PickerState;
   menu: MenuState;
   select: (id: string | null) => void;
   /** 选中并在画布居中定位（大纲/布尔操作数跳转）；视图操作收口在控制器内，
-   *  右侧抽屉等 Pane 组件树外的调用方无需接触 vue-flow 实例 */
+   *  检查器等 Pane 组件树外的调用方无需接触 vue-flow 实例 */
   revealNode: (id: string) => void;
   /** 左侧面板拖拽落画布 */
   insertNodeAt: (type: string, x: number, y: number) => void;
@@ -176,7 +176,7 @@ export function createCanvasController(options: CreateControllerOptions): Canvas
     selectSeq.value += 1;
   }
 
-  /** 单选节点并居中（300ms 动画）；画布外调用方（右侧抽屉）经控制器间接操作视图 */
+  /** 单选节点并居中（300ms 动画）；画布外调用方（左侧检查器）经控制器间接操作视图 */
   function revealNode(id: string) {
     deselect();
     select(id);

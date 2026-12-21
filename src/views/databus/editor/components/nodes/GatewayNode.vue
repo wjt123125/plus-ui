@@ -128,7 +128,7 @@ function chipStyle(handle: string): Record<string, string> {
 /* 选中态：2px 实色描边环（--db-focus-border，无模糊光晕） */
 .cmp-gateway.is-selected .cmp-gateway__inner {
   box-shadow:
-    0 0 0 2px var(--db-focus-border, #0d99ff),
+    0 0 0 2px var(--db-focus-border, #0fdc78),
     0 1px 4px rgb(0 0 0 / 15%);
 }
 

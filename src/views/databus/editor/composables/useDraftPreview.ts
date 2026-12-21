@@ -46,7 +46,7 @@ function buildSeed(vo: DatabusComponentVo): CmpProperty {
 /**
  * 草稿预览链路：把 DRAFT 组件拉成一条「单节点、不落库」的画布树。
  *
- * - 草稿没进 /options，画布与右抽屉都靠瞬态 def/option 才认得它（关闭预览 tab 时摘掉）；
+ * - 草稿没进 /options，画布与检查器都靠瞬态 def/option 才认得它（关闭预览 tab 时摘掉）；
  * - 种子树只有一个业务叶子：id=组件编码、tag=数据空间名、data=配置示例；
  *   loadFromCmpProperty 会自动包 THEN(start, leaf, end)，就是一条最小链路；
  * - 执行时后端按 draftComponentId 临时注册 FlowBus（见 PreviewRunBo）。

@@ -38,7 +38,7 @@
           <code class="sft-name">{{ f.name }}</code>
           <el-tooltip
             v-if="f.exprRole === 'DATA' || f.exprRole === 'TARGET'"
-            :content="f.exprRole === 'DATA' ? '可填写 {{ $.路径 }} 表达式，运行时引用上游数据' : '填写目标路径，运行时把结果写到该路径'"
+            :content="f.exprRole === 'DATA' ? '可填写 {{ $.nodes.<节点>.<字段> }} 表达式，运行时引用上游数据' : '填写结果字段路径，运行时把结果写到该路径'"
             placement="top"
             :show-after="200"
           >

@@ -102,7 +102,6 @@ import ReplaceConditionDialog from './cmp-props/ReplaceConditionDialog.vue';
 import SchemaLeafFields from './cmp-props/SchemaLeafFields.vue';
 import ScriptLeafFields from './cmp-props/ScriptLeafFields.vue';
 import SwitchRouteFields from './cmp-props/SwitchRouteFields.vue';
-import { UPSTREAM_TAGS_KEY } from '@/views/databus/editor/components/schema-form/widgets/upstreamTags';
 import { DATA_SOURCES_KEY } from '@/views/databus/editor/components/schema-form/widgets/dataSources';
 import {
   createConditionSlotActions,
@@ -129,9 +128,7 @@ const emit = defineEmits<{
 // ── 面板上下文与共享动作：壳里各建一次，子分支组件 inject ──
 const ctx = createPropsContext(computed(() => props.node));
 providePropsContext(ctx);
-// schema 通用控件（Prompt 变量插入）需要的上游数据空间名
-provide(UPSTREAM_TAGS_KEY, ctx.upstreamTags);
-// 参数框「可用数据」：上一步 / 可达上游节点 / 变量清单
+// 参数框「可用数据」：上一步 / 可达上游节点 / 变量清单（Prompt 变量插入共用）
 provide(DATA_SOURCES_KEY, ctx.dataSources);
 
 const notifyDataChange = () => emit('data-change');

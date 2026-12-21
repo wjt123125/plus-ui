@@ -8,7 +8,7 @@
       历史栏会单向连带收起（联动在宿主的 bindHistoryToAi 里），历史栏自身展开仍走 header。
       预留 select 事件钩子：后续 AI 助手可驱动资源树选中/右栏开 tab，载荷语义由消费页面定义。
     -->
-    <!-- 头部 30px：与工作台顶部 header、会话历史栏头、右栏抽屉 tab、资源树头同一条水平线 -->
+    <!-- 头部 30px：与工作台顶部 header、会话历史栏头、检查器头、资源树头同一条水平线 -->
     <div class="ai-rail__head">
       <SvgIcon
         class="ai-rail__spark"
@@ -105,7 +105,7 @@ const emit = defineEmits<{
     display: flex;
     align-items: center;
     gap: 8px;
-    /* 34px：与顶部 header / 右栏抽屉 tab / 资源树头齐平（point 4） */
+    /* 34px：与顶部 header / 检查器头 / 资源树头齐平（point 4） */
     height: 34px;
     flex-shrink: 0;
     padding: 0 8px 0 12px;

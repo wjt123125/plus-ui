@@ -205,9 +205,9 @@ const showTitleOverride = computed(() => {
 }
 
 .cmp-node.is-selected {
-  border-color: var(--db-focus-border, #0d99ff);
+  border-color: var(--db-focus-border, #0fdc78);
   box-shadow:
-    0 0 0 1px var(--db-focus-border, #0d99ff),
+    0 0 0 1px var(--db-focus-border, #0fdc78),
     0 2px 6px rgba(16, 24, 40, 8%);
 }
 
@@ -237,7 +237,7 @@ const showTitleOverride = computed(() => {
 
 .cmp-node.is-virtual.is-selected {
   box-shadow:
-    0 0 0 2px var(--db-focus-border, #0d99ff),
+    0 0 0 2px var(--db-focus-border, #0fdc78),
     0 2px 8px rgba(16, 24, 40, 16%);
 }
 

@@ -151,7 +151,7 @@
       </div>
 
       <!-- 栏 4：右侧资源树（工作台级导航，IDE 式右资源面板；header「资源」开关控制折叠；
-           检查器已移入画布左侧替代原物料区，不再占右侧抽屉） -->
+           检查器已移入画布左侧替代原物料区，不再占右侧栏） -->
       <template v-if="!drawerCollapsed">
         <Splitter
           v-model="drawerWidth"
@@ -330,7 +330,7 @@ const { loadPhIcons } = usePhIcons();
 /**
  * 入口命令分发（两处消费：tab 条「+」下拉 + 零 tab 空态卡）。
  * 清单在 workspace/panel/launcherEntries.ts，只收「会真正开 tab」的入口——
- * 最近访问/收藏/系统组件是资源树常驻节，已在右抽屉可见，不再重复投放（2026-10-31）。
+ * 最近访问/收藏/系统组件是资源树常驻节，已在右侧资源树可见，不再重复投放（2026-10-31）。
  */
 function onLauncherCommand(cmd: LauncherCommand) {
   switch (cmd) {

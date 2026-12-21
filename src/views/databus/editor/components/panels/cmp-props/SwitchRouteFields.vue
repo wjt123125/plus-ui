@@ -49,7 +49,7 @@
           <el-input
             v-model="row.value"
             size="small"
-            placeholder="值：常量或 {{ $.路径 }}"
+            placeholder="值：常量或 {{ $.nodes.<节点>.<字段> }}"
             @change="commit"
           />
           <el-select

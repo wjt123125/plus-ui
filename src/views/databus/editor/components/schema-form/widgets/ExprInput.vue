@@ -1,4 +1,4 @@
-<!-- DATA 角色参数输入：常量或 {{ $.路径 }} 引用。
+<!-- DATA 角色参数输入：常量或 {{ $.nodes.<节点>.<字段> }} 引用。
      输入框与 { } 按钮合成一个控件；非编辑态把引用渲染成标签（可整体删除），点击进入编辑；
      { } 弹出「可用数据」弹层，Tab 分组（上一步 / 上游节点 / 变量），点选或拖拽插入。 -->
 <template>
@@ -205,7 +205,7 @@ const props = withDefaults(
     modelValue?: string | null;
     placeholder?: string;
   }>(),
-  { modelValue: '', placeholder: '常量 或 {{ $.路径 }}' }
+  { modelValue: '', placeholder: '常量 或 {{ $.nodes.<节点>.<字段> }}' }
 );
 
 const emit = defineEmits<{
@@ -406,7 +406,7 @@ function removeSegment(seg: DisplaySegment) {
 }
 
 .expr-input__control:focus-within {
-  border-color: var(--db-focus-border, #0d99ff);
+  border-color: var(--db-focus-border, #0fdc78);
 }
 
 .expr-input.is-error .expr-input__control {
