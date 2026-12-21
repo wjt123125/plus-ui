@@ -76,11 +76,29 @@
         <el-tab-pane label="配置说明" name="contract">
           <div class="detail-tab-pane">
             <div class="detail-section">
-              <div class="detail-section-title">配置参数</div>
+              <div class="detail-section-title">要填的参数</div>
               <SchemaFieldTree v-if="fields.length" :fields="fields" />
               <el-empty
                 v-else
                 :description="row.source === OWNER_TYPE.SYSTEM ? '该组件没有可配置的参数' : '尚未定义配置参数，编辑器中将直接用 JSON 填写'"
+                :image-size="60"
+              />
+            </div>
+
+            <div class="detail-section">
+              <div class="detail-section-title">会给出的产出</div>
+              <div v-if="outputs.length" class="detail-outputs">
+                <div v-for="out in outputs" :key="out.name" class="detail-output">
+                  <div class="detail-output-head">
+                    <span class="detail-output-name">{{ out.name }}</span>
+                    <span class="detail-output-type">{{ out.type }}</span>
+                  </div>
+                  <p v-if="out.description" class="detail-output-desc">{{ out.description }}</p>
+                </div>
+              </div>
+              <el-empty
+                v-else
+                description="该组件未声明产出字段"
                 :image-size="60"
               />
             </div>
@@ -253,7 +271,7 @@ import {
   parseSchemaFields,
   prettyJson
 } from '@/views/databus/component/model/labels';
-import type { EditorKind, NodeTypeKind, PropSchema } from '@/api/databus/component/types';
+import type { EditorKind, NodeTypeKind, OutSchema, PropSchema } from '@/api/databus/component/types';
 
 defineOptions({ name: 'ComponentDetailPane' });
 
@@ -352,6 +370,9 @@ const fields = computed<PropSchema[]>(() => {
   }
   return parseSchemaFields(props.row.db?.paramSchema) ?? [];
 });
+
+/** 产出字段：后端 schema.outputs（节点会给出的字段声明） */
+const outputs = computed<OutSchema[]>(() => props.row.option?.schema?.outputs ?? []);
 
 /** 配置示例：option 缓存优先，回落 db 列 */
 const example = computed(() =>
@@ -523,6 +544,48 @@ async function copyCode() {
   font-size: 12px;
   font-weight: 600;
   color: var(--el-text-color-regular);
+}
+
+/* 产出字段两栏里的“会给出的”列表 */
+.detail-outputs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detail-output {
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 8px;
+  background: var(--el-bg-color, #fff);
+}
+
+.detail-output-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-output-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary, #1d2129);
+}
+
+.detail-output-type {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11px;
+  color: var(--el-text-color-secondary, #909399);
+}
+
+.detail-output-desc {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--el-text-color-regular, #606266);
 }
 
 .schema-collapse {

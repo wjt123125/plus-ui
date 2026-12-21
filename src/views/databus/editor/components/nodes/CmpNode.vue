@@ -205,9 +205,9 @@ const showTitleOverride = computed(() => {
 }
 
 .cmp-node.is-selected {
-  border-color: var(--el-color-primary);
+  border-color: var(--db-focus-border, #0d99ff);
   box-shadow:
-    0 0 0 3px var(--el-color-primary-light-8),
+    0 0 0 1px var(--db-focus-border, #0d99ff),
     0 2px 6px rgba(16, 24, 40, 8%);
 }
 
@@ -236,7 +236,9 @@ const showTitleOverride = computed(() => {
 }
 
 .cmp-node.is-virtual.is-selected {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-color) 30%, transparent), 0 2px 8px rgba(16, 24, 40, 16%);
+  box-shadow:
+    0 0 0 2px var(--db-focus-border, #0d99ff),
+    0 2px 8px rgba(16, 24, 40, 16%);
 }
 
 .cmp-node.is-virtual .cmp-node__icon {

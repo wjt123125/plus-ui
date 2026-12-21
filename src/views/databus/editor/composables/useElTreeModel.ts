@@ -1749,6 +1749,51 @@ export function useElTreeModel() {
     return count;
   }
 
+  /**
+   * 变量提取联动：把全树叶子 data 里对指定节点产出字段的引用
+   * （`$.nodes.<节点标识>.<字段>` 及括号写法）改写为 `$.vars.<变量名>`。
+   * <p>
+   * 仅替换匹配到的前缀路径，后续深层片段保留（如 `$.nodes.dbq.rows[0].id`
+   * 改为 `$.vars.rows[0].id`）。多个提取项在一次调用内依次处理，
+   * 各自匹配原始 `$.nodes` 路径，互不串改。
+   *
+   * @param rewrites 提取列表（节点标识、字段、变量名）
+   * @returns 联动替换的引用处数
+   */
+  function rewriteNodeFieldReferences(
+    rewrites: Array<{ tag: string; field: string; varName: string }>
+  ): number {
+    if (!root.value || !rewrites.length) return 0;
+    const esc = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const isPlainName = (name: string) => /^[^\s.[\]'"$]+$/.test(name);
+    const toVarPath = (name: string) =>
+      isPlainName(name) ? `$.vars.${name}` : `$.vars['${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}']`;
+    let count = 0;
+    for (const rw of rewrites) {
+      const tag = rw.tag?.trim();
+      const field = rw.field?.trim();
+      const varName = rw.varName?.trim();
+      if (!tag || !field || !varName) continue;
+      const tagPart = isPlainName(tag)
+        ? `\\$\\.nodes\\.${esc(tag)}`
+        : `\\$\\.nodes\\[\\s*(['"])${esc(tag)}\\1\\s*\\]`;
+      const fieldGroup = isPlainName(tag) ? 1 : 2;
+      const fieldPart = isPlainName(field)
+        ? `\\.${esc(field)}`
+        : `\\[\\s*(['"])${esc(field)}\\${fieldGroup}\\s*\\]`;
+      const re = new RegExp(`${tagPart}${fieldPart}(?![\\w\\u4e00-\\u9fa5])`, 'g');
+      const nextPath = toVarPath(varName);
+      for (const leaf of collectLeaves(root.value)) {
+        if (!leaf.data) continue;
+        leaf.data = leaf.data.replace(re, () => {
+          count += 1;
+          return nextPath;
+        });
+      }
+    }
+    return count;
+  }
+
   /** 更新算子节点的 tag（属性面板编辑用） */
   function updateOperatorTag(nodeId: string, tag: string): boolean {
     const node = findNode(nodeId);
@@ -1934,6 +1979,7 @@ export function useElTreeModel() {
     isDataSpaceNameTaken,
     renameDataSpace,
     renameVariables,
+    rewriteNodeFieldReferences,
     updateOperatorTag,
     updateChainRef,
     updateNodeTitle,

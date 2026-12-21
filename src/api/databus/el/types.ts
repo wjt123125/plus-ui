@@ -92,4 +92,57 @@ export interface PreviewRunVo {
   steps?: NodeStep[];
   contextJson?: string;
   errorMessage?: string;
+  /** 是否局部调试运行 */
+  debugMode?: boolean;
+  /** 局部调试选用的历史执行记录 id */
+  debugSourceRecordId?: number | string | null;
+  /** 局部调试选用的历史执行记录开始时间 */
+  debugSourceStartTime?: string | null;
+}
+
+/**
+ * 局部调试可挑选的 FULL 档历史执行记录摘要。
+ */
+export interface DebugRecordItem {
+  id: number | string;
+  status?: string;
+  triggerSource?: string;
+  startTime?: string;
+  duration?: number | null;
+  /** 该记录节点明细行数量 */
+  nodeCount?: number;
+}
+
+/**
+ * 局部调试历史记录可选列表。
+ */
+export interface DebugRecordsVo {
+  available: boolean;
+  reason?: string | null;
+  logLevel?: string | null;
+  records: DebugRecordItem[];
+}
+
+/**
+ * 局部调试输入上下文（首个选中节点执行前快照）。
+ */
+export interface DebugInputVo {
+  available: boolean;
+  reason?: string | null;
+  recordId?: number | string | null;
+  recordStartTime?: string | null;
+  inputJson?: string | null;
+}
+
+/**
+ * 局部调试请求。
+ */
+export interface DebugRunBo {
+  chainId: number | string;
+  executionRecordId?: number | string | null;
+  selectedTags: string[];
+  jsonEl: CmpProperty;
+  variables?: import('@/api/databus/chain/types').ChainVariable[];
+  inputJson?: string;
+  allowRealCall?: boolean;
 }

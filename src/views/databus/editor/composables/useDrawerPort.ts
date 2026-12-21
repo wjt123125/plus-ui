@@ -1,23 +1,20 @@
 /**
- * 右侧抽屉「名片」端口。
+ * 检查器「名片」端口。
  *
- * 右侧抽屉（EditorDrawer）已从 ChainCanvasPane 内部提升为工作台/外壳级单例：
- * 它处在每个画布 Pane 的组件树之外，inject 不到任何 Pane provide 的
- * treeModel / elPreview / vue-flow 实例。因此由**当前激活的 Pane**把一张
- * 「名片」（DrawerPort）上报到本模块的单例 activePort，抽屉只读激活 Pane 的数据。
+ * ChainCanvasPane 把本 Pane 的 treeModel / controller / elPreview / outline / variables
+ * 组装成 DrawerPort 交给画布左侧的检查器（EditorDrawer）消费；
+ * 属性子组件经 DrawerPortBridge 按名片重新 provide inject key，不直接依赖外层组件树。
  *
- * - 不要 Map/登记处：同时刻只有一个激活画布，watch(active) 上报即可，
- *   关 tab 时新激活的 Pane 自动补位，全部关光则为 null。
- * - 大纲的「点项居中定位」由 Pane 闭包持有自身 vue-flow 实例实现，抽屉不碰画布引擎。
- * - 全屏 editor 宿主只有一个 Pane，不经单例，由 Pane 直接把 port 传给抽屉。
+ * - 大纲的「点项居中定位」由 Pane 闭包持有自身 vue-flow 实例实现，检查器不碰画布引擎。
+ * - port.uid 每个 Pane 自增，切换画布时强制桥接子树重建，避免 inject 指向旧 Pane。
  */
-import type { Ref, ShallowRef } from 'vue';
-import { shallowRef } from 'vue';
+import type { Ref } from 'vue';
 import type { Edge, Node } from '@vue-flow/core';
 import type { CmpNodeData, ElTreeModel } from './useElTreeModel';
 import type { CanvasController } from './useCanvasController';
 import type { ElPreviewController } from './useElPreview';
 import type { OutlineItem } from './useOutlineItems';
+import type { ChainVariable } from '@/api/databus/chain/types';
 
 export interface DrawerOutlinePort {
   items: Ref<OutlineItem[]>;
@@ -30,8 +27,10 @@ export interface DrawerOutlinePort {
 export interface DrawerPort {
   /** Pane 内唯一序号：切换画布时强制桥接子树重建，inject 到新画布的实例 */
   uid: number;
-  /** 供抽屉内属性子组件（cmp-props/*）桥接 inject */
+  /** 供检查器内属性子组件（cmp-props/*）桥接 inject */
   treeModel: ElTreeModel;
+  /** 当前链路的变量清单（属性面板变量组 / 数据面板消费） */
+  variables: Ref<ChainVariable[]>;
   /** 供 EdgeProps / 属性子组件桥接 inject（视图操作已收口在控制器，不直透 vue-flow） */
   controller: CanvasController;
   selectedNode: Ref<Node<CmpNodeData> | null>;
@@ -49,17 +48,4 @@ let portSeq = 0;
 export function nextDrawerPortUid(): number {
   portSeq += 1;
   return portSeq;
-}
-
-/** 模块级单例：当前激活画布上报的名片（无画布时为 null，抽屉显示空态） */
-const activePort: ShallowRef<DrawerPort | null> = shallowRef(null);
-
-/** 激活 Pane 上报/清除名片（唯一写入入口） */
-export function setActiveDrawerPort(port: DrawerPort | null): void {
-  activePort.value = port;
-}
-
-/** 工作台抽屉壳读取当前激活名片（按约定只读，勿在组件内替换） */
-export function useActiveDrawerPort(): ShallowRef<DrawerPort | null> {
-  return activePort;
 }

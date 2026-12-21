@@ -4,20 +4,28 @@
   hint/placeholder 随宿主场景不同（脚本 nodeId 语义）由 props 覆盖。
 -->
 <template>
-  <el-form-item label="数据空间" required :error="spaceError || undefined">
+  <el-form-item required :error="spaceError || undefined">
+    <template #label>
+      <span class="cmp-label">
+        数据空间
+        <el-tooltip :content="hintText" placement="top" :show-after="200">
+          <el-icon class="cmp-label__help"><QuestionFilled /></el-icon>
+        </el-tooltip>
+      </span>
+    </template>
     <el-input
       v-model="name"
       :placeholder="placeholder"
       clearable
       @change="onChange"
     />
-    <div class="cmp-field__hint">{{ hintText }}</div>
   </el-form-item>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { ElFormItem, ElInput, ElMessage } from 'element-plus';
+import { ElFormItem, ElIcon, ElInput, ElMessage, ElTooltip } from 'element-plus';
+import { QuestionFilled } from '@element-plus/icons-vue';
 import { useElTreeModelInject } from '../../../composables/useElTreeModel';
 import { SPACE_NAME_RE } from './constants';
 import { usePropsContext } from './usePropsContext';
@@ -27,7 +35,7 @@ defineOptions({ name: 'DataSpaceField' });
 const props = withDefaults(
   defineProps<{
     placeholder?: string;
-    /** 脚本叶子：hint 换成 nodeId 即数据空间名 + save 写出写法的说明 */
+    /** 脚本叶子：hint 换成 nodeId 即数据空间名 + output(字段, 值) 写出写法的说明 */
     scriptHint?: boolean;
   }>(),
   {
@@ -47,8 +55,8 @@ const spaceError = ref('');
 /** 说明文案随当前输入实时拼出数据空间路径；脚本场景整句不同 */
 const hintText = computed(() =>
   props.scriptHint
-    ? `脚本 nodeId 即数据空间名（画布唯一）；脚本可通过 databusContext.save('$.${name.value || '数据空间名'}.xxx', value) 写出`
-    : `组件产出挂在 $.${name.value || '数据空间名'} 下；画布内唯一，改名会联动更新引用`
+    ? `脚本 nodeId 即数据空间名（画布唯一）；脚本内用 output(字段, 值) 写出，引用路径为 $.nodes.${name.value || '数据空间名'}.<字段>`
+    : `组件产出挂在 $.nodes.${name.value || '数据空间名'}.<字段> 下；画布内唯一，改名会联动更新引用`
 );
 
 // 分支组件互斥渲染，切节点即重建；immediate 同步当前叶子的 cmpId
@@ -96,10 +104,19 @@ function onChange() {
 </script>
 
 <style scoped>
-.cmp-field__hint {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
+.cmp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cmp-label__help {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  cursor: help;
+}
+
+.cmp-label__help:hover {
+  color: var(--el-color-primary);
 }
 </style>

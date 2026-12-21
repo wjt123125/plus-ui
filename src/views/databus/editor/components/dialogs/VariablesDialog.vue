@@ -76,6 +76,16 @@
         <el-button size="small" @click="addRow">
           <el-icon class="el-icon--left"><Plus /></el-icon>新增变量
         </el-button>
+        <el-button
+          v-if="addableSuggestions.length"
+          size="small"
+          type="primary"
+          plain
+          @click="addSuggestions"
+        >
+          <el-icon class="el-icon--left"><MagicStick /></el-icon>
+          按引用提取变量（{{ addableSuggestions.length }}）
+        </el-button>
       </div>
     </div>
 
@@ -87,10 +97,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { Plus } from '@element-plus/icons-vue';
+import { MagicStick, Plus } from '@element-plus/icons-vue';
 import type { ChainVariable, ChainVariableSource } from '@/api/databus/chain/types';
+import type { VariableSuggestion } from '../../composables/variableSuggest';
 
 const TYPES: Array<NonNullable<ChainVariable['type']>> = ['string', 'number', 'boolean', 'object', 'array'];
 const SOURCES: ChainVariableSource[] = ['INPUT', 'BIND', 'COMPUTED'];
@@ -105,17 +116,26 @@ interface VariableDraft {
   nodeId: string;
   field: string;
   description: string;
+  /** 自动提取来源（节点+字段）；用户改过来源则保存时不再联动重写引用 */
+  autoFrom?: { tag: string; field: string } | null;
 }
 
 const props = defineProps<{
   visible: boolean;
   variables: ChainVariable[];
+  /** 按当前编排树生成的 BIND 变量建议（可空） */
+  suggestions?: VariableSuggestion[];
 }>();
 
 const emit = defineEmits<{
   (e: 'update:visible', value: boolean): void;
-  /** list 为保存后的变量清单；renames 为本次改名对（旧名→新名），供画布联动重写引用 */
-  (e: 'save', list: ChainVariable[], renames: Array<{ from: string; to: string }>): void;
+  /** list 为保存后的变量清单；renames 为改名对（旧名→新名）；rewrites 为自动提取的节点字段引用改写清单 */
+  (
+    e: 'save',
+    list: ChainVariable[],
+    renames: Array<{ from: string; to: string }>,
+    rewrites: Array<{ tag: string; field: string; varName: string }>
+  ): void;
 }>();
 
 const rows = ref<VariableDraft[]>([]);
@@ -129,7 +149,8 @@ function toDraft(v: ChainVariable): VariableDraft {
     required: v.required === true,
     nodeId: v.nodeId ?? '',
     field: v.field ?? '',
-    description: v.description ?? ''
+    description: v.description ?? '',
+    autoFrom: null
   };
 }
 
@@ -152,8 +173,35 @@ function addRow() {
     required: false,
     nodeId: '',
     field: '',
-    description: ''
+    description: '',
+    autoFrom: null
   });
+}
+
+/** 尚未加入草稿的自动提取建议 */
+const addableSuggestions = computed(() => {
+  const existingBind = new Set(
+    rows.value
+      .filter((r) => r.source !== 'INPUT')
+      .map((r) => `${r.nodeId.trim()}\u0000${r.field.trim()}`)
+  );
+  return (props.suggestions ?? []).filter((s) => !existingBind.has(`${s.nodeId}\u0000${s.field}`));
+});
+
+function addSuggestions() {
+  for (const s of addableSuggestions.value) {
+    rows.value.push({
+      name: s.name,
+      originName: '',
+      type: s.type,
+      source: 'BIND',
+      required: false,
+      nodeId: s.nodeId,
+      field: s.field,
+      description: `自动提取：${s.reason}`,
+      autoFrom: { tag: s.nodeId, field: s.field }
+    });
+  }
 }
 
 function removeRow(index: number) {
@@ -183,23 +231,34 @@ function save() {
     return;
   }
   const renames: Array<{ from: string; to: string }> = [];
+  const rewrites: Array<{ tag: string; field: string; varName: string }> = [];
   const list: ChainVariable[] = rows.value.map(row => {
     const name = row.name.trim();
     if (row.originName && row.originName !== name) {
       renames.push({ from: row.originName, to: name });
+    }
+    const nodeId = row.source === 'INPUT' ? undefined : row.nodeId.trim();
+    const field = row.source === 'INPUT' ? undefined : row.field.trim();
+    if (
+      row.autoFrom &&
+      row.source === 'BIND' &&
+      nodeId === row.autoFrom.tag &&
+      field === row.autoFrom.field
+    ) {
+      rewrites.push({ tag: row.autoFrom.tag, field: row.autoFrom.field, varName: name });
     }
     const item: ChainVariable = {
       name,
       type: row.type,
       source: row.source,
       required: row.source === 'INPUT' ? row.required : undefined,
-      nodeId: row.source === 'INPUT' ? undefined : row.nodeId.trim(),
-      field: row.source === 'INPUT' ? undefined : row.field.trim(),
+      nodeId,
+      field,
       description: row.description.trim() || undefined
     };
     return item;
   });
-  emit('save', list, renames);
+  emit('save', list, renames, rewrites);
   emit('update:visible', false);
 }
 

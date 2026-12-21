@@ -1,7 +1,7 @@
 <template>
   <aside class="res-tree">
     <!--
-      统一资源树（工作区右抽屉「资源」tab 内容，workbench-unification.md §2.2）。
+      统一资源树（工作区右侧资源面板内容，workbench-unification.md §2.2）。
       五个 section 自上而下：我的收藏 / 最近访问 / 目录树（顶级平铺 + 未归组）/ 系统组件（只读虚拟根，按 group 二级）。
       filetype 心智：链路与组件＝文件类型（叶子 icon 区分），目录＝树的唯一组织轴（叶子混装链路与自建组件）。
       数据源：目录 /list + 链路 /list（isTemplate=0）+ 组件台账（宿主 props.rows）+ 收藏 /list + 最近访问（localStorage）。
@@ -16,19 +16,12 @@
       目录始终是唯一组织轴，切到单一类型后仍可拖入/新建。
     -->
     <div class="res-tree__head">
-      <div class="res-tree__scope" role="group" aria-label="资源类型">
-        <button
-          v-for="opt in SCOPE_OPTIONS"
-          :key="opt.value"
-          type="button"
-          class="res-tree__scope-btn"
-          :class="{ 'is-active': scope === opt.value }"
-          :aria-pressed="scope === opt.value"
-          @click="scope = opt.value"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
+      <DbSeg
+        class="db-seg--compact res-tree__scope"
+        :options="SCOPE_OPTIONS"
+        :model-value="scope"
+        @change="onScopeChange"
+      />
       <span class="res-tree__tools">
         <!-- 「+」直达新建向导 tab，资源类型在向导内按权限分段点选 -->
         <el-tooltip v-if="canCreate" content="新建" placement="bottom">
@@ -101,6 +94,7 @@
         @node-click="onNodeClick"
         @node-contextmenu="onNodeContextMenu"
         @node-drop="onNodeDrop"
+        @node-drag-start="onNodeDragStart"
       >
         <template #default="{ data }">
           <span class="tree-node" :title="rowTitle(data)" @mouseenter="onRowEnter(data, $event)" @mouseleave="onRowLeave">
@@ -252,6 +246,7 @@ import {
 import type { DirectoryVo } from '@/api/databus/directory/types';
 import type { FavoriteResourceType, FavoriteVo } from '@/api/databus/favorite/types';
 import { groupLabel } from '@/views/databus/component/model/labels';
+import { DND_MIME } from '@/views/databus/editor/cmp-defs';
 import type { ComponentRegistryRow } from '@/views/databus/component/model/registry';
 import { useComponentTaxonomy } from '@/views/databus/editor/composables/useComponentTaxonomy';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
@@ -268,6 +263,7 @@ import type {
 } from '../workbench.types';
 import ResourceTreeContextMenu from './ResourceTreeContextMenu.vue';
 import DirectoryFormBody from '../panel/DirectoryFormBody.vue';
+import DbSeg, { type DbSegOption } from '@/views/databus/workspace/components/DbSeg.vue';
 import ResourceHoverBubble from '@/views/databus/workbench/ai/ResourceHoverBubble.vue';
 import { useResourceHover } from '@/views/databus/workbench/ai/useResourceHover';
 import type { HoverResourceAction } from '@/views/databus/workbench/ai/useResourceActions';
@@ -333,7 +329,7 @@ const keyword = ref('');
  * 选择落 localStorage（`databus.ws.tree-scope`），刷新/重进工作台沿用上次视角。
  */
 type ResourceScope = 'all' | typeof DATABUS_RESOURCE_TYPE_CHAIN | typeof DATABUS_RESOURCE_TYPE_COMPONENT;
-const SCOPE_OPTIONS: { value: ResourceScope; label: string }[] = [
+const SCOPE_OPTIONS: DbSegOption[] = [
   { value: 'all', label: '全部' },
   { value: DATABUS_RESOURCE_TYPE_CHAIN, label: '链路' },
   { value: DATABUS_RESOURCE_TYPE_COMPONENT, label: '组件' }
@@ -342,6 +338,10 @@ const scope = usePersisted<ResourceScope>('databus.ws.tree-scope', 'all');
 // 脏值防御：旧版本/手工改过的值不在选项内时回退「全部」
 if (!SCOPE_OPTIONS.some((opt) => opt.value === scope.value)) {
   scope.value = 'all';
+}
+
+function onScopeChange(value: string | number) {
+  scope.value = value as ResourceScope;
 }
 const showChains = computed(() => scope.value !== DATABUS_RESOURCE_TYPE_COMPONENT);
 const showComponents = computed(() => scope.value !== DATABUS_RESOURCE_TYPE_CHAIN);
@@ -1263,12 +1263,44 @@ interface DragNode {
   parent?: DragNode | null;
 }
 
-/** 可拖：链路/自建组件/市场引用叶子（换目录）与目录（换父）；系统件/虚拟根不可拖 */
+/** 可拖：链路/自建组件/市场引用叶子（换目录）、目录（换父）、系统件（仅拖向画布）；虚拟根不可拖 */
 function allowDrag(node: DragNode): boolean {
   const data = node.data as ResourceTreeNode;
   return (
-    data.type === DATABUS_RESOURCE_TYPE_CHAIN || data.type === DATABUS_RESOURCE_TYPE_COMPONENT || data.type === DATABUS_RESOURCE_TYPE_MARKET_REF || data.type === DATABUS_RESOURCE_TYPE_DIRECTORY
+    data.type === DATABUS_RESOURCE_TYPE_CHAIN ||
+    data.type === DATABUS_RESOURCE_TYPE_COMPONENT ||
+    data.type === DATABUS_RESOURCE_TYPE_MARKET_REF ||
+    data.type === DATABUS_RESOURCE_TYPE_DIRECTORY ||
+    // 系统组件只允许拖向画布（allowDrop 对其返回 false，不会在树内落位）
+    data.type === DATABUS_RESOURCE_TYPE_SYSTEM_LEAF
   );
+}
+
+/** 组件叶（自建 / 系统 / 市场引用）拖向画布时可实例化的组件编码；链路、目录等返回 null */
+function dragComponentCode(data: ResourceTreeNode): string | null {
+  if (!data.componentCode || data.disabled) return null;
+  if (
+    data.type === DATABUS_RESOURCE_TYPE_COMPONENT ||
+    data.type === DATABUS_RESOURCE_TYPE_SYSTEM_LEAF ||
+    data.type === DATABUS_RESOURCE_TYPE_MARKET_REF
+  ) {
+    return data.componentCode;
+  }
+  return null;
+}
+
+/**
+ * 树节点拖拽开始：组件叶额外写入画布拖放 MIME（与物料区同一契约），
+ * 画布 FlowCanvas onDrop 据此实例化节点；effectAllowed 保留 copyMove，
+ * 自建组件/市场引用仍可正常拖进目录改归属。
+ */
+function onNodeDragStart(node: DragNode, event: DragEvent) {
+  const data = node.data as ResourceTreeNode;
+  const code = dragComponentCode(data);
+  if (!code || !event?.dataTransfer) return;
+  event.dataTransfer.setData(DND_MIME, code);
+  event.dataTransfer.setData('text/plain', code);
+  event.dataTransfer.effectAllowed = 'copyMove';
 }
 
 /**
@@ -1580,7 +1612,7 @@ defineExpose({ reload, focusSection });
     display: flex;
     align-items: center;
     gap: 8px;
-    /* 34px：与顶部 header、AI 栏头、tab 条、抽屉 tab 齐成一条水平线 */
+    /* 34px：与顶部 header、AI 栏头、中栏 tab 条、检查器头齐成一条水平线 */
     height: 34px;
     padding: 0 8px 0 14px;
     flex-shrink: 0;
@@ -1592,36 +1624,9 @@ defineExpose({ reload, focusSection });
     color: var(--el-text-color-primary, #1d2129);
   }
 
+  /* 树头类型视角：统一走 DbSeg，紧凑尺寸走 .db-seg--compact */
   &__scope {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-
-  /* 树头类型视角：小尺寸文字分段，选中态用底色块，与整棵树的轻量导航语气一致 */
-  &__scope-btn {
-    height: 22px;
-    padding: 0 8px;
-    border: none;
-    border-radius: 5px;
-    font-size: 12px;
-    color: var(--db-ink-secondary);
-    background: transparent;
-    cursor: pointer;
-    transition:
-      background 0.15s ease,
-      color 0.15s ease;
-
-    &:hover {
-      color: var(--el-text-color-primary);
-      background: var(--el-fill-color-light);
-    }
-
-    &.is-active {
-      font-weight: 600;
-      color: var(--el-text-color-primary);
-      background: var(--el-fill-color);
-    }
+    flex-shrink: 0;
   }
 
   &__tools {

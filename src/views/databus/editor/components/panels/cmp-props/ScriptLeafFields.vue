@@ -10,7 +10,19 @@
       script-hint
       @data-change="emit('data-change')"
     />
-    <el-form-item label="语言 language">
+    <el-form-item>
+      <template #label>
+        <span class="cmp-label">
+          语言 language
+          <el-tooltip
+            content="无可用引擎时可手填语言名（如 groovy）；后端未装任何脚本引擎 jar 时试运行会报错"
+            placement="top"
+            :show-after="200"
+          >
+            <el-icon class="cmp-label__help"><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </span>
+      </template>
       <el-select
         v-model="language"
         placeholder="无可用引擎时手填 groovy"
@@ -22,28 +34,35 @@
       >
         <el-option v-for="lang in engines" :key="lang" :label="lang" :value="lang" />
       </el-select>
-      <div v-if="engines.length === 0" class="cmp-field__hint">
-        后端未装任何脚本引擎 jar，可手填语言名（如 groovy）但试运行会报错
-      </div>
     </el-form-item>
-    <el-form-item label="脚本 script">
+    <el-form-item>
+      <template #label>
+        <span class="cmp-label">
+          脚本 script
+          <el-tooltip
+            content="Groovy 语法；布尔脚本必须 return true/false；可直接调任意 Java/hutool 类"
+            placement="top"
+            :show-after="200"
+          >
+            <el-icon class="cmp-label__help"><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </span>
+      </template>
       <el-input
         v-model="script"
         type="textarea"
         :rows="10"
-        placeholder="def v = databusContext.read('$.request.code'); databusContext.save('$.script1.out', v)"
+        placeholder="def v = databusContext.read('$.vars.订单号'); databusContext.output('script1', '结果', v)"
         @change="onFieldChange"
       />
-      <div class="cmp-field__hint">
-        Groovy 语法；布尔脚本必须 return true/false；可直接调任意 Java/hutool 类
-      </div>
     </el-form-item>
   </el-form>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
-import { ElForm, ElFormItem, ElInput, ElOption, ElSelect } from 'element-plus';
+import { QuestionFilled } from '@element-plus/icons-vue';
+import { ElForm, ElFormItem, ElIcon, ElInput, ElOption, ElSelect, ElTooltip } from 'element-plus';
 import { listScriptEngines } from '@/api/databus/script';
 import { useElTreeModelInject } from '../../../composables/useElTreeModel';
 import ConditionLeafBadge from './ConditionLeafBadge.vue';
@@ -118,10 +137,19 @@ function onFieldChange() {
   margin-top: 4px;
 }
 
-.cmp-field__hint {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
+.cmp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cmp-label__help {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  cursor: help;
+}
+
+.cmp-label__help:hover {
+  color: var(--el-color-primary);
 }
 </style>

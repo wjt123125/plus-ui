@@ -21,6 +21,7 @@
       v-if="schemaAvailable && editMode === 'form'"
       :fields="schemaFields"
       :model-value="formModel"
+      description-as-tooltip
       @change="onFormChange"
     />
     <el-form-item v-if="!schemaAvailable || editMode === 'json'" label="组件配置 data（JSON）">

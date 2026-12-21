@@ -61,7 +61,7 @@ export function exprRoleLabel(role?: ExprRole | null): string {
     return '数据值';
   }
   if (role === 'TARGET') {
-    return '写入路径';
+    return '目标路径';
   }
   return '';
 }
@@ -124,7 +124,7 @@ export const WIDGET_OPTIONS = (Object.keys(WIDGET_LABELS) as WidgetKind[]).map((
 export const EXPR_ROLE_OPTIONS: { value: ExprRole | ''; label: string }[] = [
   { value: '', label: '字面量（默认）' },
   { value: 'DATA', label: '数据值（{{ }} 求值）' },
-  { value: 'TARGET', label: '写入路径' }
+  { value: 'TARGET', label: '目标路径' }
 ];
 
 /** 需要候选项编辑的控件 */

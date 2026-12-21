@@ -20,6 +20,14 @@
       <span class="pr__banner-cost">{{ costText }}</span>
     </header>
 
+    <!-- 局部调试来源：标明本次上游输入来自哪条 FULL 档历史执行记录 -->
+    <div v-if="result.debugMode" class="pr__debug-source">
+      <span class="pr__debug-source-title">调试来源</span>
+      <span>历史执行记录 {{ result.debugSourceRecordId ?? '-' }}</span>
+      <span v-if="result.debugSourceStartTime">· {{ formatDebugTime(result.debugSourceStartTime) }}</span>
+      <span class="pr__debug-source-note">仅执行选中节点，上游输入已冻结</span>
+    </div>
+
     <!-- 失败原因：执行过程里有失败步骤时不再出（原文只在步骤行出现一次）；EL 校验失败/整体异常无步骤时它是唯一出口 -->
     <div v-if="showIssueCard" class="pr__card">
       <div class="pr__error-head">
@@ -36,7 +44,7 @@
     <!-- 入参：空（null / 空串 / {} / []）不渲染，空态已由横幅副行的「入参 N 项」承载 -->
     <details v-if="!requestEmpty" class="pr__card" open>
       <summary class="pr__card-head">
-        <span class="pr__card-title">入参</span>
+        <span class="pr__card-title">{{ result.debugMode ? '调试输入（上游上下文）' : '入参' }}</span>
         <span v-if="requestMeta" class="pr__card-meta">{{ requestMeta }}</span>
         <el-icon class="pr__fold-caret"><ArrowRight /></el-icon>
       </summary>
@@ -198,6 +206,10 @@ const props = defineProps<{
 
 const steps = computed<NodeStep[]>(() => props.result?.steps ?? []);
 
+function formatDebugTime(value: string) {
+  return String(value).replace('T', ' ');
+}
+
 const singleStep = computed<NodeStep | null>(() => (steps.value.length === 1 ? steps.value[0] : null));
 
 const failedCount = computed(() => steps.value.filter((s) => !s.success).length);
@@ -217,7 +229,10 @@ const verdict = computed(() => {
   if (r.executed) {
     return r.success ? '执行成功' : '执行失败';
   }
-  return r.valid === false ? '未执行（EL 校验未通过）' : '未执行';
+  if (r.valid === false) {
+    return r.debugMode ? '未执行（调试校验未通过）' : '未执行（EL 校验未通过）';
+  }
+  return '未执行';
 });
 
 const costText = computed(() => (steps.value.length ? `${totalMs.value} ms` : '—'));
@@ -691,6 +706,31 @@ function depthPx(row: NodeStep): string {
 /* 附录位（上下文）：与正文拉开距离 */
 .pr__card--appendix {
   margin-top: 4px;
+}
+
+/* ---------- 局部调试来源条 ---------- */
+.pr__debug-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--el-color-primary-light-7, #c6e2ff);
+  border-radius: var(--db-r-control, 10px);
+  background: var(--el-color-primary-light-9, #ecf5ff);
+  color: var(--el-text-color-regular, #606266);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.pr__debug-source-title {
+  font-weight: 700;
+  color: var(--el-color-primary, #409eff);
+}
+
+.pr__debug-source-note {
+  margin-left: auto;
+  color: var(--el-text-color-secondary, #909399);
 }
 
 /* ---------- 区块卡片：白底 + 细描边 + 无投影（入参 / 出参 / 执行过程 / 上下文） ---------- */

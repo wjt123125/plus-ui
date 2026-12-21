@@ -4,7 +4,7 @@
      行对象是父模型数组内同一引用，直接改属性；增删行替换数组并冒泡 change。 -->
 <template>
   <div class="object-rows">
-    <el-table :data="rows" size="small" border class="object-rows__table">
+    <el-table :data="rows" size="small" border max-height="240" class="object-rows__table">
       <el-table-column
         v-for="col in fields"
         :key="col.name"
@@ -137,8 +137,16 @@ function emitChange() {
 </script>
 
 <style scoped>
+/* 表格在 el-form-item__content（flex 容器）里：必须给独立宽度约束，避免列的 min-width
+   把 flex 项撑宽后又触发 el-table 重新算列宽，形成持续拉长的布局回环 */
+.object-rows {
+  width: 100%;
+  min-width: 0;
+}
+
 .object-rows__table {
   width: 100%;
+  max-width: 100%;
 }
 
 .object-rows__add {

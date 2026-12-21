@@ -34,15 +34,14 @@
     @keydown="onKeydown"
   >
     <span class="wb-splitter__hit" />
-    <svg class="wb-splitter__needle" viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M5 0C5.6 22 10 42 10 50C10 58 5.6 78 5 100C4.4 78 0 58 0 50C0 42 4.4 22 5 0Z" />
-    </svg>
+    <DbResizeNeedle />
     <span v-if="dragging" class="wb-splitter__tip db-num">{{ liveWidth }}px</span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import DbResizeNeedle from '@/views/databus/components/DbResizeNeedle.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -220,28 +219,13 @@ function onPointerUp(event: PointerEvent) {
     pointer-events: none;
   }
 
-  /* 默认隐形：浮岛之间只有留白；hover / 拖拽 / 聚焦才亮一条"针形"示意线。
-     针形用内联 SVG 画：中间最宽、两端收成尖，实色填充、边缘锐利（不用遮罩渐隐，避免发虚） */
-  &__needle {
-    position: absolute;
-    top: 8px;
-    /* 显式给高度：SVG 是替换元素，只写 top/bottom 会按 viewBox 比例算成 20px */
-    height: calc(100% - 16px);
-    left: 50%;
-    width: 2px;
-    fill: var(--db-mint);
-    opacity: 0;
-    transform: translateX(-50%);
-    pointer-events: none;
-    transition: opacity var(--db-dur-fast) var(--db-ease);
-  }
-
-  &:hover &__needle,
-  &:focus-visible &__needle {
+  /* 默认隐形：浮岛之间只有留白；hover / 拖拽 / 聚焦才亮一条针梭示意线（共享 DbResizeNeedle） */
+  &:hover :deep(.db-resize-needle),
+  &:focus-visible :deep(.db-resize-needle) {
     opacity: 0.55;
   }
 
-  &.is-active &__needle {
+  &.is-active :deep(.db-resize-needle) {
     opacity: 1;
   }
 

@@ -22,7 +22,12 @@
       <FlowViewportControls />
       <MiniMap pannable zoomable :width="140" :height="90" :node-color="miniMapNodeColor" />
       <!-- 编辑类浮层只读态不渲染：试运行/自动排列浮钮、节点拾取、右键菜单全隐藏 -->
-      <FlowSidePanel v-if="!readonly" />
+      <FlowSidePanel
+        v-if="!readonly"
+        :el-preview="elPreview ?? null"
+        :outline="outline ?? null"
+        :show-aux="showAux ?? false"
+      />
       <CmpPickerPopover v-if="!readonly" />
       <CmpContextMenu v-if="!readonly" />
     </VueFlow>
@@ -56,6 +61,8 @@ import JunctionNode from '../nodes/JunctionNode.vue';
 import PlaceholderNode from '../nodes/PlaceholderNode.vue';
 import { DND_MIME } from '../../cmp-defs';
 import { useCanvasController } from '../../composables/useCanvasController';
+import type { ElPreviewController } from '../../composables/useElPreview';
+import type { DrawerPort } from '../../composables/useDrawerPort';
 import { NODE_H, NODE_W, type CmpNodeData } from '../../composables/useElTreeModel';
 
 defineOptions({ name: 'FlowCanvas' });
@@ -67,6 +74,10 @@ defineProps<{
   edges: Edge[];
   /** 只读分享态：禁节点拖拽/连线，隐藏试运行浮钮、节点拾取与右键菜单 */
   readonly?: boolean;
+  /** 右上辅助工具（EL 预览 / 大纲）依赖的画布端口；由 ChainCanvasPane 透传 */
+  elPreview?: ElPreviewController | null;
+  outline?: DrawerPort['outline'] | null;
+  showAux?: boolean;
 }>();
 
 const emit = defineEmits<{

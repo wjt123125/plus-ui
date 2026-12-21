@@ -12,15 +12,38 @@
 
     <SwitchCasesField v-if="ctx.needsCasesEdit.value" />
 
-    <el-form-item label="判断值路径 source">
+    <el-form-item>
+      <template #label>
+        <span class="cmp-label">
+          判断值路径 source
+          <el-tooltip
+            content="读出实际值后按下方顺序逐条匹配，命中第一条即跳转；全不命中执行报错（暂不支持 DEFAULT）"
+            placement="top"
+            :show-after="200"
+          >
+            <el-icon class="cmp-label__help"><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </span>
+      </template>
       <el-input
         v-model="form.source"
-        placeholder="如 {{ $.request.type }}"
+        placeholder="如 {{ $.nodes.查订单.类型 }}"
         @change="commit"
       />
-      <div class="cmp-field__hint">读出实际值后按下方顺序逐条匹配，命中第一条即跳转；全不命中执行报错（暂不支持 DEFAULT）</div>
     </el-form-item>
-    <el-form-item label="值 → 分支 cases">
+    <el-form-item>
+      <template #label>
+        <span class="cmp-label">
+          值 → 分支 cases
+          <el-tooltip
+            content="数字按数值匹配（200 与 &quot;200&quot; 相等）；target 必须与上方某个 case 名一致"
+            placement="top"
+            :show-after="200"
+          >
+            <el-icon class="cmp-label__help"><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </span>
+      </template>
       <div class="cmp-leaf__cases">
         <div v-for="(row, i) in form.cases" :key="i" class="cmp-leaf__mapping-row">
           <el-input
@@ -55,15 +78,14 @@
         </div>
         <el-button size="small" :icon="Plus" @click="addRouteCase">添加映射</el-button>
       </div>
-      <div class="cmp-field__hint">数字按数值匹配（200 与 "200" 相等）；target 必须与上方某个 case 名一致</div>
     </el-form-item>
   </el-form>
 </template>
 
 <script setup lang="ts">
 import { reactive, watch } from 'vue';
-import { Delete, Plus } from '@element-plus/icons-vue';
-import { ElButton, ElForm, ElFormItem, ElInput, ElOption, ElSelect } from 'element-plus';
+import { Delete, Plus, QuestionFilled } from '@element-plus/icons-vue';
+import { ElButton, ElForm, ElFormItem, ElIcon, ElInput, ElOption, ElSelect, ElTooltip } from 'element-plus';
 import { useElTreeModelInject } from '../../../composables/useElTreeModel';
 import ConditionLeafBadge from './ConditionLeafBadge.vue';
 import DataSpaceField from './DataSpaceField.vue';
@@ -149,6 +171,22 @@ function removeRouteCase(index: number) {
   margin-top: 4px;
 }
 
+.cmp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cmp-label__help {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  cursor: help;
+}
+
+.cmp-label__help:hover {
+  color: var(--el-color-primary);
+}
+
 .cmp-leaf__cases {
   display: flex;
   flex-direction: column;
@@ -168,12 +206,5 @@ function removeRouteCase(index: number) {
 
 .cmp-leaf__mapping-row :deep(.el-select) {
   flex: 1;
-}
-
-.cmp-field__hint {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
 }
 </style>

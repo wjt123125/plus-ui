@@ -13,7 +13,8 @@
     :style="editorStyle"
   >
     <!-- 三栏：检查器 / 画布 / 组件库（工作台内嵌时组件来源在右侧资源树，网格收成两列；
-         检查器选中节点→属性，未选中→链路数据；文档动作收口到画布空白右键菜单 + 快捷键 + 右上浮钮） -->
+         检查器顶部固定「组件 | 链路」切换：选中节点/连线看组件配置，链路数据由用户主动点开；
+         点画布空白只取消选中，不自动展开/切换检查器；文档动作收口到画布空白右键菜单 + 快捷键 + 右上浮钮） -->
     <div class="databus-editor__body">
       <div v-if="!isReadonly && !isPreview" class="databus-editor__inspector">
         <div class="databus-editor__inspector-inner">
@@ -99,6 +100,17 @@
       @execute="handlePreviewExecute"
     />
 
+    <!-- 局部调试：同运行入口自动按选中节点进入；上游输入取可挑选的 FULL 档历史记录 -->
+    <DebugRunDialog
+      v-model:visible="debugVisible"
+      :chain-id="editingId ?? ''"
+      :selected-tags="debugTags"
+      :selected-nodes="debugSelectedNodes"
+      :json-el="debugJsonEl"
+      :variables="variables"
+      @executed="handleDebugExecuted"
+    />
+
     <!-- 试运行：执行结果（banner/步骤表/上下文快照在组件内，步骤标题推断由 composable 注入）。
          仅独立编辑器窗口使用：工作台宿主的结果走终端行 + 结果 tab，不再弹窗 -->
     <PreviewResultDialog
@@ -109,6 +121,17 @@
       :request-json="previewRequest"
       :context-source="previewContextSource"
       @reopen="reopenPreview"
+    />
+
+    <!-- 局部调试结果：独立编辑器宿主（工作台宿主走终端 + 结果 tab） -->
+    <PreviewResultDialog
+      v-if="host === 'editor'"
+      v-model:visible="debugResultVisible"
+      :result="debugResult"
+      :resolve-step-title="stepTitle"
+      :request-json="debugRequestJson"
+      :context-source="previewContextSource"
+      @reopen="reopenDebug"
     />
 
     <!-- 入参登记：左右双栏联动，保存后随链路持久化 -->
@@ -122,13 +145,14 @@
     <VariablesDialog
       v-model:visible="variablesVisible"
       :variables="variables"
+      :suggestions="variableSuggestions"
       @save="handleVariablesSave"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { useVueFlow, type Node, type Edge } from '@vue-flow/core';
 import { Expand } from '@element-plus/icons-vue';
@@ -147,28 +171,29 @@ import InputParamsDialog from './components/dialogs/InputParamsDialog.vue';
 import VariablesDialog from './components/dialogs/VariablesDialog.vue';
 import PreviewInputDialog from './components/dialogs/PreviewInputDialog.vue';
 import PreviewResultDialog from './components/dialogs/PreviewResultDialog.vue';
+import DebugRunDialog from './components/dialogs/DebugRunDialog.vue';
+import { flattenInputSugar } from './composables/inputSugar';
+import { isDebuggableCanvasNode, toDebugSelectedNode, type DebugSelectedNode } from './composables/debugSelection';
+import type { PreviewRunVo } from '@/api/databus/el/types';
 import { type CmpNodeData } from './composables/useElTreeModel';
 import { useFlowHistory } from './composables/useFlowHistory';
 import { provideCanvasController } from './composables/useCanvasController';
 import { provideEditorFullscreen } from './composables/useEditorFullscreen';
 import { useElPreview } from './composables/useElPreview';
 import { provideElTreeModel } from './composables/useElTreeModel';
-import {
-  nextDrawerPortUid,
-  setActiveDrawerPort,
-  useActiveDrawerPort,
-  type DrawerPort
-} from './composables/useDrawerPort';
+import { nextDrawerPortUid, type DrawerPort } from './composables/useDrawerPort';
 import { useOutlineItems } from './composables/useOutlineItems';
 import { useAutoLayout } from './composables/useAutoLayout';
 import { useCanvasGuards } from './composables/useCanvasGuards';
 import { useChainDocument } from './composables/useChainDocument';
 import { CHAIN_VARIABLES_KEY } from './components/schema-form/widgets/dataSources';
+import { suggestBindVariables } from './composables/variableSuggest';
 import { provideEditorActions } from './composables/useEditorActions';
 import { useEditorHotkeys } from './composables/useEditorHotkeys';
 import DbResizeNeedle from '@/views/databus/components/DbResizeNeedle.vue';
 import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
 import { usePanelCollapse } from './composables/usePanelCollapse';
+import { WORKBENCH_CANVAS_RAIL_KEY } from './composables/useWorkbenchRail';
 import { useDraftPreview } from './composables/useDraftPreview';
 import { usePreviewRun, type PreviewRunPayload } from './composables/usePreviewRun';
 import { useComponentOptions } from './composables/useComponentOptions';
@@ -201,7 +226,7 @@ const props = withDefaults(
     previewDraftId?: number | string | null;
     /** workbench 宿主：本 tab 是否激活（非激活实例快捷键短路） */
     active?: boolean;
-    /** 只读分享态（standalone 只读页宿主）：单列画布、隐藏物料区/右抽屉/编辑动作，
+    /** 只读分享态（standalone 只读页宿主）：单列画布、隐藏检查器/组件库/编辑动作，
      *  仅渲染已保存链路供查看（loadChainId 指定）。拖拽/连线/右键菜单一并屏蔽。 */
     readonly?: boolean;
   }>(),
@@ -224,7 +249,7 @@ const treeModel = provideElTreeModel();
 // 初始画布：project 空树 → 仅 start 虚拟节点
 const initial = treeModel.project();
 
-// 左侧检查器（数据区）收起态：沿用原物料区持久化 key，两宿主通用
+// 左侧检查器收起态：持久化 key 沿用既有值（不随组件改名丢失用户本地偏好），两宿主通用
 const { collapsed: inspectorCollapsed, setCollapsed: setInspectorCollapsed } =
   usePanelCollapse('databus.palette.collapsed');
 // 检查器宽度：拖拽调整 + 记忆（默认 300，最小 240，最大 560）
@@ -340,7 +365,7 @@ const { undo, redo, canUndo, canRedo, push, reset } = useFlowHistory(
 );
 
 // 实时 EL 预览：直接从模型树序列化 CmpProperty，结构变更由控制器 commit 回调触发。
-// 实例经抽屉名片透传给右侧 FlowElPreview（工作台抽屉在 Pane 外，不再走 provide/inject）
+// 实例经 FlowCanvas → FlowSidePanel 透传给画布右上 FlowElPreviewButton，弹层打开时才主动刷新
 const elPreview = useElPreview(treeModel);
 
 // 画布操作控制器：改树→重投影→入栈→EL 预览刷新
@@ -379,10 +404,15 @@ const selectedEdge = computed<Edge | null>(() => {
   return (getEdges.value.find((e) => e.id === ctrl.selectedId.value) as Edge | undefined) ?? null;
 });
 
-/** 画布选中/点空白：同步选中态，并自动展开左侧检查器（仅手动收起才保持关闭） */
+/**
+ * 画布选中/点空白：点空白只取消选中，不自动展开检查器、不把检查器切到链路数据
+ * （避免误点画布就把用户正在看的属性区弹开/顶掉）；选中节点或连线才展开检查器。
+ */
 function onCanvasSelect(id: string | null) {
   ctrl.select(id);
-  setInspectorCollapsed(false);
+  if (id) {
+    setInspectorCollapsed(false);
+  }
 }
 
 /** CmpProps 改参：重投影 + 入栈 + EL 预览刷新 */
@@ -446,12 +476,12 @@ async function onNodeDblClick(node: Node<CmpNodeData>) {
   }
 }
 
-// ── 右侧抽屉名片（DrawerPort）────────────────────────────────────────────
-// 全屏编辑器：Pane 内 EditorDrawer 直传；工作台：watch(active) 上报工作台级单例。
-// treeModel/controller 随名片携带，供抽屉内属性子组件经 DrawerPortBridge 桥接 inject。
+// ── 检查器名片（DrawerPort）──────────────────────────────────────────────
+// 两个宿主均由 Pane 内画布左侧的 EditorDrawer 直接消费本名片。
+// treeModel/controller/variables 随名片携带，供属性子组件经 DrawerPortBridge 桥接 inject。
 const outlineItems = useOutlineItems(treeModel);
 
-/** 抽屉名片携带的变量清单（useChainDocument 在下方初始化，这里先占位再同步） */
+/** 检查器名片携带的变量清单（useChainDocument 在下方初始化，这里先占位再同步） */
 const portVariables = ref<ChainVariable[]>([]);
 
 const drawerPort: DrawerPort = {
@@ -481,13 +511,11 @@ watch(
 );
 
 if (props.host === 'workbench') {
-  // 激活画布递名片（immediate：v-for 中仅激活 Pane 上报）；切走停 EL 后台刷新省请求。
-  // 切 tab 时新激活 Pane 立即覆盖名片；卸载时若名片仍指向自己（全部关光）才清空。
+  // 切 tab 时激活实例补一次视口自适应，切走停 EL 后台刷新省请求。
   watch(
     () => props.active,
     (active) => {
       if (active) {
-        setActiveDrawerPort(drawerPort);
         // 从 display:none 切回来才拿到真实尺寸：隐藏态没算成的视口在这里补一次。
         // 双层 rAF：先等 v-show 后的 ResizeObserver 完成尺寸测量，再 fitView
         nextTick(() => requestAnimationFrame(() => requestAnimationFrame(settleViewportOnce)));
@@ -497,9 +525,6 @@ if (props.host === 'workbench') {
     },
     { immediate: true }
   );
-  onBeforeUnmount(() => {
-    if (useActiveDrawerPort().value === drawerPort) setActiveDrawerPort(null);
-  });
 }
 
 // 保存链路 / 生成 EL / 试运行共用的画布前置校验与清空（逻辑下沉 composable）
@@ -553,29 +578,48 @@ const showCanvasAux = computed(
   () => !isReadonly.value && !isPreview.value && drawerPort.outline.items.value.length > 0
 );
 
+/** 变量清单按引用自动提取建议：被引用两处以上或跨分支引用的节点产出字段 */
+const variableSuggestions = computed(() =>
+  suggestBindVariables(treeModel.toCmpProperty(), treeModel.root.value, variables.value)
+);
+
 /**
  * 变量清单保存：改名联动重写全树引用（画布参数、出参声明、表达式内路径片段），
+ * 自动提取的 BIND 变量把对应 `$.nodes.<节点>.<字段>` 引用改写为 `$.vars.<变量名>`；
  * 有引用被改写时统一走 commit 重投影 + 入栈 + EL 预览刷新。
  */
 function handleVariablesSave(
   list: ChainVariable[],
-  renames: Array<{ from: string; to: string }> = []
+  renames: Array<{ from: string; to: string }> = [],
+  rewrites: Array<{ tag: string; field: string; varName: string }> = []
 ) {
   onVariablesSave(list);
-  if (renames.length === 0) return;
-  const updated = treeModel.renameVariables(renames);
+  const renamed = renames.length ? treeModel.renameVariables(renames) : 0;
+  const extracted = rewrites.length ? treeModel.rewriteNodeFieldReferences(rewrites) : 0;
+  const updated = renamed + extracted;
   if (updated > 0) {
-    ElMessage.success(`变量已改名，联动更新了 ${updated} 处引用`);
+    ElMessage.success(`变量清单已更新，联动改写了 ${updated} 处引用`);
     ctrl.commit();
   }
 }
 
-// 只读态（只读分享态：单列画布，不渲染物料区/右抽屉，编辑动作与快捷键全部短路）：
+// 只读态（只读分享态：单列画布，不渲染检查器/组件库，编辑动作与快捷键全部短路）：
 // （decisions §十四-7 扩展）并入「非本人链路只读」——审核者从审核详情打开
 // 他人链路仅查看，硬拦截在后端 updateByBo owner 校验；系统行（create_by 空）不置只读
 const isReadonly = computed(
   () => props.readonly === true || (chainOwner.value != null && chainOwner.value !== useUserStore().userId)
 );
+
+// 工作台内嵌：把左检查器当前占宽上报给 WorkPanel，让 tab 条左缘让位；
+// 检查器才能上顶到中栏卡片顶缘，与右侧资源树头/高度对齐（收起或预览/只读时为 0）
+const workbenchRailWidth = inject(WORKBENCH_CANVAS_RAIL_KEY, null);
+watchEffect(() => {
+  if (!workbenchRailWidth || props.host !== 'workbench' || !props.active) return;
+  workbenchRailWidth.value =
+    isPreview.value || isReadonly.value || inspectorCollapsed.value
+      ? 0
+      : inspectorLiveWidth.value ?? inspectorWidth.value;
+});
 
 /**
  * 已发布链路 → 运行走正式执行（跑已发布版本、落执行记录）；
@@ -641,7 +685,7 @@ async function saveAsEl() {
   }
 }
 
-// 试运行：入参/结果/步骤抽屉三态 + 必填拦截 + 步骤标题推断（逻辑下沉 composable）
+// 试运行：入参/结果弹窗 + 必填拦截 + 步骤标题推断（逻辑下沉 composable）
 // 工作台宿主把结果交给终端（行摘要 + 结果 tab）；独立编辑器窗口保留结果弹窗（无终端）
 const runConsole = useRunConsole();
 const { switchTab } = useWorkspaceTerminal();
@@ -695,7 +739,8 @@ const {
   openPreview,
   runPreview,
   reopenPreview,
-  stepTitle
+  stepTitle,
+  snapshotStepTitles
 } = usePreviewRun({
   treeModel,
   inputParams,
@@ -713,9 +758,110 @@ const {
 watch(
   () => props.active,
   (active) => {
-    if (!active) previewVisible.value = false;
+    if (!active) {
+      previewVisible.value = false;
+      debugVisible.value = false;
+    }
   }
 );
+
+// ── 局部调试：与运行共用入口，按画布选择自动判断整链 / 单节点 / 连续段 ──
+const debugVisible = ref(false);
+const debugTags = ref<string[]>([]);
+const debugSelectedNodes = ref<DebugSelectedNode[]>([]);
+const debugJsonEl = ref<CmpProperty | null>(null);
+const debugResultVisible = ref(false);
+const debugResult = ref<PreviewRunVo | null>(null);
+const debugRequestJson = ref('');
+
+/**
+ * 统一运行入口：无选中节点走整链运行（原逻辑不变）；选中普通节点/连续段则进入局部调试。
+ * 图标与按钮不变，仅提示文案随选中状态变化。
+ */
+async function handleRunClick() {
+  const selected = getNodes.value.filter((n) => n.selected);
+  if (selected.length === 0) {
+    openPreview();
+    return;
+  }
+  if (selected.some((n) => !isDebuggableCanvasNode(n))) {
+    ElMessage.warning('局部调试仅支持普通节点或同一路径上首尾连续的普通节点，不能包含起止节点、网关、循环容器、条件组件或子链引用节点');
+    return;
+  }
+  const nodes = selected
+    .map((n) => toDebugSelectedNode(n))
+    .filter((n): n is DebugSelectedNode => n != null);
+  if (nodes.length === 0) {
+    ElMessage.warning('请选择要调试的普通节点');
+    return;
+  }
+  await refreshChainStatusIfStale();
+  openDebugRun(nodes);
+}
+
+/**
+ * 打开局部调试对话框：要求链路已发布且当前执行记录档位为 FULL，上游输入从 FULL 历史记录读取。
+ */
+function openDebugRun(nodes: DebugSelectedNode[]) {
+  if (isPreview.value || isReadonly.value) {
+    ElMessage.warning('当前状态不支持局部调试');
+    return;
+  }
+  if (editingId.value == null) {
+    ElMessage.warning('请先保存并发布链路后再局部调试');
+    return;
+  }
+  if (chainStatus.value !== CHAIN_STATUS.ENABLED) {
+    ElMessage.warning('局部调试仅支持已发布链路，请先发布并整链运行一次');
+    return;
+  }
+  if (!ensureCanvasHasNodes() || !ensureDataSpacesValid()) {
+    return;
+  }
+  const rawProperty = treeModel.toCmpProperty();
+  if (!rawProperty) {
+    ElMessage.warning('画布上还没有真实组件');
+    return;
+  }
+  // $.input 糖只存在编辑态：与试运行一致先拍平，调试节点里落成具体上游节点引用
+  const flattened = flattenInputSugar(rawProperty);
+  if (flattened.errors.length) {
+    ElMessage.error(flattened.errors.join('；'));
+    return;
+  }
+  debugTags.value = nodes.map((n) => n.tag);
+  debugSelectedNodes.value = nodes;
+  debugJsonEl.value = flattened.tree;
+  debugVisible.value = true;
+}
+
+/** 局部调试结果落点：工作台走终端 + 结果 tab；独立编辑器窗口走结果弹窗 */
+function handleDebugExecuted(payload: { result: PreviewRunVo; inputJson: string }) {
+  if (props.host === 'workbench') {
+    const first = debugSelectedNodes.value[0];
+    previewRunTitle.value =
+      debugTags.value.length > 1
+        ? `调试 · 选中 ${debugTags.value.length} 个节点`
+        : `调试 · ${first?.title || debugTags.value[0] || '单节点'}`;
+    previewRunCode.value = chainId.value || '';
+    onPreviewResult({
+      result: payload.result,
+      titleByTag: snapshotStepTitles(),
+      requestJson: payload.inputJson
+    });
+    return;
+  }
+  debugResult.value = payload.result;
+  debugRequestJson.value = payload.inputJson;
+  debugResultVisible.value = true;
+}
+
+function reopenDebug() {
+  debugResultVisible.value = false;
+  if (debugTags.value.length > 0) {
+    debugVisible.value = true;
+  }
+}
 
 /**
  * 画布与服务端版本对齐（补漏推送）：AI 落完草稿如果推送没到（SSE 断线、多标签同 token 顶号），
@@ -799,7 +945,7 @@ if (isReadonly.value) {
     redo,
     reset: resetCanvas,
     save: handleSaveChain,
-    preview: openPreview,
+    preview: handleRunClick,
     openInputParams: () => {
       inputParamsVisible.value = true;
     },
@@ -943,6 +1089,8 @@ onMounted(() => {
 .databus-editor.is-embedded {
   height: 100%;
   grid-template-columns: var(--inspector-w) minmax(0, 1fr);
+  /* 底由 WorkPanel 的灰色工作底 + 右侧白卡提供，检查器/画布不再自铺整面白底 */
+  background-color: transparent;
 }
 
 /* 草稿预览链路：单节点不落库，检查器与组件库都不渲染，网格收成单列画布 */
@@ -990,26 +1138,27 @@ onMounted(() => {
   display: contents;
 }
 
-/* 左列：检查器（选中节点→属性，未选中→链路数据；替代原物料区） */
+/* 左列：检查器（顶部「组件 | 链路」切换；选中项看组件配置，链路数据主动点开；替代原物料区） */
 .databus-editor__inspector {
   position: relative;
   grid-column: 1;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
-  background: var(--db-surface, #fff);
-  border-right: 1px solid var(--el-border-color-lighter);
-  transition: border-right-color 0.2s ease;
+  /* 卡片外观由内部 EditorDrawer 承担（同圆角/白底/裁剪）；外层放开裁剪让拖拽针落进灰色间隙 */
+  overflow: visible;
+  background: transparent;
+  border-radius: var(--db-r-card);
 }
 
-/* 右缘拖拽热区：hover/拖拽时亮一条薄荷绿针线（与工作台 Splitter 同语言） */
+/* 右缘拖拽热区：hover/拖拽时亮一条薄荷绿针线（与工作台 Splitter 同语言）；
+   内嵌画布下热区横跨检查器边缘与 8px 灰色间隙，针线落在间隙正中 */
 .databus-editor__inspector-resizer {
   position: absolute;
   top: 0;
-  right: 0;
+  right: calc(-1 * var(--ws-canvas-rail-gap, 0px) - 4px);
   bottom: 0;
   z-index: 5;
-  width: 7px;
+  width: calc(var(--ws-canvas-rail-gap, 0px) + 8px);
   cursor: col-resize;
   touch-action: none;
 }
@@ -1029,9 +1178,18 @@ onMounted(() => {
   pointer-events: none;
 }
 
-/* 轨道收 0 时隐掉竖边，避免画布左缘残留一根线 */
-.databus-editor.is-inspector-collapsed .databus-editor__inspector {
-  border-right-color: transparent;
+/* 工作台内嵌：检查器上顶越过 WorkPanel tab 条高度（--ws-panel-strip-h），
+   顶部/底部与右侧资源树卡片对齐；tab 条左缘由 WorkPanel 按 --ws-canvas-rail-w + gap 让位 */
+.databus-editor.is-embedded .databus-editor__inspector {
+  top: calc(var(--ws-panel-strip-h, 38px) * -1);
+  height: calc(100% + var(--ws-panel-strip-h, 38px));
+  z-index: 2;
+}
+
+/* 内嵌画布卡片的底部圆角由画布列承担（顶部圆角由 WorkPanel 右侧白卡提供） */
+.databus-editor.is-embedded .databus-editor__canvas-wrap {
+  overflow: hidden;
+  border-radius: 0 0 var(--db-r-card) var(--db-r-card);
 }
 
 .databus-editor__inspector-inner {
@@ -1071,9 +1229,6 @@ onMounted(() => {
   height: 100%;
 }
 
-/* 收起后画布右上角展开钮：与画布浮层控件同语言（26×26 白底卡片）。
-   位于最右缘（right:12），自动排列圆钮在其左侧（FlowSidePanel margin-right:46 让位），
-   top:14 对齐圆钮中线（15 + 24/2 - 26/2） */
 /* 检查器收起后画布左上角的展开按钮：与画布浮层控件同语言（26×26、白底卡片） */
 .databus-editor__inspector-expand {
   position: absolute;

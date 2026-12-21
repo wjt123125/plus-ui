@@ -2,9 +2,9 @@
   <div class="wsp-page db-app">
     <!--
       数据总线工作区（单壳，2026-10-17 融合，workbench-unification.md）：
-        顶部 header（唯一开关入口）/ 会话历史栏 / AI 助手栏 / 中栏工作面板 + 底部终端 / 右抽屉统一资源树。
+        顶部 header（唯一开关入口）/ 会话历史栏 / AI 助手栏 / 中栏工作面板 + 底部终端 / 右侧资源树面板。
       原「链路工作台」与「组件工作台」两壳合流为一个路由（databus/workspace/index）：
-      五 kind tab（canvas/grid/detail/form/changes）同容器混排，右抽屉树六 section
+      五 kind tab（canvas/grid/detail/form/changes）同容器混排，右侧资源树六 section
       （我的收藏 / 最近访问 / 目录树 / 未归组 / 系统组件 / 精选模板）统一组织链路与组件。
       高度由 wrapper 吃 calc(100vh - 123px)、header flex-shrink:0、.wsp flex:1 三段式分配。
     -->
@@ -85,8 +85,8 @@
         :disabled="aiCollapsed"
       />
 
-      <!-- 栏 3：中栏容器 = 工作面板（五 kind 主内容区）+ 底部终端。
-           终端放进中栏而不是整页 flex 兄弟：宽度只吃中栏，右抽屉折叠时中栏变宽、终端跟着变宽 -->
+      <!-- 栏 2.5：中栏容器 = 工作面板（五 kind 主内容区）+ 底部终端。
+           终端放进中栏而不是整页 flex 兄弟：宽度只吃中栏，右侧资源树折叠时中栏变宽、终端跟着变宽 -->
       <div class="wsp__center">
         <WorkspaceWorkPanel
           ref="workPanelRef"
@@ -150,45 +150,35 @@
         <WorkbenchTerminal @view-record="onOpenExecutionRecord" @view-preview="onViewPreview" />
       </div>
 
-      <!-- 栏 4：右抽屉统一资源树（六 section 组织链路/组件/目录/收藏/模板）。
-           折叠不收边销毁（宽度收 0 + overflow 裁剪），tab 停留位、树展开/搜索态全部保活；
-           属性/EL/大纲读当前激活画布上报的名片（activePort），kind 决定三 tab 是否露出 -->
-      <Splitter
-        v-if="!drawerCollapsed"
-        v-model="drawerWidth"
-        target="next"
-        :min="DRAWER_MIN_WIDTH"
-        :max="drawerMaxWidth"
-        :reset-width="DRAWER_DEFAULT_WIDTH"
-      />
-      <div class="wsp__drawer" :style="{ width: (drawerCollapsed ? 0 : drawerWidth) + 'px' }">
-        <EditorDrawer
-          :port="activePort"
-          :kind="drawerKind"
-          show-tree-tab
-          default-tab="tree"
-          @fold="setDrawerCollapsed(true)"
-        >
-          <template #tree>
-            <ResourceTree
-              ref="treeRef"
-              :rows="rows"
-              :recent="recentOrdered"
-              :dirty-codes="dirtyCodes"
-              :unhealthy="unhealthy"
-              :active-chain-id="activeChainId"
-              :active-code="activeCode"
-              :loading="loading"
-              @create="onCreateResource"
-              @add-chain="onAddChain"
-              @add-component="handleAdd"
-              @add-directory="onAddDirectory"
-              @command="onTreeCommand"
-              @open-health="wb.openRuntimeHealth()"
-            />
-          </template>
-        </EditorDrawer>
-      </div>
+      <!-- 栏 4：右侧资源树（工作台级导航，IDE 式右资源面板；header「资源」开关控制折叠；
+           检查器已移入画布左侧替代原物料区，不再占右侧抽屉） -->
+      <template v-if="!drawerCollapsed">
+        <Splitter
+          v-model="drawerWidth"
+          target="next"
+          :min="DRAWER_MIN_WIDTH"
+          :max="drawerMaxWidth"
+          :reset-width="DRAWER_DEFAULT_WIDTH"
+        />
+        <div class="wsp__drawer" :style="{ width: drawerWidth + 'px' }">
+          <ResourceTree
+            ref="treeRef"
+            :rows="rows"
+            :recent="recentOrdered"
+            :dirty-codes="dirtyCodes"
+            :unhealthy="unhealthy"
+            :active-chain-id="activeChainId"
+            :active-code="activeCode"
+            :loading="loading"
+            @create="onCreateResource"
+            @add-chain="onAddChain"
+            @add-component="handleAdd"
+            @add-directory="onAddDirectory"
+            @command="onTreeCommand"
+            @open-health="wb.openRuntimeHealth()"
+          />
+        </div>
+      </template>
     </div>
 
     <!-- 命令面板（Ctrl/Cmd+K）：统一打开/新建/切会话入口，减轻三栏头部按钮密度 -->
@@ -237,8 +227,6 @@ import type { ComponentRegistryRow, DefMeta } from '@/views/databus/component/mo
 import { useComponentTaxonomy } from '@/views/databus/editor/composables/useComponentTaxonomy';
 import { usePhIcons } from '@/views/databus/editor/composables/usePhIcons';
 import { loadBrandIcons } from '@/views/databus/workbench/composables/useBrandIcons';
-import EditorDrawer, { type DrawerKind } from '@/views/databus/editor/components/drawer/EditorDrawer.vue';
-import { useActiveDrawerPort } from '@/views/databus/editor/composables/useDrawerPort';
 import { usePanelCollapse } from '@/views/databus/editor/composables/usePanelCollapse';
 
 import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
@@ -483,12 +471,10 @@ function onRevealAiRail(): void {
 /** 会话历史栏：与其它工作台共享同一单例，AI 收起/拖到最窄时单向连带收起 */
 const { collapsed: historyCollapsed, width: historyWidth, bindHistoryToAi } = useAiSessionHistory();
 bindHistoryToAi(aiCollapsed, aiWidth, AI_MIN_WIDTH);
-const {
-  collapsed: drawerCollapsed,
-  setCollapsed: setDrawerCollapsed
-} = usePanelCollapse('databus.drawer.collapsed');
+// header「资源」开关：控制右侧资源树抽屉显隐（检查器已移入画布左侧）
+const { collapsed: drawerCollapsed } = usePanelCollapse('databus.resource.collapsed');
 
-/* —— 右抽屉宽度：JS 只算「用户想拖到哪」，上下限才是布局不变量 ——
+/* —— 右侧资源树宽度：JS 只算「用户想拖到哪」，上下限才是布局不变量 ——
    下限：树的分支缩进 + 名称要读得出来；
    上限：硬顶 520px，再按布局容器比例封顶，窄屏时不会把中栏画布挤没 */
 const DRAWER_DEFAULT_WIDTH = 300;
@@ -535,9 +521,6 @@ watch(drawerMaxWidth, (max) => {
   }
 });
 
-/** 当前激活画布上报的抽屉名片（无画布时为 null，属性/EL/大纲显示空态） */
-const activePort = useActiveDrawerPort();
-
 /* ---------------- 终端（运行/构建双流同卡片） ---------------- */
 
 /** 底部终端整体开合：header 开关与终端共用同一个单例 ref（v-model:console-open） */
@@ -559,13 +542,7 @@ const { revealTarget } = useCompileConsole();
 const activeTab = computed(() => tabs.value.find((t) => t.key === activeKey.value));
 /** 当前会话是否记录会话（绑定执行记录）：决定 AI 栏挂记录视图还是普通对话视图 */
 const activeIsRecord = computed(() => isRecordConversation(conversationId.value));
-/** 当前激活 tab 的 kind：驱动右抽屉露出几个 tab（仅 canvas/detail/form/changes 露多 tab，其余只显资源树） */
-const drawerKind = computed<DrawerKind>(() => {
-  const kind = activeTab.value?.kind;
-  return kind === 'canvas' || kind === 'detail' || kind === 'form' || kind === 'changes'
-    ? kind
-    : 'none';
-});
+
 /** 树高亮：激活画布的链路 id */
 const activeChainId = computed(() =>
   activeTab.value?.kind === 'canvas' ? (activeTab.value.chainId ?? null) : null
@@ -1961,7 +1938,7 @@ const compactQuery = window.matchMedia('(max-width: 1439px)');
 
 function onNarrowChange(event: MediaQueryListEvent) {
   if (event.matches) {
-    setDrawerCollapsed(true);
+    drawerCollapsed.value = true;
     historyCollapsed.value = true;
   }
 }
@@ -1974,7 +1951,7 @@ function onCompactChange(event: MediaQueryListEvent) {
 
 function applyResponsiveCollapse() {
   if (narrowQuery.matches) {
-    setDrawerCollapsed(true);
+    drawerCollapsed.value = true;
     historyCollapsed.value = true;
   } else if (compactQuery.matches) {
     historyCollapsed.value = true;
@@ -2028,7 +2005,7 @@ onBeforeUnmount(() => {
   align-items: stretch;
   overflow: hidden;
   /* 浮岛画布：与输入井/会话历史栏同色（--db-bg-sunken），左栏无缝融进画布；
-     8px 内衬 + 8px 栏间距，中栏/对话/抽屉各自成白卡 */
+     8px 内衬 + 8px 栏间距，中栏/对话/资源树各自成白卡 */
   gap: 8px;
   margin-top: 8px;
   padding: 8px;
@@ -2049,12 +2026,12 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-/* 右抽屉槽：折叠时宽度收 0（不 v-if，保活 tab 停留位与资源树状态）；
-   inner 固定 drawerWidth 不随收窄动画回流，外层 overflow 裁剪 */
+/* 右侧资源树抽屉：IDE 式右资源面板，独立白卡；header「资源」开关控制显隐 */
 .wsp__drawer {
   flex-shrink: 0;
   height: 100%;
   overflow: hidden;
+  background: var(--db-surface, #fff);
   border-radius: var(--db-r-card);
   /* 硬上限：inline width 与上限会短暂不同步（持久化值 / 拖拽预览），CSS 兜底，保证中栏不被吃掉 */
   max-width: var(--wsp-drawer-max, 520px);

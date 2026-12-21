@@ -11,8 +11,9 @@ import type { ChainInputParam, ChainInputType } from '@/api/databus/chain/types'
 const TOKEN_PATTERN = /\.([A-Za-z_$][\w$]*)|\[(\d+)\]|\[\s*['"]([^'"]+)['"]\s*\]/g;
 
 export function pathTokens(full: string): string[] {
-  // 去掉开头的 $，保留其后的 . 或 [（名字片段要求前导 .，故不能删）。
-  const body = full.trim().replace(/^\$/, '');
+  // 入参登记表路径统一写作 $.vars.<变量名>（与数据空间根区对齐），
+  // 但试运行请求 JSON 按变量名扁平给（顶层键），故这里剥掉根区前缀再解析。
+  const body = full.trim().replace(/^\$\.vars(?=\.|\[|$)/, '$').replace(/^\$/, '');
   const tokens: string[] = [];
   TOKEN_PATTERN.lastIndex = 0;
   let last = 0;

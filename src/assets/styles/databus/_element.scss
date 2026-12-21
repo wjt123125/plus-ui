@@ -158,8 +158,8 @@
 .db-scope .el-input__wrapper.is-focus,
 .db-scope .el-select__wrapper.is-focused,
 .db-scope .el-textarea__inner:focus {
-  /* 聚焦不换色、不外发光：保持与静止态一致，避免整页输入框聚焦时亮起 */
-  box-shadow: inset 0 0 0 0.5px var(--db-rule);
+  /* 聚焦：1px 实色描边（--db-focus-border），无外发光 */
+  box-shadow: inset 0 0 0 1px var(--db-focus-border);
 }
 
 /* —— 表格：去掉重边框，靠 0.5px 分隔线 + 表头弱化 —— */

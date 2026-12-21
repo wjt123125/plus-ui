@@ -55,9 +55,9 @@ export interface DatabusExecutionNodeVo {
   tag: string;
   /** 组件注册类型名（httpRequest/condition/forLoop 等） */
   nodeType: string;
-  /** 节点执行前数据树快照 */
+  /** 节点输入快照：节点执行前上下文数据树（按节点存，循环同节点多轮存最后一轮） */
   inputJson?: string | null;
-  /** 节点执行后数据空间快照 */
+  /** 节点输出快照：本节点产出区 $.nodes.<tag>（条件组件为判定结果） */
   outputJson?: string | null;
   /** SUCCESS/FAILED */
   status: string;

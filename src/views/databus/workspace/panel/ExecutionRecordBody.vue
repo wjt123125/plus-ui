@@ -171,15 +171,15 @@
               </div>
 
               <div v-if="nodeInputText(node)" class="er__snapshot">
-                <span class="er__snapshot-title">入参快照</span>
+                <span class="er__snapshot-title">节点输入（执行前上下文）</span>
                 <JsonCodeEditor :model-value="nodeInputText(node)" readonly plain height="240px" />
               </div>
               <div v-if="nodeOutputText(node)" class="er__snapshot">
-                <span class="er__snapshot-title">输出快照</span>
+                <span class="er__snapshot-title">节点输出（本节点产出）</span>
                 <JsonCodeEditor :model-value="nodeOutputText(node)" readonly plain height="240px" />
               </div>
               <p v-if="!node.errorMsg && !nodeInputText(node) && !nodeOutputText(node)" class="er__empty">
-                本步未记录数据快照（日志级别可能为 BASIC/OFF）
+                本步未记录节点输入/输出（历史记录按 log_level 分档，BASIC/OFF 不存节点级 IO）
               </p>
             </section>
           </li>
@@ -423,7 +423,7 @@ const nodesEmptyText = computed(() => {
   if (isRunning.value) {
     return '执行中，节点明细将在完成后写入';
   }
-  return '本次未采集节点明细（日志级别可能为 BASIC/OFF）';
+  return '本次未采集节点明细（历史记录按 log_level 分档，BASIC/OFF 不存节点级 IO）';
 });
 
 const inputFiles = computed(() => files.value.filter((f) => f.direction === 'INPUT'));

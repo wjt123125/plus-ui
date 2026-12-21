@@ -22,7 +22,7 @@
             <el-table :data="rows" size="small" border height="100%">
               <el-table-column label="路径" min-width="190">
                 <template #default="{ row }">
-                  <el-input v-model="row.path" size="small" placeholder="$.request.password" />
+                  <el-input v-model="row.path" size="small" placeholder="$.vars.password" />
                 </template>
               </el-table-column>
               <el-table-column label="类型" width="100">

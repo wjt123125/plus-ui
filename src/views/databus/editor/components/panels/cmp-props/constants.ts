@@ -31,8 +31,8 @@ export function getConditionSlotTypes(opType: string): string[] {
 export const CONDITION_SLOT_HINTS: Record<string, string> = {
   IF: '条件组件为布尔组件，运行时返回真/假决定走哪个分支',
   WHILE: '条件组件为布尔组件，运行时返回真/假决定是否继续循环',
-  FOR: '计数组件返回循环次数；循环体内用 $i 引用当前轮下标（0 基）',
-  ITERATOR: '迭代组件返回数组/集合的迭代器；体内用 $i 取当前轮下标（0 基）',
+  FOR: '计数组件返回循环次数；循环体内用 $.nodes.<循环标识>.序号 引用当前轮下标（0 基）',
+  ITERATOR: '迭代组件返回数组/集合的迭代器；体内用 $.nodes.<循环标识>.序号/.元素 取当前轮下标与元素',
   SWITCH: '路由组件读取判断值，按 cases 配置匹配 case 名跳转；分支名在上方维护'
 };
 

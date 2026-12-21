@@ -9,10 +9,11 @@ import type { DatabusExecutionResult } from '@/api/databus/execution/types';
 import { buildDefaultsJson, getPathValue } from '../input-params';
 import { getDef } from '../cmp-defs';
 import type { ElNode, ElTreeModel } from './useElTreeModel';
+import { flattenInputSugar } from './inputSugar';
 
 /**
  * 运行入口：按当前画布生成 EL → 校验 → 执行。
- * - 链路未发布：走试运行，结果只回前端、不落库；
+ * - 链路未发布：走试运行，结果只回前端、不写执行记录历史；
  * - 链路已发布：走正式执行，按链路档位落一条执行记录。
  * 两种模式对用户是同一个按钮，不额外区分；分支只在这里按链路状态收一处。
  */
@@ -146,15 +147,21 @@ export function usePreviewRun(store: PreviewRunStore) {
       previewVisible.value = false;
       return;
     }
-    const cmpProperty = treeModel.toCmpProperty();
-    if (!cmpProperty) {
+    const rawProperty = treeModel.toCmpProperty();
+    if (!rawProperty) {
       ElMessage.warning('画布上还没有真实组件');
+      return;
+    }
+    // $.input 只在编辑态存在：试运行前同样拍平为直接前驱节点引用，禁用边界处拦截
+    const flattened = flattenInputSugar(rawProperty);
+    if (flattened.errors.length) {
+      ElMessage.error(flattened.errors.join('；'));
       return;
     }
     previewRunning.value = true;
     try {
       const { data } = await previewRunApi({
-        jsonEl: cmpProperty,
+        jsonEl: flattened.tree,
         requestJson: previewRequest.value,
         inputParams: inputParams.value,
         variables: variables?.value ?? [],
@@ -243,6 +250,7 @@ export function usePreviewRun(store: PreviewRunStore) {
     openPreview,
     runPreview,
     reopenPreview,
-    stepTitle
+    stepTitle,
+    snapshotStepTitles
   };
 }

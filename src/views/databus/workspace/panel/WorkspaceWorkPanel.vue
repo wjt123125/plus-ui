@@ -7,7 +7,12 @@
   空态（tab 全关）由宿主经 #empty 插槽注入导航面板，缺省回退为一句提示。
 -->
 <template>
-  <section ref="panelRef" class="ws-panel">
+  <section
+    ref="panelRef"
+    class="ws-panel"
+    :class="{ 'is-canvas-pane': activeTabKind === 'canvas' }"
+    :style="panelStyle"
+  >
     <div v-if="tabs.length" class="ws-panel__strip">
       <div ref="tabsRef" class="ws-panel__tabs">
         <div
@@ -357,7 +362,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue';
 import modal from '@/plugins/modal';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import { checkPermi } from '@/utils/permission';
@@ -366,6 +371,7 @@ import type { ScriptSaveResult } from '@/api/databus/component/types';
 import type { DatabusExecutionFileVo, DatabusExecutionResult } from '@/api/databus/execution/types';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import ChainCanvasPane from '@/views/databus/editor/ChainCanvasPane.vue';
+import { WORKBENCH_CANVAS_RAIL_KEY } from '@/views/databus/editor/composables/useWorkbenchRail';
 import type { ComponentRegistryRow } from '@/views/databus/component/model/registry';
 import type { CmpProperty } from '@/api/databus/el/types';
 import type { DatabusMarketItemVo } from '@/api/databus/market/types';
@@ -627,6 +633,25 @@ function tabColor(kind: WorkspaceTabKind): string {
 /* ---------------- tab 条：无滚动条横滚 / 右键菜单 / 激活入视 ---------------- */
 
 /** 面板根节点：滚轮监听挂这里（tab 条会随 tab 数增减挂载/卸载，根节点常驻） */
+const activeTabKind = computed(() => props.tabs.find((tab) => tab.key === props.activeKey)?.kind);
+
+// 内嵌画布左检查器占宽（由激活的 ChainCanvasPane 上报）：
+// tab 条按它让出左缘，检查器上顶到卡片顶缘后不会盖住 tab 条；
+// 展开时右侧画布卡片与检查器卡片之间留 8px 灰色间隙
+const canvasRailWidth = ref(0);
+const panelStyle = computed(() => ({
+  '--ws-canvas-rail-w': `${canvasRailWidth.value}px`,
+  '--ws-canvas-rail-gap': canvasRailWidth.value > 0 ? '8px' : '0px',
+}));
+provide(WORKBENCH_CANVAS_RAIL_KEY, canvasRailWidth);
+watch(
+  activeTabKind,
+  (kind) => {
+    if (kind !== 'canvas') canvasRailWidth.value = 0;
+  },
+  { immediate: true }
+);
+
 const panelRef = ref<HTMLElement>();
 /** tab 滚动容器（.ws-panel__tabs）：滚轮横滚与激活入视的基准 */
 const tabsRef = ref<HTMLElement>();
@@ -912,6 +937,9 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .ws-panel {
+  /* tab 条占高（上下 2px 外边距 + 34px 本体）：内嵌画布检查器按它上顶对齐卡片顶缘 */
+  --ws-panel-strip-h: 38px;
+
   flex: 1;
   height: 100%;
   display: flex;
@@ -921,6 +949,26 @@ onBeforeUnmount(() => {
   /* 中栏面板底色＝白（--el-bg-color），tab 条与内容区都吃这一层。
      不要换成 --db-bg（#f2f2f7）：会从白变淡灰，2026-11-01 用户反馈「颜色不正」（decisions.md §十六） */
   background: var(--el-bg-color, #fff);
+}
+
+/* 激活的是画布 tab：中栏改为灰色工作底，左侧检查器与右侧画布各自成为独立白卡（与资源树抽屉同语言） */
+.ws-panel.is-canvas-pane {
+  position: relative;
+  background: var(--db-bg-sunken, #f4f4f5);
+}
+
+/* 右侧白卡：包住 tab 条 + 画布；左缘让出检查器宽度和 8px 间隙 */
+.ws-panel.is-canvas-pane::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: calc(var(--ws-canvas-rail-w, 0px) + var(--ws-canvas-rail-gap, 0px));
+  z-index: 0;
+  background: var(--el-bg-color, #fff);
+  border-radius: var(--db-r-card);
+  pointer-events: none;
 }
 
 .ws-panel__strip {
@@ -934,8 +982,18 @@ onBeforeUnmount(() => {
   padding: 0 4px;
   border-radius: var(--db-r-card);
   background: var(--wb-tab-track-bg);
+  /* 内嵌画布左检查器上顶后占住卡片左缘：tab 条左缘让出检查器宽度 + 灰色间隙 + 4px 间距 */
+  position: relative;
+  z-index: 1;
+  margin-left: calc(4px + var(--ws-canvas-rail-w, 0px) + var(--ws-canvas-rail-gap, 0px));
+  transition: margin-left 0.2s ease;
   /* 原先这里挂着 backdrop-filter，但它的 backdrop 是父面板的不透明白底——糊纯色等于没糊（decisions.md §十六-1/5）。
      等 tab 条真做吸顶改造、背后有内容流过了再加回来。 */
+}
+
+/* 拖拽调整检查器宽度时关掉 tab 条让位的过渡，避免拖拽滞后 */
+.ws-panel:has(.databus-editor.is-inspector-resizing) .ws-panel__strip {
+  transition: none;
 }
 
 .ws-panel__tabs {
@@ -1153,6 +1211,8 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   position: relative;
+  /* 置于 tab 条之上：内嵌画布检查器可上顶越过 tab 条高度（tab 条左缘已让位） */
+  z-index: 1;
   /* 不再自铺底色：吃父层 .ws-panel 的白底 */
 }
 

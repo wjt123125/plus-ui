@@ -45,7 +45,7 @@
       <el-popover
         v-model:visible="panelVisible"
         placement="bottom-end"
-        :width="360"
+        :width="260"
         :offset="6"
         :show-arrow="false"
         trigger="click"
@@ -73,7 +73,9 @@
               @click="activeTab = t.key"
             >
               {{ t.label }}
-              <span v-if="t.count > 0" class="expr-panel__count">{{ t.count }}</span>
+              <span v-if="t.count > 0" class="expr-panel__count">
+                {{ t.count > 99 ? '99+' : t.count }}
+              </span>
             </button>
           </div>
 
@@ -573,27 +575,34 @@ function removeSegment(seg: DisplaySegment) {
 }
 
 .expr-data-popper .expr-panel__tabs {
+  position: relative;
   display: flex;
-  gap: 2px;
+  /* 段间距留出徽章溢出宽度，避免相邻段底色压住徽章 */
+  gap: 6px;
   margin: 8px 8px 0;
   padding: 2px;
   border-radius: var(--db-r-control, 10px);
   background: var(--db-surface-subtle, rgba(120, 120, 128, 0.06));
+  overflow: visible;
 }
 
 .expr-data-popper .expr-panel__tab {
-  flex: 1;
+  position: relative;
+  /* 与 .db-seg 分层一致：轨道在底，分段内容在上，角标再高一档 */
+  z-index: 1;
+  flex: 1 1 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  min-width: 0;
   height: 26px;
-  padding: 0 6px;
+  padding: 0 8px;
   border: none;
   border-radius: var(--db-r-tag, 7px);
   background: transparent;
   color: var(--el-text-color-secondary);
   font-size: var(--db-fs-sm, 12px);
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
@@ -609,15 +618,24 @@ function removeSegment(seg: DisplaySegment) {
   box-shadow: var(--db-shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.04));
 }
 
+/* 计数徽章：右上角红色冒泡，与物料管理视角分段同款 */
 .expr-data-popper .expr-panel__count {
+  position: absolute;
+  z-index: 2;
+  top: -5px;
+  right: -4px;
   min-width: 16px;
+  height: 16px;
   padding: 0 4px;
-  border-radius: var(--db-r-pill, 999px);
-  background: var(--db-accent-soft, rgba(120, 120, 128, 0.12));
-  font-size: var(--db-fs-xs, 11px);
-  font-weight: 500;
+  border-radius: 8px;
+  background: var(--el-color-danger, #f56c6c);
+  box-shadow: 0 0 0 2px var(--db-bg-solid, #fff);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
   line-height: 16px;
-  color: var(--el-text-color-secondary);
+  text-align: center;
+  pointer-events: none;
 }
 
 /* 滚动区：滚动条平时隐形，悬停才细条出现 */

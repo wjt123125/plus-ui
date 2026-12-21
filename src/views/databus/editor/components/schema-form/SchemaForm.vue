@@ -24,6 +24,7 @@
             :field="field"
             :model="modelValue"
             :name-path="field.name"
+            :description-as-tooltip="descriptionAsTooltip"
             @change="emit('change')"
           />
         </div>
@@ -34,6 +35,7 @@
         :field="block.fields[0]"
         :model="modelValue"
         :name-path="block.fields[0].name"
+        :description-as-tooltip="descriptionAsTooltip"
         @change="emit('change')"
       />
     </template>
@@ -53,8 +55,10 @@ const props = withDefaults(
   defineProps<{
     fields: PropSchema[];
     modelValue: Record<string, unknown>;
+    /** 字段说明收进标签旁 ⓘ 提示，不常显在字段下方（属性面板默认开启） */
+    descriptionAsTooltip?: boolean;
   }>(),
-  {}
+  { descriptionAsTooltip: false }
 );
 
 const emit = defineEmits<{

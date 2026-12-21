@@ -4,7 +4,15 @@
 -->
 <template>
   <el-form label-position="top" size="small" class="cmp-title__form">
-    <el-form-item label="节点标题">
+    <el-form-item>
+      <template #label>
+        <span class="cmp-label">
+          节点标题
+          <el-tooltip content="留空时显示组件名" placement="top" :show-after="200">
+            <el-icon class="cmp-label__help"><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </span>
+      </template>
       <el-input
         v-model="titleInput"
         :placeholder="ctx.defaultTitleText.value"
@@ -21,15 +29,14 @@
           </el-icon>
         </template>
       </el-input>
-      <div class="cmp-field__hint">留空时显示组件名</div>
     </el-form-item>
   </el-form>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElFormItem, ElIcon, ElInput } from 'element-plus';
+import { QuestionFilled, Refresh } from '@element-plus/icons-vue';
+import { ElForm, ElFormItem, ElIcon, ElInput, ElTooltip } from 'element-plus';
 import { useElTreeModelInject } from '../../../composables/useElTreeModel';
 import { usePropsContext } from './usePropsContext';
 
@@ -86,10 +93,19 @@ function resetTitle() {
   color: var(--el-color-primary);
 }
 
-.cmp-field__hint {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
+.cmp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cmp-label__help {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  cursor: help;
+}
+
+.cmp-label__help:hover {
+  color: var(--el-color-primary);
 }
 </style>

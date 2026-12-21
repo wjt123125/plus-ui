@@ -19,7 +19,7 @@ withDefaults(
     modelValue?: string | null;
     placeholder?: string;
   }>(),
-  { modelValue: '', placeholder: '$.数据空间.path' }
+  { modelValue: '', placeholder: '$.nodes.<节点标识>.<字段>' }
 );
 
 const emit = defineEmits<{

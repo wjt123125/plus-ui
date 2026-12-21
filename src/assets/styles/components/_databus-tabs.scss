@@ -1,10 +1,9 @@
 /* =============================================================================
- * databus 页签统一风格（2026-10-24）
- * 唯一基准＝物料市场类型分段：浅灰胶囊轨道 + 白色浮起选中项。
+ * databus 页签统一风格：浅灰胶囊轨道 + 白色浮起选中项。
  * 两个入口共用同一视觉，禁止各页面再自造 tab 样式：
  *   - .db-seg / .db-seg__item / .db-seg__thumb：按钮式分段，必须用 workspace/components/DbSeg.vue，
  *     不要手写轨道（thumb 需要组件测量位移；手写会退化成瞬时跳变）
- *   - .db-tabs：el-tabs 复用（市场详情、组件详情、连接器表单、告警表单、抽屉、算子面板）
+ *   - .db-tabs：el-tabs 复用（市场详情、组件详情、连接器表单、告警表单、算子面板等）
  * ========================================================================== */
 
 .db-seg {
@@ -72,6 +71,25 @@
   &.is-active {
     color: var(--el-text-color-primary);
     font-weight: 600;
+  }
+}
+
+/* 紧凑尺寸（树头 / 检查器窄栏等空间受限处共用）：与默认尺寸同源，只收窄高度与内距 */
+.db-seg--compact {
+  padding: 1px;
+  border-radius: 6px;
+
+  .db-seg__item {
+    min-width: 0;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 5px;
+    font-size: 12px;
+    gap: 0;
+  }
+
+  .db-seg__thumb {
+    border-radius: 5px;
   }
 }
 
