@@ -10,6 +10,7 @@ import type { CmpProperty } from '@/api/databus/el/types';
 import type { ChainVariable } from '@/api/databus/chain/types';
 import type { ElNode } from './useElTreeModel';
 import { getDef } from '../cmp-defs';
+import { nodeTagOf } from './inputSugar';
 
 export interface VariableSuggestion {
   /** 建议变量名（已避开现有变量重名） */
@@ -43,13 +44,6 @@ const OP_TYPES = new Set([
 const LEAF_NODE_PATH = /\$\.nodes((?:\.[A-Za-z0-9_\-\u4e00-\u9fa5]+|\[\s*(['"])[^'"]+\2\s*\])+)/g;
 const EXPR_SEGMENT = /\{\{[\s\S]*?\}\}/g;
 const SIMPLE_NAME = /^[A-Za-z0-9_\-\u4e00-\u9fa5]+$/;
-
-function nodeTagOf(node: CmpProperty): string | null {
-  const tag = node.properties?.tag;
-  if (tag && tag.trim()) return tag.trim();
-  const id = node.id;
-  return id && id.trim() ? id.trim() : null;
-}
 
 /** 从 `$.nodes...` 路径片段里解析出节点标识与字段名 */
 function parseNodeRef(rest: string): { tag: string; field: string } | null {

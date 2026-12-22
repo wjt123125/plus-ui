@@ -38,7 +38,7 @@ const props = defineProps<{
   options: DbSegOption[];
   /** 当前选中值（受控）：只读，点击只上抛，是否真的切换由宿主决定（如弃稿确认可取消） */
   modelValue: string | number | null | undefined;
-  /** 额外段类名（如终端 ws-term__tab、组件卡头 cf-seg），轨道类名直接走 attrs */
+  /** 额外段类名（如终端 ws-term__seg、组件卡头 cf-seg），轨道类名直接走 attrs */
   itemClass?: string;
 }>();
 

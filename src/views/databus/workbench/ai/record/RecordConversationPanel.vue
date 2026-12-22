@@ -154,7 +154,7 @@ const { contexts, removeContext, clearContexts } = useAgentContext();
 /** 只带上下文、不写正文也能发（纯附件追问） */
 const canSend = computed(() => (!!text.value.trim() || contexts.value.length > 0) && !running.value);
 
-/** 点输入区的上下文 chip：与 AI 会话一致，就地冒详情浮层 */
+/** 点输入区的行内上下文卡：与 AI 会话一致，就地冒详情浮层 */
 function onChipOpen({ key, anchor }: { key: string; anchor: HTMLElement }) {
   const context = contexts.value.find((c) => `ctx:${c.id}` === key);
   if (context) {

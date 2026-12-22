@@ -246,8 +246,7 @@ const debugCards = computed<ComposerCard[]>(() => {
       title: selectedRecord.value
         ? `执行记录 #${selectedRecord.value.id}`
         : '选择历史执行记录',
-      removable: false,
-      openable: true
+      removable: false
     }
   ];
   const count = props.selectedNodes.length;
@@ -260,8 +259,7 @@ const debugCards = computed<ComposerCard[]>(() => {
         count === 1
           ? props.selectedNodes[0].title || props.selectedNodes[0].tag
           : `已选 ${count} 个节点`,
-      removable: false,
-      openable: true
+      removable: false
     });
   }
   return list;

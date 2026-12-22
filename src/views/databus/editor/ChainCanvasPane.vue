@@ -397,7 +397,6 @@ onNodeDragStop(({ node }) => {
   treeModel.cachePosition(node.id, node.position.x, node.position.y);
 });
 
-const saving = ref(false);
 const resultVisible = ref(false);
 const elResult = ref('');
 
@@ -542,7 +541,6 @@ const {
   chainName,
   chainStatus,
   chainOwner,
-  chainSaving,
   loadedUpdateTime,
   inputParams,
   inputParamsVisible,
@@ -674,14 +672,9 @@ async function saveAsEl() {
     return;
   }
 
-  saving.value = true;
-  try {
-    const { data } = await generateEl(cmpProperty);
-    elResult.value = data.elStr ?? '';
-    resultVisible.value = true;
-  } finally {
-    saving.value = false;
-  }
+  const { data } = await generateEl(cmpProperty);
+  elResult.value = data.elStr ?? '';
+  resultVisible.value = true;
 }
 
 // 试运行：入参/结果弹窗 + 必填拦截 + 步骤标题推断（逻辑下沉 composable）
@@ -949,7 +942,6 @@ if (isReadonly.value) {
     openInputParams: () => {},
     openVariables: () => {},
     saveAsEl: () => {},
-    chainSaving: ref(false),
     previewRunning: ref(false),
     previewVisible: ref(false)
   });
@@ -969,7 +961,6 @@ if (isReadonly.value) {
       variablesVisible.value = true;
     },
     saveAsEl,
-    chainSaving,
     previewRunning,
     previewVisible
   });

@@ -15,7 +15,7 @@
   <div class="cmp-node-host">
     <div
       class="cmp-node"
-      :class="{ 'is-selected': selected, 'is-virtual': data.virtual, 'has-title': showTitle }"
+      :class="{ 'is-selected': selected, 'is-virtual': data.virtual }"
       :style="rootStyle"
       @mouseenter="onNodeEnter"
       @mouseleave="onNodeLeave"

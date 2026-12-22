@@ -4,8 +4,6 @@ export type ComposerCardKind = 'context' | 'resource' | 'attachment' | 'node' | 
 
 export type ComposerCardPlacement = 'inline' | 'block';
 
-export type ComposerCardStatus = 'parsing' | 'ready' | 'failed';
-
 export interface ComposerCard {
   /** 全局唯一 key，用来和宿主数据对齐增删 */
   key: string;
@@ -13,16 +11,14 @@ export interface ComposerCard {
   /** inline：行内 token，与正文同处一条文本流；block：编辑区上方的富卡片 */
   placement: ComposerCardPlacement;
   title: string;
-  /** 附带说明，如用户评论、调试节点 tag */
+  /** 主标题后的灰色补充说明，渲染为「· 说明」，如用户评论摘要 */
   note?: string;
-  /** 附加标签，如调试节点的数据空间名 */
+  /** 主标题后的独立徽标，渲染为小胶囊，如调试节点的数据空间名 */
   tag?: string;
   /** 是否可移除（显示 ×、退格/删除/剪切可删） */
   removable: boolean;
   /** 是否可点击打开详情；不传默认 false */
   openable?: boolean;
-  status?: ComposerCardStatus;
-  retryable?: boolean;
 }
 
 export interface ComposerCardOpenPayload {

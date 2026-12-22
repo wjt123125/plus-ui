@@ -55,17 +55,6 @@ export function widgetLabel(widget?: string | null): string {
   return (WIDGET_LABELS as Record<string, string>)[widget] ?? widget;
 }
 
-/** 表达式角色 → 标签文案（LITERAL/未声明不展示） */
-export function exprRoleLabel(role?: ExprRole | null): string {
-  if (role === 'DATA') {
-    return '数据值';
-  }
-  if (role === 'TARGET') {
-    return '目标路径';
-  }
-  return '';
-}
-
 /** LiteFlow 节点类型 → 中文 */
 export const NODE_TYPE_LABELS: Record<NodeTypeKind, string> = {
   NODE: '普通节点',
@@ -124,7 +113,7 @@ export const WIDGET_OPTIONS = (Object.keys(WIDGET_LABELS) as WidgetKind[]).map((
 export const EXPR_ROLE_OPTIONS: { value: ExprRole | ''; label: string }[] = [
   { value: '', label: '字面量（默认）' },
   { value: 'DATA', label: '数据值（{{ }} 求值）' },
-  { value: 'TARGET', label: '目标路径' }
+  { value: 'TARGET', label: '路径文本（不求值）' }
 ];
 
 /** 需要候选项编辑的控件 */

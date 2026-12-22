@@ -102,7 +102,6 @@ import { computed, ref } from 'vue';
 import DbComposer from '@/views/databus/components/composer/DbComposer.vue';
 import type {
   ComposerCard,
-  ComposerCardStatus,
   ComposerKeymap,
   ComposerPasteFold
 } from '@/views/databus/components/composer/composerTypes';
@@ -169,17 +168,6 @@ const keymap: ComposerKeymap = { submit: ['Enter', 'Mod+Enter'] };
 /** 图片 / 文档 / 粘贴文本在输入框上方做成文件卡，其余上下文（链路、组件、日志摘录等）是行内卡 */
 const mediaContexts = computed(() => props.contexts.filter(isMediaContext));
 
-/** 附件解析状态归一为内核卡片状态；图片与粘贴文本无状态即视为就绪 */
-function attachmentStatusOf(item: AgentContextItem): ComposerCardStatus {
-  if (item.media?.status === 'PARSING') {
-    return 'parsing';
-  }
-  if (item.media?.status === 'FAILED') {
-    return 'failed';
-  }
-  return 'ready';
-}
-
 /** 行内卡序号只按非媒体上下文计算，附件卡不占序号 */
 const cards = computed<ComposerCard[]>(() => {
   const list: ComposerCard[] = [];
@@ -196,16 +184,14 @@ const cards = computed<ComposerCard[]>(() => {
         openable: true
       });
     });
+  // 附件卡只登记「这里有一张卡」，解析态/重试态由插槽里的 AgentFileCard 按 media 自渲染
   mediaContexts.value.forEach((c) => {
-    const status = attachmentStatusOf(c);
     list.push({
       key: `ctx:${c.id}`,
       kind: 'attachment',
       placement: 'block',
       title: c.title,
-      removable: true,
-      status,
-      retryable: status === 'failed' && !!c.media?.attachmentId
+      removable: true
     });
   });
   return list;

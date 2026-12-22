@@ -88,7 +88,7 @@
           <JsonCodeEditor
             v-model="jsonText"
             class="pane__json"
-            placeholder='{"request":{"password":"xxx"}}'
+            placeholder='{"password":"xxx"}'
           />
         </div>
 
@@ -275,7 +275,7 @@ function syncLeft() {
     return;
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    jsonError.value = '顶层须是 JSON 对象，如 {"request":{...}}';
+    jsonError.value = '顶层须是 JSON 对象，如 {"password":"xxx"}';
     return;
   }
   jsonError.value = null;

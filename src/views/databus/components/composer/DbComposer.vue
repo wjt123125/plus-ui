@@ -104,7 +104,6 @@ const emit = defineEmits<{
   submit: [];
   'card-open': [payload: ComposerCardOpenPayload];
   'card-remove': [key: string];
-  'card-retry': [key: string];
   files: [files: File[]];
   'paste-text': [text: string];
 }>();

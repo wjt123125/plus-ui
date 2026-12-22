@@ -91,7 +91,7 @@ export interface DatabusExecutionFileVo {
   sha256?: string;
   /** 方向：INPUT 入参 / OUTPUT 产物 */
   direction?: 'INPUT' | 'OUTPUT';
-  /** 首次绑定的上下文路径（如 $.request.files[0]） */
+  /** 首次绑定的入参 JSON 路径（相对 payloadJson 根，如 $.vars.files[0]；不是运行时上下文根区） */
   path?: string | null;
   /** 来源：UPLOAD / AGENT / EXECUTION / EXTERNAL */
   source?: string;

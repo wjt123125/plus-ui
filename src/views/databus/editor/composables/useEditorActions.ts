@@ -29,8 +29,6 @@ export interface EditorActions {
   openVariables: () => void;
   /** 生成 EL */
   saveAsEl: () => void | Promise<void>;
-  /** 保存链路请求中（预留：菜单项/浮钮态） */
-  chainSaving: Ref<boolean>;
   /** 试运行执行中（浮钮 loading） */
   previewRunning: Ref<boolean>;
   /** 试运行入参冒泡是否打开（浮钮 tooltip 让位，避免与冒泡同屏打架） */

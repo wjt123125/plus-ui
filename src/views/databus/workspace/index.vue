@@ -393,11 +393,11 @@ function onLauncherCommand(cmd: LauncherCommand) {
     case 'admin-rule':
       wb.openAlertRules();
       break;
-    // 运行健康（2026-11-26）：库存脚本件启动期失败件诊断页，树头角标同入口
+    // 运行健康：库存脚本件启动期失败件诊断页，树头角标同入口
     case 'admin-health':
       wb.openRuntimeHealth();
       break;
-    // 开放应用（2026-12-12）：外部系统接入面，原来是条错误菜单，改成工作台 tab
+    // 开放应用：外部系统接入面（凭据、接入方、审计）
     case 'admin-open-app':
       wb.openOpenApp();
       break;

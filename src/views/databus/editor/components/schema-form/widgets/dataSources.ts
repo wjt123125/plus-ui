@@ -74,12 +74,12 @@ const EXPR_SEGMENT = /\{\{[\s\S]*?\}\}/g;
 /** 抽取 `$.nodes.x.y...` 路径片段（遇到非路径字符停止） */
 const PATH_TOKEN = /\$\.(?:[A-Za-z0-9_\-\u4e00-\u9fa5]+)(?:\.[A-Za-z0-9_\-\u4e00-\u9fa5]+|\[[^\]]*\])*/g;
 
-export interface PathSegment {
+interface PathSegment {
   kind: 'prop' | 'index';
   name?: string;
 }
 
-export interface ParsedPath {
+interface ParsedPath {
   root: string;
   segments: PathSegment[];
 }
@@ -87,7 +87,7 @@ export interface ParsedPath {
 const NAME_RE = /^[A-Za-z0-9_\-\u4e00-\u9fa5]+/;
 
 /** 解析 `$.nodes.root.a[0]['b']`；不合法返回 null */
-export function parsePath(path: string): ParsedPath | null {
+function parsePath(path: string): ParsedPath | null {
   if (!path.startsWith('$.')) return null;
   const rest = path.slice(2);
   const rootMatch = NAME_RE.exec(rest);
@@ -142,7 +142,7 @@ function fieldExists(node: DataSourceNode, field: string): boolean {
 }
 
 /** 编辑期校验一个引用路径，返回错误消息列表 */
-export function validateReferencePath(path: string, ds: DataSources): string[] {
+function validateReferencePath(path: string, ds: DataSources): string[] {
   if (!ds.enabled) return [];
   const parsed = parsePath(path);
   if (!parsed) {

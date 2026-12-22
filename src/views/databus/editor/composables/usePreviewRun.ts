@@ -37,7 +37,7 @@ export interface PreviewRunStore {
   /** 已发布链路 id：有值时走正式执行（落记录），为空时走画布试运行 */
   publishedChainId?: Ref<number | string | null>;
   /** 正式执行结果落点（宿主写入运行终端/结果 tab） */
-  onChainResult?: (result: DatabusExecutionResult, requestJson: string) => void;
+  onChainResult?: (result: DatabusExecutionResult) => void;
   /** 结果落点：工作台宿主交终端 + 结果 tab；不传则保留结果弹窗（独立编辑器窗口无终端） */
   onResult?: (payload: PreviewRunPayload) => void;
 }
@@ -136,7 +136,7 @@ export function usePreviewRun(store: PreviewRunStore) {
           ElMessage.error('执行接口无返回');
           return;
         }
-        onChainResult?.(data, previewRequest.value);
+        onChainResult?.(data);
       } finally {
         previewRunning.value = false;
       }
@@ -163,7 +163,6 @@ export function usePreviewRun(store: PreviewRunStore) {
       const { data } = await previewRunApi({
         jsonEl: flattened.tree,
         requestJson: previewRequest.value,
-        inputParams: inputParams.value,
         variables: variables?.value ?? [],
         draftComponentId: draftComponentId?.value ?? null
       });

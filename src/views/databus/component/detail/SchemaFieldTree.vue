@@ -38,12 +38,12 @@
           <code class="sft-name">{{ f.name }}</code>
           <el-tooltip
             v-if="f.exprRole === 'DATA' || f.exprRole === 'TARGET'"
-            :content="f.exprRole === 'DATA' ? '可填写 {{ $.nodes.<节点>.<字段> }} 表达式，运行时引用上游数据' : '填写结果字段路径，运行时把结果写到该路径'"
+            :content="f.exprRole === 'DATA' ? '可填写 {{ $.nodes.<节点>.<字段> }} 表达式，运行时引用上游数据' : '填写 JSONPath 文本，运行时不做 {{ }} 求值；是读取定位路径还是结果字段路径见字段说明'"
             placement="top"
             :show-after="200"
           >
             <span class="sft-role" :class="f.exprRole === 'DATA' ? 'is-data' : 'is-target'">
-              {{ f.exprRole === 'DATA' ? '数据引用' : '目标路径' }}
+              {{ f.exprRole === 'DATA' ? '数据引用' : '定位路径' }}
             </span>
           </el-tooltip>
           <span class="sft-spacer" />

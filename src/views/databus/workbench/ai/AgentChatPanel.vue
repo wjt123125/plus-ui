@@ -326,8 +326,8 @@ const floatingCard = computed(() => {
 });
 
 /**
- * 输入区暂存分流：图片 / 文档 / 粘贴文本在输入框上方做成文件卡，
- * 其余上下文（链路、组件、日志摘录等）仍是行内卡；具体映射由 AgentChatInput 统一处理。
+ * 暂存区里的文件类上下文（图片 / 文档 / 粘贴文本）。
+ * 卡片形态的分流由 AgentChatInput 负责，这里只用来算发送按钮的附件提示文案与续接解析态轮询。
  */
 const mediaContexts = computed(() => contexts.value.filter(isMediaContext));
 

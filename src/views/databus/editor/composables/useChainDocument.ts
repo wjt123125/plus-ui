@@ -60,7 +60,6 @@ export function useChainDocument(store: ChainDocumentStore) {
   const chainStatus = ref('');
   const logLevel = ref<string>(LOG_LEVEL.BASIC);
   const remark = ref('');
-  const chainSaving = ref(false);
 
   /** 本次载入时的服务端 updateTime：试运行/切回 tab 时用它发现「AI 已落库但推送漏了」的版本差 */
   const loadedUpdateTime = ref<string | null>(null);
@@ -143,23 +142,18 @@ export function useChainDocument(store: ChainDocumentStore) {
     const cmpProperty = flattened.tree;
     const canvasData = JSON.stringify({ nodes: getNodes.value, edges: getEdges.value });
 
-    chainSaving.value = true;
-    try {
-      await updateChain({
-        id: editingId.value,
-        chainCode: chainId.value,
-        chainName: chainName.value,
-        cmpProperty,
-        canvasData,
-        logLevel: logLevel.value,
-        inputParams: inputParams.value,
-        variables: variables.value,
-        remark: remark.value
-      });
-      ElMessage.success('链路已保存');
-    } finally {
-      chainSaving.value = false;
-    }
+    await updateChain({
+      id: editingId.value,
+      chainCode: chainId.value,
+      chainName: chainName.value,
+      cmpProperty,
+      canvasData,
+      logLevel: logLevel.value,
+      inputParams: inputParams.value,
+      variables: variables.value,
+      remark: remark.value
+    });
+    ElMessage.success('链路已保存');
   }
 
   /**
@@ -218,7 +212,6 @@ export function useChainDocument(store: ChainDocumentStore) {
     chainOwner,
     logLevel,
     remark,
-    chainSaving,
     loadedUpdateTime,
     inputParams,
     inputParamsVisible,

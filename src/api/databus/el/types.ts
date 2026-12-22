@@ -40,8 +40,6 @@ export interface PreviewRunBo {
   jsonEl: CmpProperty;
   /** 链路入参 JSON 字符串，解析后作为上下文文档根；默认 "{}" */
   requestJson?: string;
-  /** 入参登记表（后端执行前按必填路径复核；默认值不注入） */
-  inputParams?: import('@/api/databus/chain/types').ChainInputParam[];
   /** 变量清单（试运行同样按清单做声明式绑定与 INPUT 变量必填校验） */
   variables?: import('@/api/databus/chain/types').ChainVariable[];
   /** 草稿组件主键：草稿预览链路传入，后端执行前临时注册、跑完摘除 */
@@ -67,7 +65,7 @@ export interface NodeStep {
   endTime?: string;
   /** 组件自报的人话执行结果（未报时前端兜底显示「完成」） */
   summary?: string;
-  /** 该步数据空间 $.<tag> 子树的当场 JSON 快照（条件组件为 {conditionResult}） */
+  /** 该步数据空间 $.nodes.<tag> 子树的当场 JSON 快照（条件组件为 {conditionResult}） */
   detailJson?: string;
   /** 嵌套深度：主链步骤＝0，子链步骤按层级递增（执行明细表的缩进依据）。未采集时为 null，前端按 0 处理 */
   depth?: number | null;

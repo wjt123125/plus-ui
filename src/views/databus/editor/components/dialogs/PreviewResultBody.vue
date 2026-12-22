@@ -420,7 +420,10 @@ const contextObj = computed<unknown>(() => {
   }
 });
 
-/** $.response 片段（response 组件固定写这里） */
+/**
+ * 上下文根上的 response 片段：只有根区收口前生成的历史记录才有这个键，
+ * 新记录的 response 组件产出落在 $.nodes.<标识>，这里取到的是空。
+ */
 const responsePart = computed<unknown>(() => {
   const obj = contextObj.value;
   if (obj && typeof obj === 'object' && 'response' in obj) {
@@ -429,7 +432,7 @@ const responsePart = computed<unknown>(() => {
   return null;
 });
 
-/** 出参原文：单步看本节点数据空间快照，多步看 $.response；快照为空时退回组件自报摘要 */
+/** 出参原文：单步看本节点数据空间快照，多步看根上的 response（仅历史记录有）；快照为空时退回组件自报摘要 */
 const outputRaw = computed<unknown>(() => {
   if (singleStep.value) {
     const detail = singleStep.value.detailJson;

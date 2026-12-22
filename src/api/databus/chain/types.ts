@@ -9,7 +9,7 @@ export type ChainInputType = 'text' | 'number' | 'boolean' | 'object' | 'array' 
  * 链路入参登记表条目，与后端 org.dromara.databus.el.bean.ChainInputParam 对齐。
  */
 export interface ChainInputParam {
-  /** 入参路径（完整 JsonPath，$. 开头，如 $.request.password） */
+  /** 入参路径（完整 JsonPath，$. 开头，如 $.vars.password） */
   path?: string;
   /** 类型标记：text/number/boolean/object/array/file/files */
   type?: ChainInputType;

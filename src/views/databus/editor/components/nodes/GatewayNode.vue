@@ -56,7 +56,7 @@ const shapeClass = computed(() => {
   return 'is-diamond';
 });
 
-/** 逻辑算子用字符标识: AND=+, OR=*, NOT=- */
+/** 逻辑算子用字符标识: AND=+, OR=×, NOT=¬ */
 const symbol = computed(() => {
   const k = props.data.gatewayKind;
   if (k === 'AND') return '+';
