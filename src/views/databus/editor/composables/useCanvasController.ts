@@ -82,6 +82,8 @@ export interface CanvasController {
   /** 选中并在画布居中定位（大纲/布尔操作数跳转）；视图操作收口在控制器内，
    *  检查器等 Pane 组件树外的调用方无需接触 vue-flow 实例 */
   revealNode: (id: string) => void;
+  /** 仅在画布居中定位节点，不改动当前选中态（保留框选状态） */
+  focusNode: (id: string) => void;
   /** 左侧面板拖拽落画布 */
   insertNodeAt: (type: string, x: number, y: number) => void;
   /** 悬浮操作组/右键菜单/边「+」触发的四类结构操作入口 */
@@ -176,6 +178,15 @@ export function createCanvasController(options: CreateControllerOptions): Canvas
     selectSeq.value += 1;
   }
 
+  /** 居中定位节点（300ms 动画），不改选中态 */
+  function focusNode(id: string) {
+    const target = findNode(id);
+    if (!target) return;
+    const w = target.dimensions?.width || 150;
+    const h = target.dimensions?.height || 56;
+    setCenter(target.position.x + w / 2, target.position.y + h / 2, { duration: 300 });
+  }
+
   /** 单选节点并居中（300ms 动画）；画布外调用方（左侧检查器）经控制器间接操作视图 */
   function revealNode(id: string) {
     deselect();
@@ -183,9 +194,7 @@ export function createCanvasController(options: CreateControllerOptions): Canvas
     const target = findNode(id);
     if (target) {
       addSelectedNodes([target]);
-      const w = target.dimensions?.width || 150;
-      const h = target.dimensions?.height || 56;
-      setCenter(target.position.x + w / 2, target.position.y + h / 2, { duration: 300 });
+      focusNode(id);
     }
   }
 
@@ -1038,6 +1047,7 @@ export function createCanvasController(options: CreateControllerOptions): Canvas
     menu,
     select,
     revealNode,
+    focusNode,
     insertNodeAt,
     openPicker,
     closePicker,

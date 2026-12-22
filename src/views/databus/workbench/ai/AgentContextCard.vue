@@ -1,7 +1,7 @@
 <!--
   会话上下文卡（§22.3）：已发消息里的上下文以行内卡片呈现。
   形态对齐 Trae：无边框无底色，前置一个统一的会话图标 + 序号，文字沿用输入框的字体；
-  点整行打开详情。输入区的卡片是 AgentComposer 的命令式芯片，不走本组件。
+  点整行打开详情。输入区的卡片是 DbComposer 的命令式 token，不走本组件。
 -->
 <template>
   <span class="ctx-card" :title="item.title">

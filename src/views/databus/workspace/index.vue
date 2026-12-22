@@ -19,7 +19,15 @@
       :console-count="consoleErrorCount"
     />
 
-    <div ref="wspEl" class="wsp" :style="{ '--wsp-drawer-max': `${drawerMaxWidth}px` }">
+    <div
+      ref="wspEl"
+      class="wsp"
+      :style="{
+        '--wsp-drawer-max': `${drawerMaxWidth}px`,
+        '--ws-canvas-rail-w': `${canvasRailWidth}px`,
+        '--ws-canvas-rail-gap': canvasRailWidth > 0 ? '8px' : '0px'
+      }"
+    >
       <!-- 栏 1：会话历史（AI 助手的兄弟栏）；点条目切会话，表头「＋新建」开新会话 -->
       <AiHistoryRail
         :collapsed="historyCollapsed"
@@ -86,7 +94,8 @@
       />
 
       <!-- 栏 2.5：中栏容器 = 工作面板（五 kind 主内容区）+ 底部终端。
-           终端放进中栏而不是整页 flex 兄弟：宽度只吃中栏，右侧资源树折叠时中栏变宽、终端跟着变宽 -->
+           非画布 tab：终端落在中栏底部，占满中栏宽度并四周留 margin；
+           画布 tab：终端经插槽下沉到画布右列（与画布纵向叠放、只占画布列宽度），检查器左列贯穿全高 -->
       <div class="wsp__center">
         <WorkspaceWorkPanel
           ref="workPanelRef"
@@ -144,10 +153,18 @@
           <template #empty>
             <WorkbenchLauncher @command="onLauncherCommand" />
           </template>
+          <!-- 画布 tab 的终端：由激活的画布实例渲染在画布右列底部，同一时刻只挂载一个实例 -->
+          <template #canvas-bottom>
+            <WorkbenchTerminal @view-record="onOpenExecutionRecord" @view-preview="onViewPreview" />
+          </template>
         </WorkspaceWorkPanel>
 
-        <!-- 底部终端：执行 / 编译双小 tab 同卡片（Trae terminal 范式），任一流有日志自动弹出 -->
-        <WorkbenchTerminal @view-record="onOpenExecutionRecord" @view-preview="onViewPreview" />
+        <!-- 非画布 tab 的底部终端：执行 / 编译双小 tab 同卡片（Trae terminal 范式），任一流有日志自动弹出 -->
+        <WorkbenchTerminal
+          v-if="activeWorkTabKind !== 'canvas'"
+          @view-record="onOpenExecutionRecord"
+          @view-preview="onViewPreview"
+        />
       </div>
 
       <!-- 栏 4：右侧资源树（工作台级导航，IDE 式右资源面板；header「资源」开关控制折叠；
@@ -201,7 +218,7 @@
 </template>
 
 <script setup name="DatabusWorkspace" lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useUserStore } from '@/store/modules/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -228,6 +245,7 @@ import { useComponentTaxonomy } from '@/views/databus/editor/composables/useComp
 import { usePhIcons } from '@/views/databus/editor/composables/usePhIcons';
 import { loadBrandIcons } from '@/views/databus/workbench/composables/useBrandIcons';
 import { usePanelCollapse } from '@/views/databus/editor/composables/usePanelCollapse';
+import { WORKBENCH_CANVAS_RAIL_KEY } from '@/views/databus/editor/composables/useWorkbenchRail';
 
 import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
 import { formatDuration } from '@/views/databus/workspace/panel/monitor/monitorFormat';
@@ -299,6 +317,19 @@ const togglingCode = ref<string>();
 
 const wb = useWorkspaceTabs();
 const { tabs, activeKey, refreshTokens, refresh, refreshByKind } = wb;
+
+// 内嵌画布左检查器占宽（由激活的 ChainCanvasPane 上报）：
+// 提升到工作区宿主 provide，经 .wsp 内联变量下发，tab 条与画布白卡顶段据此让出左缘
+const canvasRailWidth = ref(0);
+provide(WORKBENCH_CANVAS_RAIL_KEY, canvasRailWidth);
+const activeWorkTabKind = computed(() => tabs.value.find((tab) => tab.key === activeKey.value)?.kind);
+watch(
+  activeWorkTabKind,
+  (kind) => {
+    if (kind !== 'canvas') canvasRailWidth.value = 0;
+  },
+  { immediate: true }
+);
 
 /** 设置入口（§7 改造点3）：壳内开设置 tab（全局单例），不再跳 RuoYi 后台 */
 const router = useRouter();
@@ -2014,14 +2045,14 @@ onBeforeUnmount(() => {
   border-radius: var(--db-r-card, 14px);
 }
 
-/* 中栏：工作面板（flex:1）+ 终端纵向排布，宽度 = 三栏分配后的余量；
-   自身是一张白卡，圆角裁切，与外层灰底形成层级 */
+/* 中栏：工作面板（flex:1）+ 非画布 tab 的底部终端纵向排布，宽度 = 三栏分配后的余量；
+   整栏以界面灰底托底，终端是带 margin 的白色浮岛卡片（画布 tab 的终端在画布右列内，由画布面板承载） */
 .wsp__center {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--db-surface, #fff);
+  background: var(--db-bg-sunken, #f4f4f5);
   border-radius: var(--db-r-card);
   overflow: hidden;
 }

@@ -1,7 +1,7 @@
 <!--
   运行入参：锚定右上「运行」浮钮的冒泡卡片，不再用居中模态对话框。
   内容仍是 AI 助手式输入坞（FileInputFields flat）：附件卡在上、整份请求 JSON 在下。
-  显隐只由右上运行浮钮切换（或 ESC），失焦不自动关闭，避免写一半被丢掉。
+  显隐由右上运行浮钮切换，也支持 ESC 或点击外部自动关闭（避免浮层残留与其他弹层重叠）。
 -->
 <template>
   <el-popover
@@ -45,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { ChainInputParam } from '@/api/databus/chain/types';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import FileInputFields from '../common/FileInputFields.vue';
@@ -76,24 +76,41 @@ function close() {
   emit('update:visible', false);
 }
 
+/** 点击浮层与触发浮钮之外的区域即关闭；内部嵌套的路径选择/下拉浮层不算外部 */
+function onPointerDownOutside(event: PointerEvent) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest('.db-preview-pop, .db-popper, .flow-preview-trigger')) return;
+  close();
+}
+
+function unbindOutside() {
+  document.removeEventListener('pointerdown', onPointerDownOutside, true);
+}
+
 /**
- * 只在打开时解析锚点并清理上一次的附件状态。
- * 不做「点外面就关」：输入到一半点到别处（画布、右侧面板）不能把内容丢掉，
- * 显隐只由右上试运行浮钮切换（以及 ESC 主动关闭）。
+ * 打开时解析锚点并清理上一次的附件状态；打开期间监听外部点击自动收起，
+ * 避免浮层常驻导致与其他弹层交叉重叠。
  */
 watch(
   () => props.visible,
   async visible => {
     if (!visible) {
+      unbindOutside();
       return;
     }
     const triggers = Array.from(document.querySelectorAll<HTMLElement>('.flow-preview-trigger'));
     anchor.value = triggers.find(el => el.offsetParent !== null) ?? triggers[0] ?? null;
     await nextTick();
+    if (!props.visible) return;
     fileFieldsRef.value?.reset();
+    unbindOutside();
+    document.addEventListener('pointerdown', onPointerDownOutside, true);
   },
   { immediate: true }
 );
+
+onBeforeUnmount(unbindOutside);
 </script>
 
 <style lang="scss" scoped>

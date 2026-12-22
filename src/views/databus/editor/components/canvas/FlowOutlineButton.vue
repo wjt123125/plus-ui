@@ -11,8 +11,27 @@
     <template #reference>
       <span class="flow-side-panel__slot">
         <el-tooltip content="大纲" placement="bottom" :disabled="visible">
-          <el-button class="flow-tool-btn" size="small" circle>
-            <el-icon><List /></el-icon>
+          <el-button
+            class="flow-tool-btn flow-aux-btn flow-aux-btn--outline"
+            :class="{ 'is-active': visible }"
+            size="small"
+            circle
+            aria-label="大纲"
+          >
+            <!-- 逐级缩进的横线：对应链路结构大纲的层级关系 -->
+            <el-icon aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              >
+                <path d="M4 6h16" />
+                <path d="M9 12h11" />
+                <path d="M13 18h7" />
+              </svg>
+            </el-icon>
           </el-button>
         </el-tooltip>
       </span>
@@ -23,7 +42,6 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { List } from '@element-plus/icons-vue';
 import { ElButton, ElIcon, ElPopover, ElTooltip } from 'element-plus';
 import FlowOutline from '../panels/FlowOutline.vue';
 import type { DrawerPort } from '../../composables/useDrawerPort';

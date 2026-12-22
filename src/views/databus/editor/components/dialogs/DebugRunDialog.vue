@@ -1,120 +1,176 @@
 <!--
-  局部调试对话框：
+  局部调试冒泡：锚定右上运行浮钮，与试运行共用同一套气泡与发送钮样式。
   - 仅执行画布选中的单节点或同一路径连续段（上游冻结）；
   - 上游输入只读取可挑选的 FULL 档历史执行记录，并允许手工修改；
   - 默认禁止真实外部调用，显式勾选后才放行。
 -->
 <template>
-  <el-dialog
-    :model-value="visible"
-    title="局部调试"
-    width="680px"
-    append-to-body
-    class="db-scope"
-    :close-on-click-modal="false"
-    @update:model-value="emit('update:visible', $event)"
+  <div class="dbg-root">
+  <el-popover
+    :visible="visible"
+    :virtual-ref="anchor ?? undefined"
+    virtual-triggering
+    placement="bottom-end"
+    popper-class="db-scope db-preview-pop db-debug-pop"
+    :width="520"
+    :persistent="false"
   >
-    <div class="dbg">
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        :title="`本次只执行画布选中的 ${selectedNodes.length} 个节点，上游不重跑；上游输入取自历史执行记录。`"
-      />
-      <div class="dbg__selected">
-        <span class="dbg__label">选中节点</span>
-        <div class="dbg__tags">
-          <el-tag v-for="node in selectedNodes" :key="node.tag" size="small" effect="plain">
-            {{ node.title || node.tag }}
-            <span v-if="node.title" class="dbg__tag-code">{{ node.tag }}</span>
-          </el-tag>
-        </div>
-      </div>
-
-      <div v-if="recordsLoading" class="dbg__loading">正在读取历史执行记录…</div>
+    <div class="dbg-pop" @keydown.esc="close">
+      <div v-if="recordsLoading" class="dbg-pop__state">正在读取历史执行记录…</div>
 
       <template v-else>
-        <el-alert
-          v-if="!recordsAvailable"
-          type="warning"
-          :closable="false"
-          show-icon
-          :title="recordsReason || '当前链路暂不支持局部调试'"
-        />
-        <el-alert
-          v-else-if="!records.length"
-          type="warning"
-          :closable="false"
-          show-icon
-          title="当前链路还没有含节点数据的 FULL 档历史执行记录，请先将档位设为 FULL 并整链运行一次"
-        />
+        <div v-if="!recordsAvailable" class="dbg-pop__state is-warn">
+          {{ recordsReason || '当前链路暂不支持局部调试' }}
+        </div>
+        <div v-else-if="!records.length" class="dbg-pop__state is-warn">
+          还没有含节点数据的 FULL 档历史执行记录，请先整链运行一次
+        </div>
         <template v-else>
-          <el-form label-position="top" class="dbg__form">
-            <el-form-item label="历史执行记录（仅 FULL 档且有节点数据）">
-              <el-select
-                v-model="selectedRecordId"
-                class="dbg__select"
-                placeholder="请选择历史执行记录"
-                :disabled="running"
-                @change="loadInput"
-              >
-                <el-option
-                  v-for="record in records"
-                  :key="String(record.id)"
-                  :value="record.id"
-                  :label="recordLabel(record)"
-                />
-              </el-select>
-            </el-form-item>
-
-            <el-form-item label="调试输入（上游上下文，可手工修改）">
-              <div v-if="inputLoading" class="dbg__loading">正在读取节点输入快照…</div>
-              <el-alert
-                v-else-if="!inputAvailable"
-                type="warning"
-                :closable="false"
-                show-icon
-                :title="inputReason || '所选节点在该记录中没有可用的输入快照'"
-              />
-              <template v-else>
-                <el-input
-                  v-model="inputJson"
-                  type="textarea"
-                  :rows="12"
-                  resize="vertical"
-                  class="dbg__json"
-                  :disabled="running"
-                />
-                <div class="dbg__hint">
-                  来自记录 {{ formatTime(selectedRecord?.startTime) }}，首个选中节点「{{ firstNodeLabel }}」执行前快照；修改只作用于本次调试。
-                </div>
-              </template>
-            </el-form-item>
-          </el-form>
-
-          <el-checkbox v-model="allowRealCall" :disabled="running">
-            允许真实调用外部资源
-          </el-checkbox>
-          <div class="dbg__hint">
-            默认关闭：选中节点包含 HTTP、数据库、BPM、AI、文件或未识别脚本等组件时会被拦截；勾选后才会真实调用，请谨慎操作。
+          <div v-if="inputLoading" class="dbg-pop__state">正在读取节点输入快照…</div>
+          <div v-else-if="!inputAvailable" class="dbg-pop__state is-warn">
+            {{ inputReason || '所选节点在该记录中没有可用的输入快照' }}
           </div>
+          <DbComposer
+            v-else
+            :text="inputJson"
+            :cards="debugCards"
+            mode="json"
+            variant="embedded"
+            placeholder="调试输入（上游上下文 JSON）"
+            :disabled="running"
+            :submit-disabled="!canRun || running"
+            :allow-files="false"
+            :keymap="debugKeymap"
+            aria-label="调试输入"
+            @update:text="inputJson = $event"
+            @submit="execute"
+          >
+            <template #card="{ card }">
+              <el-dropdown
+                v-if="card.kind === 'record'"
+                trigger="click"
+                :disabled="running"
+                popper-class="dbg-record-popper"
+                :popper-style="recordPopperStyle"
+                @command="onRecordCommand"
+                @visible-change="onRecordDropdownVisible"
+              >
+                <DbCard
+                  ref="recordPillRef"
+                  tone="subtle"
+                  icon="lucide:play"
+                  caret
+                  :disabled="running"
+                  aria-label="选择历史执行记录"
+                  @click="syncRecordMenuWidth"
+                >
+                  <template v-if="selectedRecord">
+                    <DbStatusDot
+                      :tone="selectedRecord.status === 'SUCCESS' ? 'success' : 'danger'"
+                      :title="recordStatusText(selectedRecord.status)"
+                    />
+                    <span class="dbg-rec__id">#{{ selectedRecord.id }}</span>
+                    <span class="dbg-rec__time">{{ formatTime(selectedRecord.startTime) }}</span>
+                  </template>
+                  <template v-else>选择历史执行记录</template>
+                </DbCard>
+                <template #dropdown>
+                  <DbCardMenu
+                    v-model:search="recordSearch"
+                    search-placeholder="搜索记录 ID"
+                    :empty="!filteredRecords.length"
+                    empty-text="没有匹配 ID 的记录"
+                  >
+                    <el-dropdown-item
+                      v-for="record in filteredRecords"
+                      :key="String(record.id)"
+                      :command="record.id"
+                    >
+                      <DbCardOption
+                        :active="record.id === selectedRecordId"
+                        :tone="record.status === 'SUCCESS' ? 'success' : 'danger'"
+                        :dot-title="recordStatusText(record.status)"
+                        :code="`#${record.id}`"
+                        :label="formatTime(record.startTime)"
+                      />
+                    </el-dropdown-item>
+                  </DbCardMenu>
+                </template>
+              </el-dropdown>
+
+              <DbCard
+                v-else-if="card.kind === 'node'"
+                tone="accent"
+                icon="lucide:layers"
+                :count="selectedNodes.length"
+                caret
+                :disabled="running"
+                aria-label="查看调试节点"
+                @click="toggleNodesDetail"
+              >
+                节点
+              </DbCard>
+            </template>
+            <template #toolbar-start>
+              <el-checkbox
+                v-model="allowRealCall"
+                size="small"
+                :disabled="running"
+                title="默认拦截 HTTP、数据库、BPM、AI、文件或未识别脚本等外部调用；勾选后才会真实调用"
+              >
+                允许真实调用
+              </el-checkbox>
+            </template>
+            <template #toolbar-end>
+              <button
+                type="button"
+                class="db-composer__send"
+                :class="{ 'is-running': running }"
+                :disabled="!canRun"
+                :title="running ? '执行中' : '执行调试'"
+                :aria-label="running ? '执行中' : '执行调试'"
+                @click="execute"
+              >
+                <SvgIcon v-if="running" icon-class="lucide:loader-circle" class="db-composer__spin" />
+                <SvgIcon v-else icon-class="lucide:send-filled" />
+              </button>
+            </template>
+          </DbComposer>
         </template>
       </template>
     </div>
-
-    <template #footer>
-      <div class="dbg__footer">
-        <el-button :disabled="running" @click="emit('update:visible', false)">取消</el-button>
-        <el-button type="primary" :loading="running" :disabled="!canRun" @click="execute">
-          执行调试
-        </el-button>
+  </el-popover>
+  <el-popover
+    :visible="nodesDetailVisible"
+    :virtual-ref="nodesAnchor ?? undefined"
+    virtual-triggering
+    placement="bottom-end"
+    popper-class="db-scope db-preview-pop db-debug-pop"
+    :width="300"
+    :persistent="false"
+    @update:visible="nodesDetailVisible = $event"
+  >
+    <div class="dbg-nodes">
+      <div class="dbg-nodes__title">
+        {{ selectedNodes.length > 1 ? `已选 ${selectedNodes.length} 个节点` : '当前调试节点' }}
       </div>
-    </template>
-  </el-dialog>
+      <div class="dbg-nodes__sub">局部调试只执行所选节点，上游输入取自历史记录快照</div>
+      <div class="dbg-nodes__list">
+        <div v-for="node in selectedNodes" :key="node.tag" class="dbg-nodes__item">
+          <div class="dbg-nodes__info">
+            <div class="dbg-nodes__name">{{ node.title || node.tag }}</div>
+            <div class="dbg-nodes__tag">{{ node.tag }}</div>
+          </div>
+          <button type="button" class="dbg-nodes__btn" @click="locateNode(node.tag)">查看</button>
+        </div>
+      </div>
+    </div>
+  </el-popover>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import type { ChainVariable } from '@/api/databus/chain/types';
 import { debugRun, getDebugInput, listDebugRecords } from '@/api/databus/el';
@@ -123,8 +179,20 @@ import type {
   DebugRecordItem,
   PreviewRunVo
 } from '@/api/databus/el/types';
+import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
+import DbComposer from '@/views/databus/components/composer/DbComposer.vue';
+import DbCard from '@/views/databus/components/DbCard.vue';
+import DbCardMenu from '@/views/databus/components/DbCardMenu.vue';
+import DbCardOption from '@/views/databus/components/DbCardOption.vue';
+import DbStatusDot from '@/views/databus/components/DbStatusDot.vue';
+import type {
+  ComposerCard,
+  ComposerKeymap
+} from '@/views/databus/components/composer/composerTypes';
 
 defineOptions({ name: 'DebugRunDialog' });
+
+useLucideSubset();
 
 const props = withDefaults(
   defineProps<{
@@ -144,8 +212,11 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:visible': [value: boolean];
   executed: [payload: { result: PreviewRunVo; inputJson: string }];
+  /** 点节点详情里的「查看」：宿主把对应节点定位到画布并选中 */
+  locate: [tag: string];
 }>();
 
+const anchor = ref<HTMLElement | null>(null);
 const recordsLoading = ref(false);
 const recordsAvailable = ref(false);
 const recordsReason = ref('');
@@ -158,15 +229,69 @@ const inputReason = ref('');
 const inputJson = ref('');
 const allowRealCall = ref(false);
 const running = ref(false);
+const nodesDetailVisible = ref(false);
+const nodesAnchor = ref<HTMLElement | null>(null);
 
-const selectedRecord = computed(() =>
-  records.value.find((r) => String(r.id) === String(selectedRecordId.value)) ?? null
+const selectedRecord = computed(
+  () => records.value.find((record) => record.id === selectedRecordId.value) ?? null
 );
 
-const firstNodeLabel = computed(() => {
-  const first = props.selectedNodes[0];
-  return first?.title || first?.tag || '选中节点';
+/** 输入内核卡片：历史执行记录卡 + 调试节点范围卡，均走 block 卡片区，与附件卡等保持同一模型 */
+const debugCards = computed<ComposerCard[]>(() => {
+  const list: ComposerCard[] = [
+    {
+      key: 'debug:record',
+      kind: 'record',
+      placement: 'block',
+      title: selectedRecord.value
+        ? `执行记录 #${selectedRecord.value.id}`
+        : '选择历史执行记录',
+      removable: false,
+      openable: true
+    }
+  ];
+  const count = props.selectedNodes.length;
+  if (count) {
+    list.push({
+      key: 'debug:nodes',
+      kind: 'node',
+      placement: 'block',
+      title:
+        count === 1
+          ? props.selectedNodes[0].title || props.selectedNodes[0].tag
+          : `已选 ${count} 个节点`,
+      removable: false,
+      openable: true
+    });
+  }
+  return list;
 });
+
+const recordPillRef = ref<InstanceType<typeof DbCard> | null>(null);
+const recordMenuWidth = ref(0);
+const recordSearch = ref('');
+const recordPopperStyle = computed(() =>
+  recordMenuWidth.value ? { width: `${recordMenuWidth.value}px` } : undefined
+);
+const filteredRecords = computed(() => {
+  const keyword = recordSearch.value.trim().toLowerCase();
+  if (!keyword) return records.value;
+  return records.value.filter((record) => String(record.id).toLowerCase().includes(keyword));
+});
+
+function syncRecordMenuWidth() {
+  const width = recordPillRef.value?.getEl()?.offsetWidth ?? 0;
+  if (width && width !== recordMenuWidth.value) {
+    recordMenuWidth.value = width;
+  }
+}
+
+function onRecordDropdownVisible(visible: boolean) {
+  recordSearch.value = '';
+  if (visible) {
+    syncRecordMenuWidth();
+  }
+}
 
 const canRun = computed(
   () =>
@@ -179,14 +304,64 @@ const canRun = computed(
     inputJson.value.trim().length > 0
 );
 
-function formatTime(value?: string | null) {
-  if (!value) return '-';
-  return value.replace('T', ' ');
+/** 回车换行、Ctrl/Cmd+Enter 提交；发送按钮始终保留 */
+const debugKeymap: ComposerKeymap = { submit: 'Mod+Enter' };
+
+function toggleNodesDetail(event?: MouseEvent) {
+  if (nodesDetailVisible.value) {
+    nodesDetailVisible.value = false;
+    return;
+  }
+  const trigger = event?.currentTarget;
+  nodesAnchor.value = trigger instanceof HTMLElement ? trigger : null;
+  nodesDetailVisible.value = true;
 }
 
-function recordLabel(record: DebugRecordItem) {
-  const status = record.status === 'SUCCESS' ? '成功' : record.status === 'FAILED' ? '失败' : (record.status || '-');
-  return `${formatTime(record.startTime)} · ${status} · ${record.nodeCount ?? 0} 个节点 · 记录 ${record.id}`;
+function onRecordCommand(command: string | number | object) {
+  if (typeof command !== 'string' && typeof command !== 'number') return;
+  recordSearch.value = '';
+  if (command === selectedRecordId.value) return;
+  selectedRecordId.value = command;
+  nodesDetailVisible.value = false;
+  void loadInput();
+}
+
+function locateNode(tag: string) {
+  nodesDetailVisible.value = false;
+  emit('locate', tag);
+}
+
+function close() {
+  emit('update:visible', false);
+}
+
+/** 点击浮层与触发浮钮之外的区域即关闭；内部嵌套的记录下拉/节点详情浮层不算外部 */
+function onPointerDownOutside(event: PointerEvent) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (
+    target.closest(
+      '.db-preview-pop, .dbg-record-popper, .db-popper, .flow-preview-trigger'
+    )
+  ) {
+    return;
+  }
+  close();
+}
+
+function unbindOutside() {
+  document.removeEventListener('pointerdown', onPointerDownOutside, true);
+}
+
+function formatTime(value?: string | null) {
+  if (!value) return '-';
+  return value.replace('T', ' ').slice(0, 16);
+}
+
+function recordStatusText(status?: string | null) {
+  if (status === 'SUCCESS') return '成功';
+  if (status === 'FAILED') return '失败';
+  return status || '-';
 }
 
 function prettyInputJson(raw: string) {
@@ -241,6 +416,7 @@ async function loadInput() {
   inputAvailable.value = false;
   inputReason.value = '';
   inputJson.value = '';
+  let loadedText = '';
   try {
     const { data } = await getDebugInput({
       chainId: props.chainId,
@@ -253,24 +429,19 @@ async function loadInput() {
       return;
     }
     inputAvailable.value = true;
-    inputJson.value = prettyInputJson(data.inputJson || '');
+    loadedText = prettyInputJson(data.inputJson || '');
   } catch (e) {
     inputAvailable.value = false;
     inputReason.value = (e as Error)?.message || '读取调试输入失败';
+    return;
   } finally {
     inputLoading.value = false;
   }
+  // 先让输入区以空正文挂载，节点卡落在编辑流起点；下一拍再写入输入快照，
+  // applyText 按字符偏移重建正文，节点卡保持在正文之前。
+  await nextTick();
+  inputJson.value = loadedText;
 }
-
-watch(
-  () => props.visible,
-  (visible) => {
-    if (visible) {
-      void loadRecords();
-    }
-  },
-  { immediate: true }
-);
 
 async function execute() {
   if (!canRun.value || !props.jsonEl) return;
@@ -301,7 +472,7 @@ async function execute() {
       return;
     }
     if (data.executed !== true && data.valid === false) {
-      // 校验/拦截类失败（未真正执行）：保持弹窗打开，用户可改输入、允许真实调用或重新选记录
+      // 校验/拦截类失败（未真正执行）：保持冒泡打开，用户可改输入、允许真实调用或重新选记录
       ElMessage.error(data.message || data.errorMessage || '局部调试未通过校验');
       return;
     }
@@ -313,69 +484,166 @@ async function execute() {
     running.value = false;
   }
 }
+
+watch(
+  () => [selectedRecordId.value, records.value.length] as const,
+  async () => {
+    await nextTick();
+    syncRecordMenuWidth();
+  }
+);
+
+watch(
+  () => props.visible,
+  (visible) => {
+    if (!visible) {
+      unbindOutside();
+      nodesDetailVisible.value = false;
+      return;
+    }
+    const triggers = Array.from(document.querySelectorAll<HTMLElement>('.flow-preview-trigger'));
+    anchor.value = triggers.find((el) => el.offsetParent !== null) ?? triggers[0] ?? null;
+    void loadRecords();
+    unbindOutside();
+    document.addEventListener('pointerdown', onPointerDownOutside, true);
+  },
+  { immediate: true }
+);
+
+onBeforeUnmount(unbindOutside);
 </script>
 
-<style scoped>
-.dbg {
+<style lang="scss" scoped>
+.dbg-pop {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-.dbg__selected {
-  display: flex;
-  align-items: flex-start;
   gap: 10px;
 }
 
-.dbg__label {
-  flex-shrink: 0;
-  padding-top: 2px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+/* ---------- 输入卡片区：记录卡 + 节点范围卡 ---------- */
+
+:deep(.db-composer__cards .el-dropdown) {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1;
 }
 
-.dbg__tags {
+.dbg-rec__id {
+  flex: none;
+  color: var(--db-ink-muted, #6e6e73);
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dbg-rec__time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 所选节点详情冒泡 ---------- */
+
+.dbg-nodes {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.dbg__tag-code {
-  margin-left: 4px;
-  opacity: 0.65;
-}
-
-.dbg__loading {
-  padding: 8px 0;
+.dbg-nodes__title {
+  color: var(--el-text-color-primary);
   font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.dbg-nodes__sub {
   color: var(--el-text-color-secondary);
-}
-
-.dbg__form {
-  margin-top: 4px;
-}
-
-.dbg__select {
-  width: 100%;
-}
-
-.dbg__json :deep(.el-textarea__inner) {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.dbg__hint {
-  margin-top: 6px;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--el-text-color-secondary);
 }
 
-.dbg__footer {
+.dbg-nodes__list {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.dbg-nodes__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+}
+
+.dbg-nodes__info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dbg-nodes__name {
+  overflow: hidden;
+  color: var(--el-text-color-primary);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dbg-nodes__tag {
+  overflow: hidden;
+  color: var(--el-text-color-secondary);
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dbg-nodes__btn {
+  flex: none;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--el-text-color-primary);
+  color: var(--el-bg-color);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: opacity 0.15s;
+
+  &:hover {
+    opacity: 0.85;
+  }
+}
+
+.dbg-pop__state {
+  padding: 2px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--db-ink-muted, #6e6e73);
+
+  &.is-warn {
+    color: var(--db-amber, #b25000);
+  }
+}
+
+.dbg-pop :deep(.el-checkbox) {
+  height: 24px;
+  margin-right: 0;
+  color: var(--db-ink-muted, #6e6e73);
+  font-size: 12px;
+}
+
+.dbg-pop :deep(.el-checkbox__label) {
+  padding-left: 6px;
+  font-size: 12px;
+  color: var(--db-ink-muted, #6e6e73);
 }
 </style>

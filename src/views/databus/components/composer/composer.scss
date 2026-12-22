@@ -1,0 +1,310 @@
+/* 通用输入内核共享样式：命令式创建的 token DOM 拿不到 scoped 属性，所以统一放全局作用域 */
+
+.db-composer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ---------- 外壳 ---------- */
+
+/* AI 会话卡片：白玻璃面压住下方配置卡；聚焦只加强投影，不换底色 */
+.db-composer--card {
+  z-index: 1;
+  /* 上层卡高度：终端默认取两层总高（--db-bottom-stack-h），运行时两侧一起减掉露头那层；正文超出时输入卡再向下长高 */
+  min-height: var(--db-bottom-pane-h, 150px);
+  padding: 12px 12px 8px;
+  border-radius: var(--db-r-card, 14px);
+  /* 轮廓走真实 1px 描边，白色高光叠在描边内侧——两层分居内外，玻璃切割感才不会被白边吃掉 */
+  border: 1px solid var(--db-rule-strong, rgba(60, 60, 67, 0.24));
+  /* 与审批浮层同一套玻璃：半透明底 + 背景毛玻璃，靠 blur 和会话栏拉开层次 */
+  background: var(--db-glass-bg-raised);
+  backdrop-filter: var(--db-glass-filter-lg);
+  -webkit-backdrop-filter: var(--db-glass-filter-lg);
+  box-shadow:
+    var(--db-glass-edge),
+    var(--db-glass-elev);
+  transition: box-shadow 0.15s;
+
+  &:focus-within {
+    box-shadow:
+      var(--db-glass-edge),
+      var(--db-glass-elev-focus);
+  }
+}
+
+/* 调试冒泡：嵌入弹层内部，纯文本编辑器、无外框 */
+.db-composer--embedded {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.db-composer.is-disabled {
+  opacity: 0.65;
+}
+
+/* 富卡片区（附件卡等 block 卡片）：空间不够就往下折 */
+.db-composer__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+/* ---------- 编辑区 ---------- */
+
+.db-composer__body {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 46px;
+  cursor: text;
+}
+
+.db-composer__editor {
+  flex: 1 1 auto;
+  max-height: 186px;
+  padding: 4px 8px;
+  overflow-y: auto;
+  outline: none;
+  color: var(--db-ink-secondary, #3a3a3c);
+  font-size: 13px;
+  line-height: 1.45;
+  /* 原生光标只调颜色与行高：主色随主题切换，行高收一档让光标与字高贴合、上下居中 */
+  caret-color: var(--db-accent, #1c1c1e);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.db-composer__placeholder {
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  color: var(--db-ink-muted, #6e6e73);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
+/* 调试冒泡：沿用试运行冒泡的聊天框样式，等宽纯文本 */
+.db-composer--embedded .db-composer__body {
+  min-height: 148px;
+}
+
+.db-composer--embedded .db-composer__editor {
+  min-height: 148px;
+  max-height: 260px;
+  color: var(--db-ink, #1c1c1e);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: transparent;
+  }
+
+  &:hover {
+    scrollbar-color: var(--db-rule-strong, rgba(60, 60, 67, 0.25)) transparent;
+
+    &::-webkit-scrollbar-thumb {
+      background: var(--db-rule-strong, rgba(60, 60, 67, 0.25));
+    }
+  }
+}
+
+.db-composer--embedded .db-composer__placeholder {
+  color: var(--db-ink-muted, #6e6e73);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* ---------- 行内 token ---------- */
+
+/* token DOM 是命令式创建的，不走 scoped，规则必须放在全局样式里（内联 SVG 否则回落到 300×150） */
+.db-composer__token {
+  display: inline-flex;
+  align-items: center;
+  max-width: 160px;
+  height: 22px;
+  margin-right: 4px;
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 6px;
+  /* 略灰的底色：比输入框的灰再深一档，聚焦变白后也能看出是一张卡 */
+  background: var(--el-bg-color, #fff);
+  vertical-align: middle;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.db-composer__token[data-kind='node'] {
+  max-width: 100%;
+}
+
+/* JSON 模式：行内卡单独占一行，正文另起一行，避免节点卡与 JSON 挤在一起 */
+.db-composer--json .db-composer__token {
+  display: flex;
+  width: fit-content;
+  margin: 0 0 6px;
+}
+
+.db-composer__token[data-openable='true'] {
+  cursor: pointer;
+}
+
+/* 头部：和标签之间有一条分隔线，静止时就能看出「头 / 身体」两段 */
+.db-composer__token-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 100%;
+  border-right: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 5px 0 0 5px;
+  color: var(--db-ink-muted, #6e6e73);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.db-composer__token-head svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* 叉号位是卡片的「头」：悬停整块加深，和标签正文拉开层次 */
+.db-composer__token:hover .db-composer__token-head {
+  background: rgba(120, 120, 128, 0.22);
+  color: var(--db-ink, #1c1c1e);
+}
+
+.db-composer__token-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 2px 0 4px;
+  overflow: hidden;
+  color: var(--db-ink-secondary, #3a3a3c);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 不可移除的卡没有头部：左侧自己补内边距，避免贴着描边 */
+.db-composer__token:not([data-removable='true']) .db-composer__token-label {
+  padding-left: 8px;
+}
+
+/* 标签是最后一个节点时右内边距收口 */
+.db-composer__token-label:last-child {
+  padding-right: 8px;
+}
+
+.db-composer__token-tag {
+  flex: none;
+  padding-right: 6px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--db-ink-muted, #6e6e73);
+}
+
+/* 评论不参与收缩（上限 64px）：标题再长也只会压自己，评论始终露出开头 */
+.db-composer__token-note {
+  flex: 0 0 auto;
+  max-width: 64px;
+  padding-right: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--db-ink-muted, #6e6e73);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 工具栏与发送按钮 ---------- */
+
+.db-composer__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.db-composer--embedded .db-composer__toolbar {
+  margin-top: 10px;
+}
+
+.db-composer__toolbar-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 发送/停止/执行统一：32×32 绿色圆角方块，绿底纯黑图标，不可用时降透明度 */
+.db-composer__send {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--db-r-control, 10px);
+  background: var(--db-send, #0fdc78);
+  color: var(--db-send-ink, #171717);
+  font-size: 17px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    opacity 0.15s,
+    transform 0.1s;
+
+  &:hover:not(:disabled):not(.is-running) {
+    background: var(--db-send-hover, #0dc26a);
+  }
+
+  &:active:not(:disabled):not(.is-running) {
+    transform: scale(0.94);
+  }
+
+  &:disabled {
+    opacity: 0.32;
+    cursor: not-allowed;
+  }
+
+  &.is-running {
+    cursor: default;
+    pointer-events: none;
+  }
+}
+
+.db-composer__spin {
+  font-size: 16px;
+  animation: db-composer-spin 0.8s linear infinite;
+}
+
+@keyframes db-composer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

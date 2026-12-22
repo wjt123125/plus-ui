@@ -11,7 +11,6 @@
     ref="panelRef"
     class="ws-panel"
     :class="{ 'is-canvas-pane': activeTabKind === 'canvas' }"
-    :style="panelStyle"
   >
     <div v-if="tabs.length" class="ws-panel__strip">
       <div ref="tabsRef" class="ws-panel__tabs">
@@ -101,7 +100,12 @@
             @dirty-change="(dirty) => emit('dirty-change', tab.key, dirty)"
             @open-chain="(chainId, title) => emit('open-chain', chainId, title)"
             @open-component="(code, name) => emit('open-component', code, name)"
-          />
+          >
+            <!-- 画布右列底部终端：由工作区宿主注入，激活的画布实例才渲染 -->
+            <template #bottom>
+              <slot name="canvas-bottom" />
+            </template>
+          </ChainCanvasPane>
           <DetailPane
             v-else-if="tab.kind === 'detail' && rowOf(tab)"
             :row="rowOf(tab)!"
@@ -362,7 +366,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import modal from '@/plugins/modal';
 import DbConfirmBubble from '@/views/databus/components/DbConfirmBubble.vue';
 import { checkPermi } from '@/utils/permission';
@@ -371,7 +375,6 @@ import type { ScriptSaveResult } from '@/api/databus/component/types';
 import type { DatabusExecutionFileVo, DatabusExecutionResult } from '@/api/databus/execution/types';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import ChainCanvasPane from '@/views/databus/editor/ChainCanvasPane.vue';
-import { WORKBENCH_CANVAS_RAIL_KEY } from '@/views/databus/editor/composables/useWorkbenchRail';
 import type { ComponentRegistryRow } from '@/views/databus/component/model/registry';
 import type { CmpProperty } from '@/api/databus/el/types';
 import type { DatabusMarketItemVo } from '@/api/databus/market/types';
@@ -635,22 +638,8 @@ function tabColor(kind: WorkspaceTabKind): string {
 /** 面板根节点：滚轮监听挂这里（tab 条会随 tab 数增减挂载/卸载，根节点常驻） */
 const activeTabKind = computed(() => props.tabs.find((tab) => tab.key === props.activeKey)?.kind);
 
-// 内嵌画布左检查器占宽（由激活的 ChainCanvasPane 上报）：
-// tab 条按它让出左缘，检查器上顶到卡片顶缘后不会盖住 tab 条；
-// 展开时右侧画布卡片与检查器卡片之间留 8px 灰色间隙
-const canvasRailWidth = ref(0);
-const panelStyle = computed(() => ({
-  '--ws-canvas-rail-w': `${canvasRailWidth.value}px`,
-  '--ws-canvas-rail-gap': canvasRailWidth.value > 0 ? '8px' : '0px',
-}));
-provide(WORKBENCH_CANVAS_RAIL_KEY, canvasRailWidth);
-watch(
-  activeTabKind,
-  (kind) => {
-    if (kind !== 'canvas') canvasRailWidth.value = 0;
-  },
-  { immediate: true }
-);
+/* 内嵌画布左检查器占宽（--ws-canvas-rail-w / gap）由工作区宿主注入到 .wsp 共用，
+   tab 条与底部终端都按它让出左缘（见 workspace/index.vue） */
 
 const panelRef = ref<HTMLElement>();
 /** tab 滚动容器（.ws-panel__tabs）：滚轮横滚与激活入视的基准 */
@@ -949,6 +938,9 @@ onBeforeUnmount(() => {
   /* 中栏面板底色＝白（--el-bg-color），tab 条与内容区都吃这一层。
      不要换成 --db-bg（#f2f2f7）：会从白变淡灰，2026-11-01 用户反馈「颜色不正」（decisions.md §十六） */
   background: var(--el-bg-color, #fff);
+  /* 底部让出灰色托底（终端浮岛）：白卡底角收圆，与其余白卡同语言 */
+  border-bottom-left-radius: var(--db-r-card);
+  border-bottom-right-radius: var(--db-r-card);
 }
 
 /* 激活的是画布 tab：中栏改为灰色工作底，左侧检查器与右侧画布各自成为独立白卡（与资源树抽屉同语言） */
@@ -957,17 +949,18 @@ onBeforeUnmount(() => {
   background: var(--db-bg-sunken, #f4f4f5);
 }
 
-/* 右侧白卡：包住 tab 条 + 画布；左缘让出检查器宽度和 8px 间隙 */
+/* 右侧白卡顶段：只铺 tab 条所在的一行，左缘让出检查器宽度和 8px 间隙；
+   画布本体白底与底部圆角由 ChainCanvasPane 画布列承担，终端进画布右列后下方露出中栏灰底 */
 .ws-panel.is-canvas-pane::before {
   content: '';
   position: absolute;
   top: 0;
   right: 0;
-  bottom: 0;
   left: calc(var(--ws-canvas-rail-w, 0px) + var(--ws-canvas-rail-gap, 0px));
+  height: calc(var(--ws-panel-strip-h, 38px) + 1px);
   z-index: 0;
   background: var(--el-bg-color, #fff);
-  border-radius: var(--db-r-card);
+  border-radius: var(--db-r-card) var(--db-r-card) 0 0;
   pointer-events: none;
 }
 

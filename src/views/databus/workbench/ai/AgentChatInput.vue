@@ -1,35 +1,38 @@
 <template>
   <div class="agent-chat__input-body">
-    <div class="agent-chat__composer">
-    <!-- 文件附件：图片 / 文档 / 粘贴文本在输入框上方铺成文件卡条，与正文分开 -->
-    <div v-if="mediaContexts.length" class="agent-chat__files">
-      <AgentFileCard
-        v-for="c in mediaContexts"
-        :key="c.id"
-        :item="c"
-        removable
-        @open="(anchor) => emit('file-open', c, anchor)"
-        @preview="emit('file-preview', c)"
-        @retry="emit('file-retry', c)"
-        @remove="emit('file-remove', c)"
-      />
-    </div>
-    <!-- 卡片与文字同处一条行内流：卡片能挨着文字落行，不再各占一行 -->
-    <AgentComposer
+    <DbComposer
       ref="inputRef"
       :text="text"
-      :chips="chips"
+      :cards="cards"
       :placeholder="placeholder"
+      :allow-files="showAttach"
+      :paste-fold="pasteFold"
+      :keymap="keymap"
+      :submit-disabled="sendDisabled || running"
+      aria-label="输入消息"
       @update:text="emit('update:text', $event)"
-      @send="emit('send')"
-      @chip-open="emit('chip-open', $event)"
-      @chip-remove="emit('chip-remove', $event)"
+      @submit="emit('send')"
+      @card-open="emit('chip-open', $event)"
+      @card-remove="emit('chip-remove', $event)"
       @files="emit('files', $event)"
       @paste-text="emit('paste-text', $event)"
-    />
-    <div class="agent-chat__toolbar">
-      <!-- 左：附件入口与上传态；右：发送 / 停止。两组分坐两端，避免误点 -->
-      <div class="agent-chat__toolbar-side">
+    >
+      <!-- 文件附件：图片 / 文档 / 粘贴文本在输入框上方铺成文件卡条，与正文分开 -->
+      <template #card="{ card }">
+        <AgentFileCard
+          v-for="item in mediaFor(card.key)"
+          :key="item.id"
+          :item="item"
+          removable
+          @open="(anchor) => emit('file-open', item, anchor)"
+          @preview="emit('file-preview', item)"
+          @retry="emit('file-retry', item)"
+          @remove="emit('file-remove', item)"
+        />
+      </template>
+
+      <template #toolbar-start>
+        <!-- 左：附件入口与上传态；右：发送 / 停止。两组分坐两端，避免误点 -->
         <button
           v-if="showAttach && !running"
           type="button"
@@ -40,28 +43,35 @@
           <SvgIcon icon-class="lucide:plus" />
         </button>
         <span v-if="uploading > 0" class="agent-chat__uploading">上传中…</span>
-      </div>
-      <div class="agent-chat__toolbar-side">
-        <button v-if="running" type="button" class="agent-chat__send" @click="emit('stop')">
+      </template>
+
+      <template #toolbar-end>
+        <button
+          v-if="running"
+          type="button"
+          class="db-composer__send"
+          @click="emit('stop')"
+        >
           <SvgIcon
             v-if="awaitingFirstToken"
             icon-class="lucide:loader-circle"
-            class="agent-chat__spin"
+            class="db-composer__spin"
           />
           <SvgIcon v-else icon-class="lucide:square" class="agent-chat__stop-icon" />
         </button>
         <button
           v-else
           type="button"
-          class="agent-chat__send"
+          class="db-composer__send"
           :disabled="sendDisabled"
           :title="sendHint || undefined"
           @click="emit('send')"
         >
           <SvgIcon icon-class="lucide:send-filled" />
         </button>
-      </div>
-    </div>
+      </template>
+    </DbComposer>
+
     <!-- 系统文件选择器：粘贴/拖拽之外的另一条入口，两者共用同一套上传逻辑 -->
     <input
       v-if="showAttach"
@@ -72,7 +82,7 @@
       :accept="attachmentAccept"
       @change="onFileInputChange"
     />
-  </div>
+
     <!-- 配置卡：会话级设置排一行，叠在输入卡背后，只露出底部一条 -->
     <div v-if="showDock && $slots.dock" class="agent-chat__dock" :class="{ 'is-running': running }">
       <slot name="dock" />
@@ -85,19 +95,32 @@
  * 会话输入区：输入卡 + 附件入口 + 发送/停止 + 可选配置卡。
  *
  * 普通会话开启附件与配置卡；执行记录只读会话关掉附件与配置卡，其余交互保持一致。
- * 输入卡本体复用 AgentComposer，文件卡复用 AgentFileCard。
+ * 输入卡本体复用通用 DbComposer：非媒体上下文映射为行内 token，
+ * 图片/文档等媒体上下文映射为 block 卡片，由 AgentFileCard 渲染。
  */
-import { ref } from 'vue';
-import type { AgentContextItem } from './contextTypes';
-import AgentComposer, { type ComposerChip } from './AgentComposer.vue';
+import { computed, ref } from 'vue';
+import DbComposer from '@/views/databus/components/composer/DbComposer.vue';
+import type {
+  ComposerCard,
+  ComposerCardStatus,
+  ComposerKeymap,
+  ComposerPasteFold
+} from '@/views/databus/components/composer/composerTypes';
 import AgentFileCard from './AgentFileCard.vue';
+import {
+  isMediaContext,
+  isResourceContext,
+  PASTE_FOLD_MAX_CHARS,
+  PASTE_FOLD_MAX_LINES,
+  type AgentContextItem
+} from './contextTypes';
 
 defineOptions({ name: 'AgentChatInput' });
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     text: string;
-    chips?: ComposerChip[];
+    contexts?: AgentContextItem[];
     placeholder?: string;
     running?: boolean;
     sendDisabled?: boolean;
@@ -106,15 +129,13 @@ withDefaults(
     awaitingFirstToken?: boolean;
     showAttach?: boolean;
     attachmentAccept?: string;
-    mediaContexts?: AgentContextItem[];
     showDock?: boolean;
   }>(),
   {
-    chips: () => [],
+    contexts: () => [],
     placeholder: '',
     uploading: 0,
     attachmentAccept: '',
-    mediaContexts: () => [],
     showAttach: false,
     showDock: false
   }
@@ -134,8 +155,71 @@ const emit = defineEmits<{
   (e: 'file-remove', item: AgentContextItem): void;
 }>();
 
-const inputRef = ref<InstanceType<typeof AgentComposer>>();
+const inputRef = ref<InstanceType<typeof DbComposer>>();
 const fileInputRef = ref<HTMLInputElement>();
+
+const pasteFold: ComposerPasteFold = {
+  maxChars: PASTE_FOLD_MAX_CHARS,
+  maxLines: PASTE_FOLD_MAX_LINES
+};
+
+/** AI 会话保留 Enter 与 Ctrl/Cmd+Enter 发送；Shift/Alt+Enter 仍换行 */
+const keymap: ComposerKeymap = { submit: ['Enter', 'Mod+Enter'] };
+
+/** 图片 / 文档 / 粘贴文本在输入框上方做成文件卡，其余上下文（链路、组件、日志摘录等）是行内卡 */
+const mediaContexts = computed(() => props.contexts.filter(isMediaContext));
+
+/** 附件解析状态归一为内核卡片状态；图片与粘贴文本无状态即视为就绪 */
+function attachmentStatusOf(item: AgentContextItem): ComposerCardStatus {
+  if (item.media?.status === 'PARSING') {
+    return 'parsing';
+  }
+  if (item.media?.status === 'FAILED') {
+    return 'failed';
+  }
+  return 'ready';
+}
+
+/** 行内卡序号只按非媒体上下文计算，附件卡不占序号 */
+const cards = computed<ComposerCard[]>(() => {
+  const list: ComposerCard[] = [];
+  props.contexts
+    .filter((c) => !isMediaContext(c))
+    .forEach((c, ci) => {
+      list.push({
+        key: `ctx:${c.id}`,
+        kind: isResourceContext(c) ? 'resource' : 'context',
+        placement: 'inline',
+        title: `${ci + 1}. ${c.title}`,
+        note: c.note || undefined,
+        removable: true,
+        openable: true
+      });
+    });
+  mediaContexts.value.forEach((c) => {
+    const status = attachmentStatusOf(c);
+    list.push({
+      key: `ctx:${c.id}`,
+      kind: 'attachment',
+      placement: 'block',
+      title: c.title,
+      removable: true,
+      status,
+      retryable: status === 'failed' && !!c.media?.attachmentId
+    });
+  });
+  return list;
+});
+
+const mediaByKey = computed(
+  () => new Map<string, AgentContextItem>(mediaContexts.value.map((c) => [`ctx:${c.id}`, c]))
+);
+
+/** 供 block 卡片插槽按 card.key 取回上下文（找不到时返回空数组，不渲染） */
+function mediaFor(key: string): AgentContextItem[] {
+  const item = mediaByKey.value.get(key);
+  return item ? [item] : [];
+}
 
 function focus(): void {
   inputRef.value?.focus();
@@ -158,64 +242,6 @@ defineExpose({ focus });
 </script>
 
 <style scoped lang="scss">
-/* 输入坞上层卡：白玻璃面压住下方的配置卡；聚焦只加强投影，不换底色 */
-.agent-chat__composer {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  /* 上层卡高度：终端默认取两层总高（--db-bottom-stack-h），运行时两侧一起减掉露头那层；正文超出时输入卡再向下长高 */
-  min-height: var(--db-bottom-pane-h, 150px);
-  padding: 12px 12px 8px;
-  border-radius: var(--db-r-card, 14px);
-  /* 轮廓走真实 1px 描边，白色高光叠在描边内侧——两层分居内外，玻璃切割感才不会被白边吃掉 */
-  border: 1px solid var(--db-rule-strong, rgba(60, 60, 67, 0.24));
-  /* 与审批浮层同一套玻璃：半透明底 + 背景毛玻璃，靠 blur 和会话栏拉开层次 */
-  background: var(--db-glass-bg-raised);
-  backdrop-filter: var(--db-glass-filter-lg);
-  -webkit-backdrop-filter: var(--db-glass-filter-lg);
-  box-shadow:
-    var(--db-glass-edge),
-    var(--db-glass-elev);
-  transition: box-shadow 0.15s;
-
-  /* 聚焦只加强投影，玻璃面与描边不变——底下那张灰卡才是「下一层」 */
-  &:focus-within {
-    box-shadow:
-      var(--db-glass-edge),
-      var(--db-glass-elev-focus);
-  }
-}
-
-/* 文件卡条：输入区与气泡共用，空间不够就往下折 */
-.agent-chat__files {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* 输入区文件卡与下方编辑区留一档间距 */
-.agent-chat__files:not(.is-bubble) {
-  margin-bottom: 8px;
-}
-
-/* 输入卡底行：配置项都在下方配置卡里，这里只留附件（左）与发送/停止（右） */
-.agent-chat__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-/* 左右分组：组内紧凑，组间由 space-between 拉开 */
-.agent-chat__toolbar-side {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
 /* 附件入口：与发送钮同高的低调按钮，hover 才显底色 */
 .agent-chat__attach {
   display: inline-flex;
@@ -294,53 +320,6 @@ defineExpose({ focus });
 /* 下拉触发器按内容取宽，不参与拉伸，避免文字被挤成 0 宽（槽内容由宿主给 scope，需 :deep 穿透） */
 .agent-chat__dock > :deep(.el-dropdown) {
   flex: none;
-}
-
-/* 发送/停止：同尺寸同色，只换图标（↑ / ■ / 转圈），状态靠形状区分 */
-.agent-chat__send {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: none;
-  border-radius: var(--db-r-control, 10px);
-  /* Trae 实测：绿底 + 纯黑图标；不可发送时整体降透明度做「弱化」，不换另一种灰底 */
-  background: var(--db-send, #0fdc78);
-  color: var(--db-send-ink, #171717);
-  font-size: 17px;
-  cursor: pointer;
-  transition:
-    background-color 0.15s,
-    opacity 0.15s,
-    transform 0.1s;
-
-  &:hover:not(:disabled) {
-    background: var(--db-send-hover, #0dc26a);
-  }
-
-  &:active:not(:disabled) {
-    transform: scale(0.94);
-  }
-
-  &:disabled {
-    opacity: 0.32;
-    cursor: not-allowed;
-  }
-}
-
-/* 等待首字：圆环持续旋转，避免点完没反应像卡住 */
-.agent-chat__spin {
-  font-size: 16px;
-  animation: agent-chat-spin 0.8s linear infinite;
-}
-
-@keyframes agent-chat-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 /* 停止图标：方形用 fill 变实心，与发送的纸飞机同一套面性语言 */

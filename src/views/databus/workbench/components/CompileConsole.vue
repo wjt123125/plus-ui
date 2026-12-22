@@ -99,7 +99,7 @@ function onReveal(entry: CompileLogEntry, d: ScriptDiagnostic) {
   overflow: hidden;
 
   /* 容器内嵌（工作区终端双小 tab）：褪去独立卡片样式，填满容器正文区。
-     背景必须一起透明，否则会覆掉终端灰卡、露出直角白块 */
+     背景必须一起透明，否则会覆掉终端白卡、露出直角白块 */
   &.is-bare {
     flex: 1;
     height: 100%;

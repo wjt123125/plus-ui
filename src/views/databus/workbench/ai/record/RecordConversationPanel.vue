@@ -56,8 +56,7 @@
           :running="running"
           :send-disabled="!canSend"
           :awaiting-first-token="awaitingFirstToken"
-          :chips="composerChips"
-          :media-contexts="mediaContexts"
+          :contexts="contexts"
           @send="handleSend"
           @stop="handleStop"
           @chip-open="onChipOpen"
@@ -98,9 +97,8 @@ import AgentConversationStream from '../AgentConversationStream.vue';
 import AgentMessageRow from '../AgentMessageRow.vue';
 import AgentChatInput from '../AgentChatInput.vue';
 import ContextDetailDialog from '../ContextDetailDialog.vue';
-import type { ComposerChip } from '../AgentComposer.vue';
 import { refMeta } from '../agentRefTypes';
-import { isMediaContext, isResourceContext, type AgentContextItem } from '../contextTypes';
+import { isResourceContext, type AgentContextItem } from '../contextTypes';
 import { useAgentContext } from '../useAgentContext';
 import { agentRefOf, type AgentRefItem } from '../useAgentRefs';
 import type { MessageActionDeps } from '../messageActions';
@@ -155,12 +153,6 @@ const messageDeps: MessageActionDeps = {
 const { contexts, removeContext, clearContexts } = useAgentContext();
 /** 只带上下文、不写正文也能发（纯附件追问） */
 const canSend = computed(() => (!!text.value.trim() || contexts.value.length > 0) && !running.value);
-const mediaContexts = computed(() => contexts.value.filter(isMediaContext));
-const composerChips = computed<ComposerChip[]>(() =>
-  contexts.value
-    .filter((c) => !isMediaContext(c))
-    .map((c, ci) => ({ key: `ctx:${c.id}`, label: `${ci + 1}. ${c.title}`, note: c.note || undefined }))
-);
 
 /** 点输入区的上下文 chip：与 AI 会话一致，就地冒详情浮层 */
 function onChipOpen({ key, anchor }: { key: string; anchor: HTMLElement }) {

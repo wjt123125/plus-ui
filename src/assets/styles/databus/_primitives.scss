@@ -652,9 +652,11 @@
 .db-app input:focus-visible,
 .db-app textarea:focus-visible,
 .db-app [contenteditable='true']:focus-visible,
+.db-app [contenteditable='plaintext-only']:focus-visible,
 .db-scope input:focus-visible,
 .db-scope textarea:focus-visible,
-.db-scope [contenteditable='true']:focus-visible {
+.db-scope [contenteditable='true']:focus-visible,
+.db-scope [contenteditable='plaintext-only']:focus-visible {
   outline: none;
 }
 

@@ -60,14 +60,13 @@
         <AgentChatInput
           ref="inputRef"
           v-model:text="draft"
-          :chips="composerChips"
+          :contexts="contexts"
           :placeholder="inputPlaceholder"
           :running="running"
           :send-disabled="sendDisabled"
           :send-hint="attachmentHint"
           :uploading="uploading"
           :awaiting-first-token="awaitingFirstToken"
-          :media-contexts="mediaContexts"
           :attachment-accept="attachmentAccept"
           show-attach
           show-dock
@@ -238,7 +237,6 @@ import type { MessageActionDeps } from './messageActions';
 import { useAgentChat, type AgentChatMessage } from './useAgentChat';
 import { nextContextId, useAgentContext } from './useAgentContext';
 import { agentRefOf, type AgentRefItem } from './useAgentRefs';
-import type { ComposerChip } from './AgentComposer.vue';
 import { refMeta } from './agentRefTypes';
 import { formatFileSize } from '@/views/databus/components/file-meta';
 import {
@@ -329,20 +327,9 @@ const floatingCard = computed(() => {
 
 /**
  * 输入区暂存分流：图片 / 文档 / 粘贴文本在输入框上方做成文件卡，
- * 其余上下文（链路、组件、日志摘录等）仍是行内 chip。
+ * 其余上下文（链路、组件、日志摘录等）仍是行内卡；具体映射由 AgentChatInput 统一处理。
  */
 const mediaContexts = computed(() => contexts.value.filter(isMediaContext));
-const textContexts = computed(() => contexts.value.filter((c) => !isMediaContext(c)));
-
-/** 行内上下文卡：序号 + 标题 + 可选评论，顺序即加入顺序；文件卡不占序号 */
-const composerChips = computed<ComposerChip[]>(() =>
-  textContexts.value.map((c, ci) => ({
-    key: `ctx:${c.id}`,
-    label: `${ci + 1}. ${c.title}`,
-    // 标题和评论分开传：卡片整体仍是一个长度上限，但会优先保证评论露出开头
-    note: c.note || undefined
-  }))
-);
 
 /** 卡片删除：key 回查上下文暂存区 */
 function onChipRemove(key: string) {
@@ -581,7 +568,7 @@ async function onAttachmentRetry(item: AgentContextItem) {
 
 /**
  * 长粘贴 → 独立上下文卡：正文留在 payload，输入框只显示一行摘要。
- * 阈值判定在 AgentComposer 侧完成，这里只管建档。
+ * 阈值判定在 DbComposer 侧完成，这里只管建档。
  */
 function onPasteText(text: string) {
   if (!text.trim()) {

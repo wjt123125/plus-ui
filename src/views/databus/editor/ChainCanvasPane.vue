@@ -7,6 +7,7 @@
       'is-inspector-resizing': inspectorResizing,
       'is-props-collapsed': propsCollapsed,
       'is-embedded': host === 'workbench',
+      'has-terminal': showTerminalSlot,
       'is-readonly': isReadonly,
       'is-preview': isPreview
     }"
@@ -76,6 +77,11 @@
           <el-icon><Expand /></el-icon>
         </button>
       </div>
+      <!-- 工作台内嵌宿主右列底部：宿主注入的终端与画布纵向叠放，检查器左列贯穿全高；
+           仅激活实例挂载（多画布 tab 保活时同一时刻只渲染一个终端） -->
+      <div v-if="showTerminalSlot" class="databus-editor__terminal">
+        <slot name="bottom" />
+      </div>
       <!-- 全屏编辑器宿主右列：组件库（工作台里物料区已雪藏，组件来源改为右侧资源树拖拽） -->
       <div
         v-if="host === 'editor' && !isReadonly"
@@ -109,6 +115,7 @@
       :json-el="debugJsonEl"
       :variables="variables"
       @executed="handleDebugExecuted"
+      @locate="handleDebugLocate"
     />
 
     <!-- 试运行：执行结果（banner/步骤表/上下文快照在组件内，步骤标题推断由 composable 注入）。
@@ -152,7 +159,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, useSlots, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { useVueFlow, type Node, type Edge } from '@vue-flow/core';
 import { Expand } from '@element-plus/icons-vue';
@@ -235,6 +242,10 @@ const props = withDefaults(
 
 /** 草稿预览链路：单节点、无物料区、不落库 */
 const isPreview = computed(() => props.previewDraftId != null);
+
+const slots = useSlots();
+/** 画布右列底部终端槽：仅工作台内嵌且激活的画布实例渲染（非激活实例保活但不挂终端） */
+const showTerminalSlot = computed(() => props.host === 'workbench' && props.active && !!slots.bottom);
 
 const emit = defineEmits<{
   'dirty-change': [dirty: boolean];
@@ -405,14 +416,11 @@ const selectedEdge = computed<Edge | null>(() => {
 });
 
 /**
- * 画布选中/点空白：点空白只取消选中，不自动展开检查器、不把检查器切到链路数据
- * （避免误点画布就把用户正在看的属性区弹开/顶掉）；选中节点或连线才展开检查器。
+ * 画布选中/点空白：只更新选中态，不自动展开或收起检查器，
+ * 数据区只由用户手动点击展开/收起图标控制。
  */
 function onCanvasSelect(id: string | null) {
   ctrl.select(id);
-  if (id) {
-    setInspectorCollapsed(false);
-  }
 }
 
 /** CmpProps 改参：重投影 + 入栈 + EL 预览刷新 */
@@ -500,15 +508,6 @@ const drawerPort: DrawerPort = {
     locate: (id) => ctrl.revealNode(id)
   }
 };
-
-// 其他入口引起的选中（如拖入新节点自动选中）同样自动展开检查器
-watch(
-  [drawerPort.selectedNode, drawerPort.selectedEdge],
-  ([node, edge]) => {
-    if (node || edge) setInspectorCollapsed(false);
-  },
-  { flush: 'post' }
-);
 
 if (props.host === 'workbench') {
   // 切 tab 时激活实例补一次视口自适应，切走停 EL 后台刷新省请求。
@@ -610,7 +609,7 @@ const isReadonly = computed(
   () => props.readonly === true || (chainOwner.value != null && chainOwner.value !== useUserStore().userId)
 );
 
-// 工作台内嵌：把左检查器当前占宽上报给 WorkPanel，让 tab 条左缘让位；
+// 工作台内嵌：把左检查器当前占宽上报给工作区宿主，让 tab 条与底部终端左缘让位；
 // 检查器才能上顶到中栏卡片顶缘，与右侧资源树头/高度对齐（收起或预览/只读时为 0）
 const workbenchRailWidth = inject(WORKBENCH_CANVAS_RAIL_KEY, null);
 watchEffect(() => {
@@ -779,8 +778,14 @@ const debugRequestJson = ref('');
  * 图标与按钮不变，仅提示文案随选中状态变化。
  */
 async function handleRunClick() {
+  // 调试冒泡打开时再点一次运行浮钮即收起（试运行冒泡由 openPreview 自行切换）
+  if (debugVisible.value) {
+    debugVisible.value = false;
+    return;
+  }
   const selected = getNodes.value.filter((n) => n.selected);
   if (selected.length === 0) {
+    debugVisible.value = false;
     openPreview();
     return;
   }
@@ -800,7 +805,7 @@ async function handleRunClick() {
 }
 
 /**
- * 打开局部调试对话框：要求链路已发布且当前执行记录档位为 FULL，上游输入从 FULL 历史记录读取。
+ * 打开局部调试冒泡：要求链路已发布且当前执行记录档位为 FULL，上游输入从 FULL 历史记录读取。
  */
 function openDebugRun(nodes: DebugSelectedNode[]) {
   if (isPreview.value || isReadonly.value) {
@@ -832,6 +837,7 @@ function openDebugRun(nodes: DebugSelectedNode[]) {
   debugTags.value = nodes.map((n) => n.tag);
   debugSelectedNodes.value = nodes;
   debugJsonEl.value = flattened.tree;
+  previewVisible.value = false;
   debugVisible.value = true;
 }
 
@@ -860,6 +866,16 @@ function reopenDebug() {
   debugResultVisible.value = false;
   if (debugTags.value.length > 0) {
     debugVisible.value = true;
+  }
+}
+
+/** 调试冒泡里点节点「查看」：按数据空间名找到画布节点并居中，保留当前框选中的节点状态 */
+function handleDebugLocate(tag: string) {
+  const node = getNodes.value.find(
+    (n) => (n.data as CmpNodeData | undefined)?.cmpId === tag
+  );
+  if (node) {
+    ctrl.focusNode(node.id);
   }
 }
 
@@ -1089,8 +1105,13 @@ onMounted(() => {
 .databus-editor.is-embedded {
   height: 100%;
   grid-template-columns: var(--inspector-w) minmax(0, 1fr);
-  /* 底由 WorkPanel 的灰色工作底 + 右侧白卡提供，检查器/画布不再自铺整面白底 */
+  /* 底由 WorkPanel 的灰色工作底提供：检查器与画布各自是白卡，不再自铺整面白底 */
   background-color: transparent;
+}
+
+/* 工作台画布右列底部挂了终端：右列纵向两行（画布吃剩余高度，终端按卡片高度占第二行） */
+.databus-editor.is-embedded.has-terminal {
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
 /* 草稿预览链路：单节点不落库，检查器与组件库都不渲染，网格收成单列画布 */
@@ -1138,10 +1159,12 @@ onMounted(() => {
   display: contents;
 }
 
-/* 左列：检查器（顶部「组件 | 链路」切换；选中项看组件配置，链路数据主动点开；替代原物料区） */
+/* 左列：检查器（顶部「组件 | 链路」切换；选中项看组件配置，链路数据主动点开；替代原物料区）。
+   纵跨全部行：画布右列下方挂终端时，检查器仍以单张白卡贯穿中栏全高 */
 .databus-editor__inspector {
   position: relative;
   grid-column: 1;
+  grid-row: 1 / -1;
   min-width: 0;
   min-height: 0;
   /* 卡片外观由内部 EditorDrawer 承担（同圆角/白底/裁剪）；外层放开裁剪让拖拽针落进灰色间隙 */
@@ -1186,10 +1209,32 @@ onMounted(() => {
   z-index: 2;
 }
 
-/* 内嵌画布卡片的底部圆角由画布列承担（顶部圆角由 WorkPanel 右侧白卡提供） */
+/* 内嵌画布白卡：左缘让出检查器与灰色间隙（顶部圆角由 WorkPanel tab 条背后的白底提供），
+   底部圆角由画布列自己承担——终端在下方时灰色工作底从圆角外露出来 */
 .databus-editor.is-embedded .databus-editor__canvas-wrap {
+  margin-left: var(--ws-canvas-rail-gap, 0px);
   overflow: hidden;
+  background: var(--el-bg-color, #fff);
   border-radius: 0 0 var(--db-r-card) var(--db-r-card);
+}
+
+/* 工作台内嵌宿主画布右列底部终端槽：与画布同列、在画布下方纵向占第二行；
+   左缘与画布列同样让出检查器间隙，终端卡片横向不内缩——左右缘与上方画布白卡严格对齐 */
+.databus-editor__terminal {
+  grid-column: 2;
+  grid-row: 2;
+  margin-left: var(--ws-canvas-rail-gap, 0px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  /* 终端卡片横向间距归零、只留上下 8px：左右缘与上方画布白卡严格对齐 */
+  --ws-term-margin: 8px 0;
+}
+
+/* 预览/只读态网格收成单列：终端槽跟随画布落到第一列 */
+.databus-editor.is-preview .databus-editor__terminal,
+.databus-editor.is-readonly .databus-editor__terminal {
+  grid-column: 1;
 }
 
 .databus-editor__inspector-inner {
@@ -1200,6 +1245,7 @@ onMounted(() => {
 .databus-editor__canvas-wrap {
   position: relative;
   grid-column: 2;
+  grid-row: 1;
   min-width: 0;
   min-height: 0;
 }
