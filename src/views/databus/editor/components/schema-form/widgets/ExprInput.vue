@@ -100,8 +100,8 @@
                     @dragstart="onDragStart($event, refToken('input', [], f.name))"
                     @click="insertToken(refToken('input', [], f.name))"
                   >
-                    <span class="expr-panel__item-name">{{ f.name }}</span>
-                    <span v-if="f.type" class="expr-panel__item-meta">{{ f.type }}</span>
+                    <span class="expr-panel__item-name">{{ fieldLabel(f) }}</span>
+                    <span class="expr-panel__item-meta">{{ fieldMeta(f) }}</span>
                     <span class="expr-panel__item-add">+</span>
                   </button>
                 </div>
@@ -136,8 +136,8 @@
                       @dragstart="onDragStart($event, refToken('nodes', [n.tag], f.name))"
                       @click="insertToken(refToken('nodes', [n.tag], f.name))"
                     >
-                      <span class="expr-panel__item-name">{{ f.name }}</span>
-                      <span v-if="f.type" class="expr-panel__item-meta">{{ f.type }}</span>
+                      <span class="expr-panel__item-name">{{ fieldLabel(f) }}</span>
+                      <span class="expr-panel__item-meta">{{ fieldMeta(f) }}</span>
                       <span class="expr-panel__item-add">+</span>
                     </button>
                   </div>
@@ -191,6 +191,8 @@
 import { computed, nextTick, ref } from 'vue';
 import { ElButton, ElInput, ElPopover } from 'element-plus';
 import {
+  fieldLabel,
+  fieldMeta,
   parseReferenceChips,
   hasRawPath,
   useDataSources,

@@ -92,7 +92,7 @@ const filteredFields = computed(() => {
   const items: { label: string; description: string; token: string }[] = [];
   for (const node of dataSources.value.nodes) {
     for (const field of node.outputs) {
-      const label = `${node.tag}.${field.name}`;
+      const label = field.description ? `${node.tag}.${field.name} · ${field.description}` : `${node.tag}.${field.name}`;
       if (kw && !label.toLowerCase().includes(kw)) continue;
       items.push({
         label,

@@ -90,10 +90,9 @@
               <div v-if="outputs.length" class="detail-outputs">
                 <div v-for="out in outputs" :key="out.name" class="detail-output">
                   <div class="detail-output-head">
-                    <span class="detail-output-name">{{ out.name }}</span>
-                    <span class="detail-output-type">{{ out.type }}</span>
+                    <span class="detail-output-name">{{ out.description || out.name }}</span>
+                    <span class="detail-output-type">{{ out.name }} · {{ out.type }}</span>
                   </div>
-                  <p v-if="out.description" class="detail-output-desc">{{ out.description }}</p>
                 </div>
               </div>
               <el-empty
@@ -579,13 +578,6 @@ async function copyCode() {
   font-family: 'JetBrains Mono', Consolas, monospace;
   font-size: 11px;
   color: var(--el-text-color-secondary, #909399);
-}
-
-.detail-output-desc {
-  margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--el-text-color-regular, #606266);
 }
 
 .schema-collapse {

@@ -147,7 +147,7 @@ const STRUCTURE_DEFS: CmpDef[] = [
     type: 'FOR',
     label: 'For循环(FOR)',
     short: '计数循环',
-    desc: '按次数循环：FOR(计数器).DO(循环体)，体内用 $.nodes.<循环标识>.序号 取当前轮下标（0 基）',
+    desc: '按次数循环：FOR(计数器).DO(循环体)，体内用 $.nodes.<循环标识>.index 取当前轮下标（0 基）',
     color: '#67c23a',
     icon: 'ph:list-numbers',
     operator: true,

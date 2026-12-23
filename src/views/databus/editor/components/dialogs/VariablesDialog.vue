@@ -10,7 +10,7 @@
     <div class="variables-dialog">
       <p class="variables-dialog__tip">
         变量清单是声明式映射：读 <code v-pre>{{ $.vars.变量名 }}</code> 时系统按来源解析。链路入参由调用方传入；
-        绑定节点产出选上游节点的一个产出字段；计算得出绑定「计算变量」组件的「结果」产出。
+        绑定节点产出选上游节点的一个产出字段；计算得出绑定「计算变量」组件的 result 产出。
       </p>
 
       <el-table :data="rows" size="small" border max-height="420">

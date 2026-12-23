@@ -78,8 +78,8 @@
               @click="copy(nodeRef(n.tag, f.name))"
             >
               <span class="dp-row__line">
-                <span class="dp-row__name">{{ f.name }}</span>
-                <span class="dp-row__meta">{{ f.type || 'object' }}</span>
+                <span class="dp-row__name">{{ fieldLabel(f) }}</span>
+                <span class="dp-row__meta">{{ fieldMeta(f, 'object') }}</span>
                 <el-icon class="dp-row__copy"><CopyDocument /></el-icon>
               </span>
             </button>
@@ -114,8 +114,8 @@
               @click="copy(inputRef(f.name))"
             >
               <span class="dp-row__line">
-                <span class="dp-row__name">{{ f.name }}</span>
-                <span class="dp-row__meta">{{ f.type || 'object' }}</span>
+                <span class="dp-row__name">{{ fieldLabel(f) }}</span>
+                <span class="dp-row__meta">{{ fieldMeta(f, 'object') }}</span>
                 <el-icon class="dp-row__copy"><CopyDocument /></el-icon>
               </span>
             </button>
@@ -142,6 +142,8 @@ import { useElTreeModelInject, type ElNode } from '../../composables/useElTreeMo
 import { analyzeSugar } from '../../composables/inputSugar';
 import { getDef } from '../../cmp-defs';
 import {
+  fieldLabel,
+  fieldMeta,
   useChainVariables,
   type DataSourceField
 } from '../schema-form/widgets/dataSources';

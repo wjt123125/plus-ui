@@ -15,6 +15,20 @@ export interface DataSourceField {
   description?: string;
 }
 
+/** 产出字段展示名：界面优先展示中文说明，没有说明再退回英文 key（存储里始终用英文 key） */
+export function fieldLabel(field: DataSourceField): string {
+  return field.description || field.name;
+}
+
+/** 产出字段辅助信息：有说明时列出英文 key 与类型；无说明只显示类型 */
+export function fieldMeta(field: DataSourceField, fallbackType = ''): string {
+  const type = field.type || fallbackType;
+  if (field.description) {
+    return type ? `${field.name} · ${type}` : field.name;
+  }
+  return type;
+}
+
 /** 可用上游节点 */
 export interface DataSourceNode {
   tag: string;

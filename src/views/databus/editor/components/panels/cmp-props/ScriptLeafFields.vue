@@ -52,7 +52,7 @@
         v-model="script"
         type="textarea"
         :rows="10"
-        placeholder="def v = databusContext.read('$.vars.订单号'); databusContext.output('script1', '结果', v)"
+        placeholder="def v = databusContext.read('$.vars.订单号'); databusContext.output('script1', 'result', v)"
         @change="onFieldChange"
       />
     </el-form-item>
