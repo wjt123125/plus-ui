@@ -2,7 +2,7 @@
   编辑器身份卡（IDE 化去顶栏后，仅全屏 editor 宿主渲染）：
   返回 + 当前链路名 + 未保存脏点。画布内浮层，不占网格行。
   workbench 宿主不渲染——链路身份由中栏 tab（标题 + 脏点）承载。
-  物料区折叠时右移 38px，与左上角 palette-expand 浮动钮并排不重叠。
+  检查器停靠列收起时右移 38px，与左上角展开钮并排不重叠。
 -->
 <template>
   <div class="editor-identity" :class="{ 'is-shifted': collapsed }">
@@ -27,7 +27,7 @@ defineProps<{
   chainName: string;
   /** 未保存改动（tab 脏点同源信号） */
   dirty: boolean;
-  /** 物料区折叠：为左上角展开钮让位 */
+  /** 检查器停靠列收起：为左上角展开钮让位 */
   collapsed: boolean;
 }>();
 
@@ -53,7 +53,7 @@ const emit = defineEmits<{ back: [] }>();
   transition: left 0.2s ease;
 }
 
-/* 物料区折叠：展开钮占 left:12/宽 26/间隔 8，身份卡原位右移并排 */
+/* 检查器收起：展开钮占 left:12/宽 26/间隔 8，身份卡原位右移并排 */
 .editor-identity.is-shifted {
   left: 46px;
 }

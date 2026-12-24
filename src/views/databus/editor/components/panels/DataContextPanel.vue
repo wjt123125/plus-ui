@@ -141,6 +141,7 @@ import { ArrowDown, ArrowRight, CopyDocument, InfoFilled } from '@element-plus/i
 import { useElTreeModelInject, type ElNode } from '../../composables/useElTreeModel';
 import { analyzeSugar } from '../../composables/inputSugar';
 import { getDef } from '../../cmp-defs';
+import { DATABUS_CHAIN_DEF_TYPE } from '@/constants/databus-chain';
 import {
   fieldLabel,
   fieldMeta,
@@ -199,6 +200,21 @@ function inputRef(field: string): string {
 }
 
 function outputsOfElNode(node: ElNode): DataSourceField[] {
+  if (node.type === DATABUS_CHAIN_DEF_TYPE) {
+    try {
+      const cfg = node.data ? (JSON.parse(node.data) as { outputs?: unknown }) : null;
+      const outs = Array.isArray(cfg?.outputs) ? (cfg.outputs as Array<Record<string, unknown>>) : [];
+      return outs
+        .filter((o) => typeof o?.name === 'string' && (o.name as string).trim())
+        .map((o) => ({
+          name: o.name as string,
+          type: typeof o.type === 'string' ? o.type : undefined,
+          description: typeof o.description === 'string' ? o.description : undefined
+        }));
+    } catch {
+      return [];
+    }
+  }
   const code = node.componentCode;
   if (!code) return [];
   if (code === 'script' || code === 'booleanScript') {
@@ -233,7 +249,17 @@ const nodes = computed<DataNodeItem[]>(() => {
   const list: DataNodeItem[] = [];
   const walk = (n: ElNode | null | undefined) => {
     if (!n) return;
-    if (n.componentCode && n.cmpId) {
+    if (n.type === DATABUS_CHAIN_DEF_TYPE) {
+      if (n.tag) {
+        list.push({
+          tag: n.tag,
+          title: n.title?.trim() || n.cmpId || '子流程',
+          componentCode: '',
+          outputs: outputsOfElNode(n),
+          isLoop: false
+        });
+      }
+    } else if (n.componentCode && n.cmpId) {
       const code = n.componentCode;
       list.push({
         tag: n.cmpId,
@@ -255,7 +281,7 @@ const previous = computed<DataNodeItem | null>(() => {
   const id = props.selectedId;
   if (!id) return null;
   const node = treeModel.findNode(id);
-  const tag = node?.cmpId;
+  const tag = node?.type === DATABUS_CHAIN_DEF_TYPE ? node?.tag : node?.cmpId;
   if (!tag) return null;
   const info = analyzeSugar(treeModel.toCmpProperty()).get(tag);
   const prevTag = info?.previousTag;

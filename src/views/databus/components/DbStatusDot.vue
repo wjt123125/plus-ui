@@ -11,8 +11,8 @@ defineOptions({ name: 'DbStatusDot' });
 
 withDefaults(
   defineProps<{
-    /** 语义色：绿=成功/正常，红=失败/异常，灰=未知/停用 */
-    tone?: 'success' | 'danger' | 'muted';
+    /** 语义色：绿=成功/正常，红=失败/异常，橙=警告/已下线，灰=未知/停用 */
+    tone?: 'success' | 'danger' | 'warning' | 'muted';
     /** 悬浮提示（无障碍与鼠标悬停共用） */
     title?: string;
   }>(),
@@ -35,6 +35,11 @@ withDefaults(
   &--danger {
     background: #ff3b30;
     box-shadow: 0 0 0 1.5px rgba(255, 59, 48, 0.16);
+  }
+
+  &--warning {
+    background: #ff9f0a;
+    box-shadow: 0 0 0 1.5px rgba(255, 159, 10, 0.16);
   }
 
   &--muted {

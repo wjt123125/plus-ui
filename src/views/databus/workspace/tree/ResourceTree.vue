@@ -223,6 +223,7 @@ import type { DatabusChainVo } from '@/api/databus/chain/types';
 import type { CmpProperty } from '@/api/databus/el/types';
 import type { ComponentSource, ScriptRuntime } from '@/api/databus/component/types';
 import { COMPONENT_STATUS, MARKET_MODE, MARKET_RESOURCE_TYPE, OWNER_TYPE } from '@/constants/databus';
+import { DATABUS_CHAIN_DEF_TYPE } from '@/constants/databus-chain';
 import {
   DATABUS_DIRECTORY_ROOT_ID,
   DATABUS_RESOURCE_TYPE_CHAIN,
@@ -536,7 +537,8 @@ function collectComponentIds(node: CmpProperty | null | undefined, out: Set<stri
   if (!node) {
     return;
   }
-  if (node.id) {
+  // CHAIN 节点的 id 是子链编码而非组件码，计入会把引用子链的链路误标缺依赖
+  if (node.id && node.type !== DATABUS_CHAIN_DEF_TYPE) {
     out.add(node.id);
   }
   collectComponentIds(node.condition, out);

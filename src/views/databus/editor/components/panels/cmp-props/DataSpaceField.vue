@@ -15,7 +15,7 @@
     </template>
     <el-input
       v-model="name"
-      :placeholder="placeholder"
+      :placeholder="placeholderText"
       clearable
       @change="onChange"
     />
@@ -37,10 +37,13 @@ const props = withDefaults(
     placeholder?: string;
     /** 脚本叶子：hint 换成 nodeId 即数据空间名 + output(字段, 值) 写出写法的说明 */
     scriptHint?: boolean;
+    /** CHAIN 子流程：读写 ElNode.tag（子链出参挂载名），hint 换成出参挂载说明 */
+    chain?: boolean;
   }>(),
   {
-    placeholder: '如 httpRequest1（字母开头，字母数字下划线）',
-    scriptHint: false
+    placeholder: '',
+    scriptHint: false,
+    chain: false
   }
 );
 
@@ -52,18 +55,36 @@ const treeModel = useElTreeModelInject();
 const name = ref('');
 const spaceError = ref('');
 
-/** 说明文案随当前输入实时拼出数据空间路径；脚本场景整句不同 */
-const hintText = computed(() =>
-  props.scriptHint
-    ? `脚本 nodeId 即数据空间名（画布唯一）；脚本内用 output(字段, 值) 写出，引用路径为 $.nodes.${name.value || '数据空间名'}.<字段>`
-    : `组件产出挂在 $.nodes.${name.value || '数据空间名'}.<字段> 下；画布内唯一，改名会联动更新引用`
+/** 占位文案：宿主显式传入优先，否则按普通节点 / CHAIN 场景兜底 */
+const placeholderText = computed(
+  () =>
+    props.placeholder ||
+    (props.chain
+      ? '如 chain1（字母开头，字母数字下划线）'
+      : '如 httpRequest1（字母开头，字母数字下划线）')
 );
 
-// 分支组件互斥渲染，切节点即重建；immediate 同步当前叶子的 cmpId
+/** 说明文案随当前输入实时拼出数据空间路径；脚本/CHAIN 场景整句不同 */
+const hintText = computed(() => {
+  const space = name.value || '数据空间名';
+  if (props.scriptHint) {
+    return `脚本 nodeId 即数据空间名（画布唯一）；脚本内用 output(字段, 值) 写出，引用路径为 $.nodes.${space}.<字段>`;
+  }
+  if (props.chain) {
+    return `子链出参挂在 $.nodes.${space}.<出参> 下；画布内唯一，改名会联动更新引用`;
+  }
+  return `组件产出挂在 $.nodes.${space}.<字段> 下；画布内唯一，改名会联动更新引用`;
+});
+
+// 分支组件互斥渲染，切节点即重建；immediate 同步当前叶子的数据空间名（叶子 cmpId / CHAIN tag）
 watch(
-  () => [ctx.elNode.value?.id, ctx.elNode.value?.cmpId] as const,
+  () => [
+    ctx.elNode.value?.id,
+    props.chain ? ctx.elNode.value?.tag : ctx.elNode.value?.cmpId
+  ] as const,
   () => {
-    name.value = ctx.elNode.value?.cmpId ?? '';
+    const n = ctx.elNode.value;
+    name.value = (props.chain ? n?.tag : n?.cmpId) ?? '';
     spaceError.value = '';
   },
   { immediate: true }
@@ -74,7 +95,7 @@ function onChange() {
   const n = ctx.elNode.value;
   if (!n) return;
   const newName = name.value.trim();
-  const oldName = n.cmpId ?? '';
+  const oldName = (props.chain ? n.tag : n.cmpId) ?? '';
   if (newName === oldName) {
     spaceError.value = '';
     name.value = oldName;

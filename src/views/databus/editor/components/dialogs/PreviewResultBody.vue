@@ -1,5 +1,5 @@
 <!--
-  试运行结果正文（不含外壳）：结果横幅 → 入参卡 → 出参卡 →（多步）执行过程卡 → 上下文卡。
+  试运行结果正文（不含外壳）：结果横幅 → 入参卡 → 产出卡（单步叫「出参」，多步叫「最后一步产出」）→（多步）执行过程卡 → 上下文卡。
   两处外壳共用：PreviewResultDialog（独立编辑器窗口）与 PreviewResultPane（工作区结果 tab）。
   视觉口径与「组件审阅」一致：白底细描边卡 + 无投影；JSON 走 JsonCodeEditor 的 plain 形态（无行号、无边框）。
   设计口径只回答三件事：我给了它什么 / 它吐了什么 / 它怎么走的。
@@ -56,10 +56,11 @@
       />
     </details>
 
-    <!-- 出参：结果页的主角，同款卡片，标题给键数；空不渲染 -->
+    <!-- 结果产出卡：单步叫「出参」（这一步的产出），多步叫「最后一步产出」并标明来源节点；空不渲染 -->
     <details v-if="!outputEmpty" class="pr__card" open>
       <summary class="pr__card-head">
-        <span class="pr__card-title">出参</span>
+        <span class="pr__card-title">{{ outputTitle }}</span>
+        <span v-if="outputSource" class="pr__card-source" :title="outputSource">来自 {{ outputSource }}</span>
         <span v-if="outputMeta" class="pr__card-meta">{{ outputMeta }}</span>
         <el-icon class="pr__fold-caret"><ArrowRight /></el-icon>
       </summary>
@@ -73,7 +74,7 @@
       <pre v-else class="pr__plain">{{ outputText }}</pre>
     </details>
 
-    <!-- 执行过程：多步必出；单步只在失败时出（失败时它是「哪个节点挂了」的唯一标识）。成功单步由出参卡承载，避免重复 -->
+    <!-- 执行过程：多步必出；单步只在失败时出（失败时它是「哪个节点挂了」的唯一标识）。成功单步由产出卡承载，避免重复 -->
     <details v-if="steps.length > 1 || failedCount > 0" class="pr__card" open>
       <summary class="pr__card-head">
         <span class="pr__card-title">执行过程</span>
@@ -237,7 +238,7 @@ const verdict = computed(() => {
 
 const costText = computed(() => (steps.value.length ? `${totalMs.value} ms` : '—'));
 
-/** 横幅副行：时间 · 入参项数 · 出参键数 · 步数，缺的跳过 */
+/** 横幅副行：时间 · 入参项数 · 产出键数 · 步数，缺的跳过 */
 const statText = computed(() => {
   const parts: string[] = [];
   if (props.time) {
@@ -273,7 +274,7 @@ const issue = computed(() => {
 /** 失败原因卡：有失败步骤时原文已由步骤行承载，不再重复一张卡 */
 const showIssueCard = computed(() => !!issue.value && failedCount.value === 0);
 
-/** 失败原因折叠：超 6 行或单行过长（驱动原文常常一行几百字）就收起，避免把入参/出参卡挤出屏 */
+/** 失败原因折叠：超 6 行或单行过长（驱动原文常常一行几百字）就收起，避免把入参/产出卡挤出屏 */
 const ISSUE_FOLD_LINES = 6;
 
 const ISSUE_FOLD_CHARS = 200;
@@ -409,42 +410,49 @@ const requestMeta = computed(() => {
   return n ? `入参 ${n} 项` : '';
 });
 
-/** 上下文快照解析为对象（后端给的是 JSON 字符串） */
-const contextObj = computed<unknown>(() => {
-  const raw = props.result?.contextJson;
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-});
-
 /**
- * 上下文根上的 response 片段：只有根区收口前生成的历史记录才有这个键，
- * 新记录的 response 组件产出落在 $.nodes.<标识>，这里取到的是空。
+ * 多步链路没有专门的结束节点，展示的是「最后一步产出」：取主链最后执行的步骤，不看组件身份。
+ * 子链步骤（depth > 0）属于子链内部，不算主链最后一步；并行分支无单一收尾，按步骤队列末尾算。
  */
-const responsePart = computed<unknown>(() => {
-  const obj = contextObj.value;
-  if (obj && typeof obj === 'object' && 'response' in obj) {
-    return (obj as Record<string, unknown>).response;
+const lastMainStep = computed<NodeStep | null>(() => {
+  let last: NodeStep | null = null;
+  for (const row of steps.value) {
+    if ((row.depth ?? 0) === 0) {
+      last = row;
+    }
   }
-  return null;
+  return last;
 });
 
-/** 出参原文：单步看本节点数据空间快照，多步看根上的 response（仅历史记录有）；快照为空时退回组件自报摘要 */
+/** 产出卡标题：单步叫「出参」，多步叫「最后一步产出」，不把普通节点的产出冒充成协议出参 */
+const outputTitle = computed(() => (singleStep.value ? '出参' : '最后一步产出'));
+
+/** 多步时的来源节点标题（单步就是这一步本身，不标来源） */
+const outputSource = computed(() => {
+  const last = lastMainStep.value;
+  if (singleStep.value || !last) {
+    return '';
+  }
+  return props.resolveStepTitle(last);
+});
+
+/** 产出原文：单步看本节点数据空间快照，多步看主链最后一步的快照；快照为空时退回组件自报摘要 */
 const outputRaw = computed<unknown>(() => {
   if (singleStep.value) {
     const detail = singleStep.value.detailJson;
     // detailJson 为空 JSON（如 "{}"）时不能挡住有内容的摘要
     return isEmptyValue(detail) ? singleStep.value.summary || detail || '' : detail;
   }
-  return responsePart.value;
+  const last = lastMainStep.value;
+  if (!last) {
+    return '';
+  }
+  return isEmptyValue(last.detailJson) ? last.summary || '' : last.detailJson;
 });
 
 const outputText = computed(() => prettyJson(outputRaw.value) || String(outputRaw.value ?? '').trim());
 
-/** 出参是否可交给 JSON 编辑器（组件自报摘要这类纯文本仍用普通代码块） */
+/** 产出是否可交给 JSON 编辑器（组件自报摘要这类纯文本仍用普通代码块） */
 const outputIsJson = computed(() => !!prettyJson(outputRaw.value));
 
 /** 主卡标题右侧元信息：键数（数组按项数），非 JSON 不显示 */
@@ -625,7 +633,7 @@ function depthPx(row: NodeStep): string {
   white-space: nowrap;
 }
 
-/* ---------- 失败原因卡：与入参/出参同构，红色只做竖条与标题点缀 ---------- */
+/* ---------- 失败原因卡：与入参/产出卡同构，红色只做竖条与标题点缀 ---------- */
 .pr__error-head {
   display: flex;
   align-items: center;
@@ -736,7 +744,7 @@ function depthPx(row: NodeStep): string {
   color: var(--el-text-color-secondary, #909399);
 }
 
-/* ---------- 区块卡片：白底 + 细描边 + 无投影（入参 / 出参 / 执行过程 / 上下文） ---------- */
+/* ---------- 区块卡片：白底 + 细描边 + 无投影（入参 / 产出 / 执行过程 / 上下文） ---------- */
 .pr__card {
   display: flex;
   flex-direction: column;
@@ -766,13 +774,27 @@ function depthPx(row: NodeStep): string {
   line-height: 16px;
 }
 
+/* 产出卡来源节点：和步骤行里的数据空间标识同一套小色块语言 */
+.pr__card-source {
+  overflow: hidden;
+  max-width: 240px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--db-ink-secondary, #3a3a3c);
+  font-size: 11px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pr__card-meta {
   color: var(--db-ink-muted, #6e6e73);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- 纯文本兜底（非 JSON 出参） ---------- */
+/* ---------- 纯文本兜底（非 JSON 产出） ---------- */
 .pr__plain {
   margin: 0;
   padding: 8px 10px;

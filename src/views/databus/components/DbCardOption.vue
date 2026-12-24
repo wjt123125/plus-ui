@@ -24,7 +24,7 @@ withDefaults(
     /** 前置短码（如 #ID、字段名），等宽小字显示 */
     code?: string;
     /** 前置状态圆点语义色；不传不显示圆点 */
-    tone?: 'success' | 'danger' | 'muted';
+    tone?: 'success' | 'danger' | 'warning' | 'muted';
     dotTitle?: string;
     active?: boolean;
   }>(),

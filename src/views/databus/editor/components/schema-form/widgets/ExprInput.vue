@@ -26,7 +26,7 @@
         <div v-else class="expr-input__display">
           <template v-for="(seg, i) in segments" :key="i">
             <span v-if="seg.type === 'text'" class="expr-input__text">{{ seg.text }}</span>
-            <span v-else class="expr-input__tag" :class="`is-${seg.kind}`" :title="seg.raw">
+            <span v-else class="expr-input__tag" :class="`is-${seg.kind}`" :title="seg.tip">
               <span class="expr-input__tag-text">{{ seg.label }}</span>
               <button
                 type="button"
@@ -196,6 +196,7 @@ import {
   parseReferenceChips,
   hasRawPath,
   useDataSources,
+  useRefLabelMode,
   validateValueReferences,
   type ReferenceChip
 } from './dataSources';
@@ -215,6 +216,7 @@ const emit = defineEmits<{
 }>();
 
 const dataSources = useDataSources();
+const labelMode = useRefLabelMode();
 const inputRef = ref<InstanceType<typeof ElInput> | null>(null);
 const editing = ref(false);
 const panelVisible = ref(false);
@@ -236,8 +238,9 @@ interface DisplaySegment {
   type: 'text' | 'ref';
   text?: string;
   label?: string;
+  /** 悬停提示（另一种写法） */
+  tip?: string;
   kind?: ReferenceChip['kind'];
-  raw?: string;
   start?: number;
   end?: number;
 }
@@ -246,7 +249,7 @@ interface DisplaySegment {
 const segments = computed<DisplaySegment[]>(() => {
   const value = props.modelValue ?? '';
   if (!value) return [];
-  const chips = parseReferenceChips(value);
+  const chips = parseReferenceChips(value, dataSources.value, labelMode.value);
   const out: DisplaySegment[] = [];
   let pos = 0;
   for (const chip of chips) {
@@ -254,8 +257,8 @@ const segments = computed<DisplaySegment[]>(() => {
     out.push({
       type: 'ref',
       label: chip.label,
+      tip: chip.tip,
       kind: chip.kind,
-      raw: value.slice(chip.start, chip.end),
       start: chip.start,
       end: chip.end
     });
@@ -490,6 +493,7 @@ function removeSegment(seg: DisplaySegment) {
 }
 
 .expr-input__tag-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -497,6 +501,7 @@ function removeSegment(seg: DisplaySegment) {
 
 .expr-input__tag-remove {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 14px;

@@ -638,9 +638,6 @@ function tabColor(kind: WorkspaceTabKind): string {
 /** 面板根节点：滚轮监听挂这里（tab 条会随 tab 数增减挂载/卸载，根节点常驻） */
 const activeTabKind = computed(() => props.tabs.find((tab) => tab.key === props.activeKey)?.kind);
 
-/* 内嵌画布左检查器占宽（--ws-canvas-rail-w / gap）由工作区宿主注入到 .wsp 共用，
-   tab 条与底部终端都按它让出左缘（见 workspace/index.vue） */
-
 const panelRef = ref<HTMLElement>();
 /** tab 滚动容器（.ws-panel__tabs）：滚轮横滚与激活入视的基准 */
 const tabsRef = ref<HTMLElement>();
@@ -926,9 +923,6 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .ws-panel {
-  /* tab 条占高（上下 2px 外边距 + 34px 本体）：内嵌画布检查器按它上顶对齐卡片顶缘 */
-  --ws-panel-strip-h: 38px;
-
   flex: 1;
   height: 100%;
   display: flex;
@@ -943,21 +937,21 @@ onBeforeUnmount(() => {
   border-bottom-right-radius: var(--db-r-card);
 }
 
-/* 激活的是画布 tab：中栏改为灰色工作底，左侧检查器与右侧画布各自成为独立白卡（与资源树抽屉同语言） */
+/* 激活的是画布 tab：中栏改为灰色工作底，画布成为独立白卡（与资源树抽屉同语言） */
 .ws-panel.is-canvas-pane {
   position: relative;
   background: var(--db-bg-sunken, #f4f4f5);
 }
 
-/* 右侧白卡顶段：只铺 tab 条所在的一行，左缘让出检查器宽度和 8px 间隙；
-   画布本体白底与底部圆角由 ChainCanvasPane 画布列承担，终端进画布右列后下方露出中栏灰底 */
+/* 画布白卡顶段：只铺 tab 条所在的一行（tab 条下方 39px）；
+   画布本体白底与底部圆角由 ChainCanvasPane 画布列承担，终端进画布下方后露出中栏灰底 */
 .ws-panel.is-canvas-pane::before {
   content: '';
   position: absolute;
   top: 0;
   right: 0;
-  left: calc(var(--ws-canvas-rail-w, 0px) + var(--ws-canvas-rail-gap, 0px));
-  height: calc(var(--ws-panel-strip-h, 38px) + 1px);
+  left: 0;
+  height: 39px;
   z-index: 0;
   background: var(--el-bg-color, #fff);
   border-radius: var(--db-r-card) var(--db-r-card) 0 0;
@@ -975,18 +969,10 @@ onBeforeUnmount(() => {
   padding: 0 4px;
   border-radius: var(--db-r-card);
   background: var(--wb-tab-track-bg);
-  /* 内嵌画布左检查器上顶后占住卡片左缘：tab 条左缘让出检查器宽度 + 灰色间隙 + 4px 间距 */
   position: relative;
   z-index: 1;
-  margin-left: calc(4px + var(--ws-canvas-rail-w, 0px) + var(--ws-canvas-rail-gap, 0px));
-  transition: margin-left 0.2s ease;
   /* 原先这里挂着 backdrop-filter，但它的 backdrop 是父面板的不透明白底——糊纯色等于没糊（decisions.md §十六-1/5）。
      等 tab 条真做吸顶改造、背后有内容流过了再加回来。 */
-}
-
-/* 拖拽调整检查器宽度时关掉 tab 条让位的过渡，避免拖拽滞后 */
-.ws-panel:has(.databus-editor.is-inspector-resizing) .ws-panel__strip {
-  transition: none;
 }
 
 .ws-panel__tabs {
@@ -1204,8 +1190,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   position: relative;
-  /* 置于 tab 条之上：内嵌画布检查器可上顶越过 tab 条高度（tab 条左缘已让位） */
-  z-index: 1;
+  z-index: 0;
   /* 不再自铺底色：吃父层 .ws-panel 的白底 */
 }
 

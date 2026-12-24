@@ -198,13 +198,14 @@ function parseNode(cmp: CmpProperty, parentOperatorId: string | undefined): ElNo
   // 节点标题为纯编辑态字段，叶子与算子都随 properties.title 往返（空白不恢复）
   if (cmp.properties?.title?.trim()) node.title = cmp.properties.title;
 
-  // CHAIN 子流程引用（新格式）：type 直发 CHAIN，id=子链 chainCode。
+  // CHAIN 子流程引用：type 直发 CHAIN，id=子链 chainCode，tag=节点标识，data={inputs,outputs}。
   // CHAIN def 虽是算子（operator: true），语义上是一张不展开的子流程引用卡片，
   // 必须在算子分支前拦截，不走 condition/children 递归（即使带 children 也忽略，
   // 子链内部编排是独立的另一条链数据，不在本画布展开）。
   if (cmp.type === DATABUS_CHAIN_DEF_TYPE) {
     node.cmpId = cmp.id ?? '';
     if (cmp.properties?.tag) node.tag = cmp.properties.tag;
+    if (cmp.properties?.data) node.data = cmp.properties.data;
     return node;
   }
 
@@ -252,8 +253,26 @@ function escapeRegExp(s: string): string {
  * 给缺数据空间名（旧数据/外部链路 JSON 无 tag）的叶子补默认名：
  * 先统计树内每种注册名已占用的最大序号与全部名称，再递增分配，避开自定义重名。
  */
+function collectChainNodes(node: ElNode | null | undefined, acc: ElNode[] = []): ElNode[] {
+  if (!node) return acc;
+  if (node.type === DATABUS_CHAIN_DEF_TYPE) acc.push(node);
+  if (node.condition) collectChainNodes(node.condition, acc);
+  if (node.children) node.children.forEach((c) => c && collectChainNodes(c, acc));
+  return acc;
+}
+
+/** 收集全部携带 data 文本的节点：业务叶子 + CHAIN 子流程引用（其 data 是入参映射/出参快照） */
+function collectDataNodes(root: ElNode | null | undefined): ElNode[] {
+  const result = collectLeaves(root);
+  for (const chain of collectChainNodes(root)) {
+    if (!result.includes(chain)) result.push(chain);
+  }
+  return result;
+}
+
 function fillDefaultDataSpaces(root: ElNode) {
   const leaves = collectLeaves(root);
+  const chains = collectChainNodes(root);
   const maxSeq = new Map<string, number>();
   const taken = new Set<string>();
   for (const leaf of leaves) {
@@ -262,6 +281,9 @@ function fillDefaultDataSpaces(root: ElNode) {
       const m = leaf.cmpId.match(new RegExp(`^${escapeRegExp(leaf.componentCode)}(\\d+)$`));
       if (m) maxSeq.set(leaf.componentCode, Math.max(maxSeq.get(leaf.componentCode) ?? 0, Number(m[1])));
     }
+  }
+  for (const chain of chains) {
+    if (chain.tag) taken.add(chain.tag);
   }
   for (const leaf of leaves) {
     if (leaf.cmpId || !leaf.componentCode) continue;
@@ -275,6 +297,19 @@ function fillDefaultDataSpaces(root: ElNode) {
     leaf.cmpId = name;
     taken.add(name);
     maxSeq.set(code, seq);
+  }
+  // CHAIN 节点必须有节点标识（tag），它是子链出参在父链 $.nodes.<tag> 下的挂载名
+  for (const chain of chains) {
+    if (chain.tag) continue;
+    let seq = (maxSeq.get('chain') ?? 0) + 1;
+    let name = `chain${seq}`;
+    while (taken.has(name)) {
+      seq += 1;
+      name = `chain${seq}`;
+    }
+    chain.tag = name;
+    taken.add(name);
+    maxSeq.set('chain', seq);
   }
 }
 
@@ -298,9 +333,8 @@ function serializeNode(node: ElNode): CmpProperty | null {
   if (def?.virtual) return null;
   const isOperator = !!def?.operator;
 
-  // CHAIN 特例：子流程引用叶子直发 type=CHAIN（后端 ChainParser 已支持双向转换），
-  // id=子链 chainCode；后端 generateNodeComponent 对 id 非空子项按 id 产出 chainCode，
-  // LiteFlow 引擎自动在 chainMap 里查找同名子链。
+  // CHAIN 特例：子流程引用叶子直发 type=CHAIN，id=子链 chainCode，data={inputs,outputs}；
+  // 后端生成 EL 时渲染为 chainRef.tag("节点标识").data("{chainId,inputs,outputs}")。
   // tag/title 随 properties 往返（同一条子链可多处引用，靠 tag 区分场景）。
   if (node.type === DATABUS_CHAIN_DEF_TYPE) {
     const title = node.title?.trim();
@@ -308,9 +342,10 @@ function serializeNode(node: ElNode): CmpProperty | null {
       id: node.cmpId || node.tag || node.id,
       type: DATABUS_CHAIN_DEF_TYPE
     };
-    if (node.tag || title) {
+    if (node.tag || node.data || title) {
       leaf.properties = {
         ...(node.tag ? { tag: node.tag } : {}),
+        ...(node.data ? { data: node.data } : {}),
         ...(title ? { title } : {})
       };
     }
@@ -1010,7 +1045,7 @@ function projectChain(node: ElNode, ctx: ProjectContext): Port {
     defType: DATABUS_CHAIN_DEF_TYPE,
     cmpId: node.cmpId ?? node.tag ?? '',
     tag: node.tag ?? '',
-    data: '',
+    data: node.data ?? '',
     label: def.label,
     // 未自定义标题时直接显示子链编码，卡片上一眼看出引用了谁；未选时回退算子 label
     title: node.title?.trim() || node.cmpId || def.label,
@@ -1414,6 +1449,9 @@ export function useElTreeModel() {
     const seqRe = new RegExp(`^${escapeRegExp(componentCode)}(\\d+)$`);
     const taken = new Set<string>();
     let maxSeq = 0;
+    for (const chain of collectChainNodes(root.value)) {
+      if (chain.tag) taken.add(chain.tag);
+    }
     for (const leaf of leaves) {
       if (leaf.cmpId) taken.add(leaf.cmpId);
       if (leaf.componentCode === componentCode && leaf.cmpId) {
@@ -1661,11 +1699,14 @@ export function useElTreeModel() {
 
   /** 数据空间名是否已被其他叶子占用（excludeNodeId 为当前改名的叶子自身） */
   function isDataSpaceNameTaken(name: string, excludeNodeId?: string): boolean {
-    return collectLeaves(root.value).some((leaf) => leaf.cmpId === name && leaf.id !== excludeNodeId);
+    if (collectLeaves(root.value).some((leaf) => leaf.cmpId === name && leaf.id !== excludeNodeId)) {
+      return true;
+    }
+    return collectChainNodes(root.value).some((chain) => chain.tag === name && chain.id !== excludeNodeId);
   }
 
   /**
-   * 修改叶子的数据空间名，并联动替换全树叶子 data 文本中对旧名的路径引用。
+   * 修改数据空间名（叶子存 cmpId / CHAIN 存 tag），并联动替换全树 data 文本中对旧名的路径引用。
    * 只按 JSONPath 路径段精确匹配：$.nodes.<oldName> 后面不能是字母/数字/下划线，
    * 因此 httpRequest1 不会误伤 httpRequest10，也不会动到 key 写法。
    * 返回联动替换的引用处数；新旧名相同或叶子不存在返回 0。
@@ -1673,9 +1714,16 @@ export function useElTreeModel() {
   function renameDataSpace(nodeId: string, newName: string): number {
     const node = findNode(nodeId);
     if (!node || getDef(node.type)?.virtual) return 0;
-    const oldName = node.cmpId;
-    if (!oldName || oldName === newName) return 0;
-    node.cmpId = newName;
+    const isChain = node.type === DATABUS_CHAIN_DEF_TYPE;
+    const oldName = isChain ? (node.tag ?? '') : (node.cmpId ?? '');
+    if (oldName === newName) return 0;
+    if (!isChain && !oldName) return 0;
+    if (isChain) {
+      node.tag = newName;
+    } else {
+      node.cmpId = newName;
+    }
+    if (!oldName) return 0;
     const escaped = escapeRegExp(oldName);
     const isPlain = (name: string) => /^[^\s.[\]'"$]+$/.test(name);
     // 只重写新根区路径 $.nodes.<旧名>（点路径 + 括号路径），不保留旧根级写法
@@ -1689,9 +1737,9 @@ export function useElTreeModel() {
       ? `$.nodes.${newName}`
       : `$.nodes['${newName.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}']`;
     let count = 0;
-    for (const leaf of collectLeaves(root.value)) {
-      if (!leaf.data) continue;
-      leaf.data = leaf.data.replace(refRe, () => {
+    for (const dataNode of collectDataNodes(root.value)) {
+      if (!dataNode.data) continue;
+      dataNode.data = dataNode.data.replace(refRe, () => {
         count += 1;
         return nextPath;
       });
@@ -1730,9 +1778,9 @@ export function useElTreeModel() {
     patterns.push(`\\$\\.vars\\[\\s*(['"])(?:${alternatives})\\1\\s*\\]`);
     const re = new RegExp(patterns.join('|'), 'g');
     let count = 0;
-    for (const leaf of collectLeaves(root.value)) {
-      if (!leaf.data) continue;
-      leaf.data = leaf.data.replace(re, (match) => {
+    for (const dataNode of collectDataNodes(root.value)) {
+      if (!dataNode.data) continue;
+      dataNode.data = dataNode.data.replace(re, (match) => {
         let from: string | undefined;
         if (match.startsWith('$.vars.')) {
           from = match.slice('$.vars.'.length);
@@ -1783,9 +1831,9 @@ export function useElTreeModel() {
         : `\\[\\s*(['"])${esc(field)}\\${fieldGroup}\\s*\\]`;
       const re = new RegExp(`${tagPart}${fieldPart}(?![\\w\\u4e00-\\u9fa5])`, 'g');
       const nextPath = toVarPath(varName);
-      for (const leaf of collectLeaves(root.value)) {
-        if (!leaf.data) continue;
-        leaf.data = leaf.data.replace(re, () => {
+      for (const dataNode of collectDataNodes(root.value)) {
+        if (!dataNode.data) continue;
+        dataNode.data = dataNode.data.replace(re, () => {
           count += 1;
           return nextPath;
         });
@@ -1803,13 +1851,43 @@ export function useElTreeModel() {
   }
 
   /**
-   * CHAIN 改挂子链：chainCode 存 cmpId（序列化后即叶子 id，LiteFlow 运行时按它找子链）。
-   * 传空串等于取消引用；非 CHAIN 节点拒绝写入。
+   * CHAIN 改挂子链：chainCode 存 cmpId（序列化后即叶子 id，后端生成 EL 时并入 chainRef.data.chainId）。
+   * 换子链会清空旧 inputs/outputs（node.data）；传空串等于取消引用；非 CHAIN 节点拒绝写入。
    */
   function updateChainRef(nodeId: string, chainCode: string): boolean {
     const node = findNode(nodeId);
     if (!node || node.type !== DATABUS_CHAIN_DEF_TYPE) return false;
+    const changed = node.cmpId !== chainCode;
     node.cmpId = chainCode;
+    // 换挂子链：旧 inputs 映射与 outputs 快照都不再适用，清空重配
+    if (changed) delete node.data;
+    if (!node.tag) {
+      const taken = new Set<string>();
+      for (const leaf of collectLeaves(root.value)) {
+        if (leaf.cmpId) taken.add(leaf.cmpId);
+      }
+      for (const chain of collectChainNodes(root.value)) {
+        if (chain.tag) taken.add(chain.tag);
+      }
+      let seq = 1;
+      while (taken.has(`chain${seq}`)) seq += 1;
+      node.tag = `chain${seq}`;
+    }
+    return true;
+  }
+
+  /**
+   * 更新 CHAIN 节点的 data（inputs 显式映射 / outputs 子链出参快照，JSON 字符串）。
+   * 传空串/undefined 表示清空 data。
+   */
+  function updateChainData(nodeId: string, data: string | undefined): boolean {
+    const node = findNode(nodeId);
+    if (!node || node.type !== DATABUS_CHAIN_DEF_TYPE) return false;
+    if (data && data.trim()) {
+      node.data = data;
+    } else {
+      delete node.data;
+    }
     return true;
   }
 
@@ -1919,29 +1997,34 @@ export function useElTreeModel() {
     | { ok: true }
     | {
         ok: false;
-        reason: 'empty' | 'duplicate' | 'chain-empty';
+        reason: 'empty' | 'duplicate' | 'chain-empty' | 'chain-tag-empty';
         nodeId: string;
         name: string;
         label: string;
       } {
-    // CHAIN 必须已选择子链：空引用序列化后 id 退化成画布临时 id，EL 必不合法
+    // CHAIN 必须已选择子链、且有节点标识（tag 是子链出参挂载到 $.nodes.<tag> 的键）
+    const chainLabel = getDef(DATABUS_CHAIN_DEF_TYPE)?.label ?? '子流程(CHAIN)';
+    const seen = new Map<string, ElNode>();
     const stack: (ElNode | null | undefined)[] = [root.value];
     while (stack.length > 0) {
       const n = stack.pop();
       if (!n) continue;
-      if (n.type === DATABUS_CHAIN_DEF_TYPE && !(n.cmpId ?? '').trim()) {
-        return {
-          ok: false,
-          reason: 'chain-empty',
-          nodeId: n.id,
-          name: '',
-          label: getDef(DATABUS_CHAIN_DEF_TYPE)?.label ?? '子流程(CHAIN)'
-        };
+      if (n.type === DATABUS_CHAIN_DEF_TYPE) {
+        if (!(n.cmpId ?? '').trim()) {
+          return { ok: false, reason: 'chain-empty', nodeId: n.id, name: '', label: chainLabel };
+        }
+        const chainTag = (n.tag ?? '').trim();
+        if (!chainTag) {
+          return { ok: false, reason: 'chain-tag-empty', nodeId: n.id, name: '', label: n.title?.trim() || n.cmpId || chainLabel };
+        }
+        if (seen.has(chainTag)) {
+          return { ok: false, reason: 'duplicate', nodeId: n.id, name: chainTag, label: n.title?.trim() || chainLabel };
+        }
+        seen.set(chainTag, n);
       }
       if (n.condition) stack.push(n.condition);
       n.children?.forEach((c) => stack.push(c));
     }
-    const seen = new Map<string, ElNode>();
     for (const leaf of collectLeaves(root.value)) {
       if (!leaf.componentCode) continue; // 虚拟 start/end 无注册名，跳过
       const name = (leaf.cmpId ?? '').trim();
@@ -1982,6 +2065,7 @@ export function useElTreeModel() {
     rewriteNodeFieldReferences,
     updateOperatorTag,
     updateChainRef,
+    updateChainData,
     updateNodeTitle,
     updateOutletLabel,
     addCase,

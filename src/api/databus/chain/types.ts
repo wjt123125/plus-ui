@@ -45,6 +45,8 @@ export interface ChainVariable {
   field?: string;
   /** 说明 */
   description?: string;
+  /** 是否作为子链出参：true 时被 CHAIN 节点引用执行完回传父链 $.nodes.<节点标识>.<变量名> */
+  output?: boolean;
 }
 
 /**

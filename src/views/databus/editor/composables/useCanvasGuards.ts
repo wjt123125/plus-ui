@@ -52,6 +52,8 @@ export function useCanvasGuards(store: CanvasGuardsStore) {
       select(result.nodeId);
       if (result.reason === 'chain-empty') {
         ElMessage.error(`「${result.label}」还没有选择要引用的子流程`);
+      } else if (result.reason === 'chain-tag-empty') {
+        ElMessage.error(`「${result.label}」缺少节点标识（tag），无法挂载子链出参`);
       } else if (result.reason === 'empty') {
         ElMessage.error(`「${result.label}」的数据空间名不能为空`);
       } else {

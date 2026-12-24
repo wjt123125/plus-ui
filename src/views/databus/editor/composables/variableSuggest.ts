@@ -11,6 +11,7 @@ import type { ChainVariable } from '@/api/databus/chain/types';
 import type { ElNode } from './useElTreeModel';
 import { getDef } from '../cmp-defs';
 import { nodeTagOf } from './inputSugar';
+import { DATABUS_CHAIN_DEF_TYPE } from '@/constants/databus-chain';
 
 export interface VariableSuggestion {
   /** 建议变量名（已避开现有变量重名） */
@@ -134,26 +135,43 @@ function buildOutputTypeResolver(elRoot: ElNode | null | undefined): (tag: strin
   const outputsByTag = new Map<string, Array<{ name: string; type?: string }>>();
   const walk = (n: ElNode | null | undefined) => {
     if (!n) return;
-    const code = n.componentCode;
-    if (n.cmpId && code) {
-      if (code === 'script' || code === 'booleanScript') {
+    if (n.type === DATABUS_CHAIN_DEF_TYPE) {
+      if (n.tag) {
         try {
           const cfg = n.data ? (JSON.parse(n.data) as { outputs?: unknown }) : null;
           const outs = Array.isArray(cfg?.outputs) ? (cfg.outputs as Array<{ name?: unknown; type?: unknown }>) : [];
           outputsByTag.set(
-            n.cmpId,
+            n.tag,
             outs
               .filter((o) => typeof o?.name === 'string' && (o.name as string).trim())
               .map((o) => ({ name: o.name as string, type: typeof o.type === 'string' ? o.type : undefined }))
           );
         } catch {
-          outputsByTag.set(n.cmpId, []);
+          outputsByTag.set(n.tag, []);
         }
-      } else {
-        outputsByTag.set(
-          n.cmpId,
-          (getDef(code)?.outputs ?? []).map((o) => ({ name: o.name, type: o.type }))
-        );
+      }
+    } else {
+      const code = n.componentCode;
+      if (n.cmpId && code) {
+        if (code === 'script' || code === 'booleanScript') {
+          try {
+            const cfg = n.data ? (JSON.parse(n.data) as { outputs?: unknown }) : null;
+            const outs = Array.isArray(cfg?.outputs) ? (cfg.outputs as Array<{ name?: unknown; type?: unknown }>) : [];
+            outputsByTag.set(
+              n.cmpId,
+              outs
+                .filter((o) => typeof o?.name === 'string' && (o.name as string).trim())
+                .map((o) => ({ name: o.name as string, type: typeof o.type === 'string' ? o.type : undefined }))
+            );
+          } catch {
+            outputsByTag.set(n.cmpId, []);
+          }
+        } else {
+          outputsByTag.set(
+            n.cmpId,
+            (getDef(code)?.outputs ?? []).map((o) => ({ name: o.name, type: o.type }))
+          );
+        }
       }
     }
     walk(n.condition);

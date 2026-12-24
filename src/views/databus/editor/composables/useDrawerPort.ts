@@ -2,7 +2,7 @@
  * 检查器「名片」端口。
  *
  * ChainCanvasPane 把本 Pane 的 treeModel / controller / elPreview / outline / variables
- * 组装成 DrawerPort 交给画布左侧的检查器（EditorDrawer）消费；
+ * 组装成 DrawerPort 交给画布卡片内左侧停靠的检查器（EditorDrawer）消费；
  * 属性子组件经 DrawerPortBridge 按名片重新 provide inject key，不直接依赖外层组件树。
  *
  * - 大纲的「点项居中定位」由 Pane 闭包持有自身 vue-flow 实例实现，检查器不碰画布引擎。
@@ -35,8 +35,6 @@ export interface DrawerPort {
   controller: CanvasController;
   selectedNode: Ref<Node<CmpNodeData> | null>;
   selectedEdge: Ref<Edge | null>;
-  /** 删除选中/指定节点（CmpProps 删除钮） */
-  deleteNode: (id: string) => void;
   /** 属性表单改参：重投影 + 入栈 + EL 预览刷新 */
   commit: () => void;
   elPreview: ElPreviewController;

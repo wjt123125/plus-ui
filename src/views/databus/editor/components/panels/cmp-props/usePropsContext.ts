@@ -24,8 +24,23 @@ import {
 /** 循环组件编码（可用数据面板标注「循环」） */
 const LOOP_CODES = new Set(['forLoop', 'iteratorLoop', 'whileLoop']);
 
-/** 读取节点产出字段：脚本节点读配置自报 outputs，其余读组件定义 */
+/** 读取节点产出字段：脚本节点读配置自报 outputs、CHAIN 读出参快照，其余读组件定义 */
 function outputsOfElNode(node: ElNode): DataSourceField[] {
+  if (node.type === DATABUS_CHAIN_DEF_TYPE) {
+    try {
+      const cfg = node.data ? (JSON.parse(node.data) as { outputs?: unknown }) : null;
+      const outs = Array.isArray(cfg?.outputs) ? (cfg.outputs as Array<Record<string, unknown>>) : [];
+      return outs
+        .filter((o) => typeof o?.name === 'string' && (o.name as string).trim())
+        .map((o) => ({
+          name: o.name as string,
+          type: typeof o.type === 'string' ? o.type : undefined,
+          description: typeof o.description === 'string' ? o.description : undefined
+        }));
+    } catch {
+      return [];
+    }
+  }
   const code = node.componentCode;
   if (!code) return [];
   if (code === 'script' || code === 'booleanScript') {
@@ -187,7 +202,11 @@ export function createPropsContext(
     const nodeByTag = new Map<string, ElNode>();
     const collect = (n: ElNode | null | undefined) => {
       if (!n) return;
-      if (n.cmpId && n.componentCode) nodeByTag.set(n.cmpId, n);
+      if (n.type === DATABUS_CHAIN_DEF_TYPE) {
+        if (n.tag) nodeByTag.set(n.tag, n);
+      } else if (n.cmpId && n.componentCode) {
+        nodeByTag.set(n.cmpId, n);
+      }
       if (n.condition) collect(n.condition);
       n.children?.forEach(collect);
     };
@@ -197,15 +216,20 @@ export function createPropsContext(
       const n = nodeByTag.get(tag);
       if (!n) return null;
       const code = n.componentCode;
+      const fallbackLabel = n.type === DATABUS_CHAIN_DEF_TYPE
+        ? (n.cmpId || getDef(n.type)?.label || n.type)
+        : (getDef(code ?? '')?.label || code || '');
       return {
         tag,
-        title: n.title?.trim() || getDef(code)?.label || code,
+        title: n.title?.trim() || fallbackLabel,
         outputs: outputsOfElNode(n),
         isLoop: !!code && LOOP_CODES.has(code)
       };
     };
 
-    const currentTag = elNode.value?.cmpId ?? null;
+    const currentTag = elNode.value
+      ? (elNode.value.type === DATABUS_CHAIN_DEF_TYPE ? (elNode.value.tag ?? null) : (elNode.value.cmpId ?? null))
+      : null;
     const info = currentTag ? sugar.get(currentTag) : undefined;
     const nodes = (info?.upstream ?? [])
       .map(toSource)

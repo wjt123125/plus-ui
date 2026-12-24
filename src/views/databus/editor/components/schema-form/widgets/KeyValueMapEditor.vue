@@ -20,13 +20,21 @@
       </div>
       <el-button link type="danger" :icon="Delete" @click="removeRow(i)" />
     </div>
-    <el-button size="small" :icon="Plus" @click="addRow">添加一行</el-button>
+    <el-tooltip content="添加一行" placement="top">
+      <el-button
+        class="kv-map__add"
+        size="small"
+        :icon="Plus"
+        aria-label="添加一行"
+        @click="addRow"
+      />
+    </el-tooltip>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue';
-import { ElButton, ElInput } from 'element-plus';
+import { ElButton, ElInput, ElTooltip } from 'element-plus';
 import { Delete, Plus } from '@element-plus/icons-vue';
 import type { ExprRole, PropSchema, WidgetKind } from '@/api/databus/component/types';
 import FieldControl from '../FieldControl.vue';
@@ -127,5 +135,9 @@ function onValue(index: number, value: unknown) {
 .kv-map__value {
   flex: 1;
   min-width: 0;
+}
+
+.kv-map__add {
+  border: none;
 }
 </style>

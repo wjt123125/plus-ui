@@ -4,59 +4,69 @@
      行对象是父模型数组内同一引用，直接改属性；增删行替换数组并冒泡 change。 -->
 <template>
   <div class="object-rows">
-    <el-table :data="rows" size="small" border max-height="240" class="object-rows__table">
-      <el-table-column
+    <div v-if="!rows.length" class="object-rows__empty">暂无行，点下方按钮添加</div>
+    <div v-for="(row, rowIndex) in rows" :key="rowIndex" class="object-rows__row">
+      <div
         v-for="col in fields"
         :key="col.name"
-        :label="col.label || col.name"
-        :min-width="colMinWidth(col)"
+        class="object-rows__cell"
+        :class="cellClass(col)"
       >
-        <template #default="{ row, $index }">
-          <!-- 行内嵌套对象：弹层编辑（boCreate.boList[].rewrite） -->
-          <el-popover
-            v-if="col.widget === 'OBJECT'"
-            placement="bottom-start"
-            :width="340"
-            trigger="click"
-          >
-            <template #reference>
-              <el-button size="small" plain @click="ensureNested($index, col)">
-                {{ nestedLabel(row[col.name]) }}
-              </el-button>
-            </template>
-            <div class="object-rows__nested-title">{{ col.label || col.name }}</div>
-            <SchemaField
-              v-for="child in col.fields ?? []"
-              :key="child.name"
-              :field="child"
-              :model="nestedModel(row, col)"
-              :name-path="`${col.name}.${child.name}`"
-              @change="emitChange"
-            />
-          </el-popover>
-
-          <FieldControl
-            v-else
-            :field="col"
-            :model-value="row[col.name]"
-            @update:model-value="onCellUpdate($index, col.name, $event)"
+        <!-- 行内嵌套对象：弹层编辑（boCreate.boList[].rewrite） -->
+        <el-popover
+          v-if="col.widget === 'OBJECT'"
+          placement="bottom-start"
+          :width="340"
+          trigger="click"
+        >
+          <template #reference>
+            <el-button size="small" plain @click="ensureNested(rowIndex, col)">
+              {{ nestedLabel(row[col.name]) }}
+            </el-button>
+          </template>
+          <div class="object-rows__nested-title">{{ col.label || col.name }}</div>
+          <SchemaField
+            v-for="child in col.fields ?? []"
+            :key="child.name"
+            :field="child"
+            :model="nestedModel(row, col)"
+            :name-path="`${col.name}.${child.name}`"
+            @change="emitChange"
           />
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="56" align="center" fixed="right">
-        <template #default="{ $index }">
-          <el-button link type="danger" :icon="Delete" @click="removeRow($index)" />
-        </template>
-      </el-table-column>
-      <template #empty>暂无行，点下方按钮添加</template>
-    </el-table>
-    <el-button class="object-rows__add" size="small" :icon="Plus" @click="addRow">添加一行</el-button>
+        </el-popover>
+
+        <FieldControl
+          v-else
+          :field="cellField(col)"
+          :model-value="row[col.name]"
+          @update:model-value="onCellUpdate(rowIndex, col.name, $event)"
+        />
+      </div>
+      <!-- 删除按钮不常显：鼠标悬停 / 聚焦该行才出现 -->
+      <el-button
+        class="object-rows__remove"
+        link
+        type="danger"
+        :icon="Delete"
+        :aria-label="`删除第 ${rowIndex + 1} 行`"
+        @click="removeRow(rowIndex)"
+      />
+    </div>
+    <el-tooltip content="添加一行" placement="top">
+      <el-button
+        class="object-rows__add"
+        size="small"
+        :icon="Plus"
+        aria-label="添加一行"
+        @click="addRow"
+      />
+    </el-tooltip>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ElButton, ElPopover, ElTable, ElTableColumn } from 'element-plus';
+import { ElButton, ElPopover, ElTooltip } from 'element-plus';
 import { Delete, Plus } from '@element-plus/icons-vue';
 import type { PropSchema } from '@/api/databus/component/types';
 import FieldControl from '../FieldControl.vue';
@@ -78,11 +88,20 @@ const rows = computed<Record<string, unknown>[]>(() =>
   Array.isArray(props.modelValue) ? (props.modelValue as Record<string, unknown>[]) : []
 );
 
-function colMinWidth(col: PropSchema): number {
-  if (col.widget === 'OBJECT') return 120;
-  if (col.widget === 'TEXTAREA' || col.widget === 'JSON') return 200;
-  if (col.widget === 'BOOLEAN') return 80;
-  return 150;
+/** 行内无表头：列宽按控件形态分配，文本类均分，枚举/数值/开关/对象按钮各自定宽 */
+function cellClass(col: PropSchema): string {
+  if (col.widget === 'SELECT') return 'object-rows__cell--select';
+  if (col.widget === 'NUMBER') return 'object-rows__cell--number';
+  if (col.widget === 'BOOLEAN' || col.widget === 'OBJECT') return 'object-rows__cell--fixed';
+  return '';
+}
+
+/** 无表头时下拉的占位文案退回列名，否则一排「请选择」分不清哪列是哪列 */
+function cellField(col: PropSchema): PropSchema {
+  if (col.widget === 'SELECT' && !col.placeholder) {
+    return { ...col, placeholder: col.label || col.name || '请选择' };
+  }
+  return col;
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -137,20 +156,68 @@ function emitChange() {
 </script>
 
 <style scoped>
-/* 表格在 el-form-item__content（flex 容器）里：必须给独立宽度约束，避免列的 min-width
-   把 flex 项撑宽后又触发 el-table 重新算列宽，形成持续拉长的布局回环 */
+/* 行列表形态（对齐子链入参映射）：不套表格，一行一组控件，删除图标收进 hover */
 .object-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   width: 100%;
   min-width: 0;
 }
 
-.object-rows__table {
-  width: 100%;
-  max-width: 100%;
+.object-rows__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.object-rows__cell {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.object-rows__cell--select {
+  flex: 0 1 118px;
+  min-width: 92px;
+}
+
+.object-rows__cell--number {
+  flex: 0 0 112px;
+  min-width: 0;
+}
+
+.object-rows__cell--fixed {
+  flex: 0 0 auto;
+}
+
+.object-rows__remove {
+  flex: none;
+  padding: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+  color: var(--el-color-danger);
+}
+
+.object-rows__row:hover .object-rows__remove,
+.object-rows__row:focus-within .object-rows__remove {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .object-rows__remove {
+    opacity: 1;
+  }
 }
 
 .object-rows__add {
-  margin-top: 6px;
+  align-self: flex-start;
+  border: none;
+}
+
+.object-rows__empty {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
 }
 
 .object-rows__nested-title {

@@ -16,20 +16,26 @@
           <span class="cmp-props__name">{{ ctx.headerLabel.value }}</span>
         </span>
         <span class="cmp-props__actions">
+          <button
+            v-if="showLabelMode"
+            type="button"
+            class="label-toggle"
+            :class="{ 'is-raw': showRawPath }"
+            :aria-pressed="showRawPath"
+            aria-label="切换引用标签显示：中文说明 / 原始路径"
+            title="关闭显示中文说明，打开显示原始路径"
+            @click="toggleRawPath"
+          >
+            <span class="label-toggle__thumb">
+              <span class="label-toggle__icons">
+                <SvgIcon class="label-toggle__icon label-toggle__icon--desc" icon-class="lucide:languages" />
+                <SvgIcon class="label-toggle__icon label-toggle__icon--path" icon-class="lucide:braces" />
+              </span>
+            </span>
+          </button>
           <el-tag v-if="node.data.virtual" size="small" type="info">虚拟节点</el-tag>
           <el-tag v-else-if="ctx.isJunction.value" size="small" type="info">汇合点</el-tag>
           <el-tag v-else-if="ctx.isPlaceholder.value" size="small" type="info">空槽</el-tag>
-          <el-tag v-else-if="node.data.operator" size="small" type="warning">算子</el-tag>
-          <el-button
-            v-if="!ctx.isJunction.value && !ctx.isPlaceholder.value"
-            class="cmp-props__delete"
-            text
-            size="small"
-            :icon="Delete"
-            title="删除节点"
-            aria-label="删除节点"
-            @click="emit('delete', node.id)"
-          />
           <el-button
             v-if="collapsible"
             class="cmp-props__fold"
@@ -91,9 +97,10 @@
 
 <script setup lang="ts">
 import { computed, provide } from 'vue';
+import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import type { Node } from '@vue-flow/core';
 import { ElAlert, ElButton, ElEmpty, ElTag } from 'element-plus';
-import { Delete, Fold } from '@element-plus/icons-vue';
+import { Fold } from '@element-plus/icons-vue';
 import type { CmpNodeData } from '../../composables/useElTreeModel';
 import ConditionGateFields from './cmp-props/ConditionGateFields.vue';
 import NodeTitleField from './cmp-props/NodeTitleField.vue';
@@ -102,7 +109,10 @@ import ReplaceConditionDialog from './cmp-props/ReplaceConditionDialog.vue';
 import SchemaLeafFields from './cmp-props/SchemaLeafFields.vue';
 import ScriptLeafFields from './cmp-props/ScriptLeafFields.vue';
 import SwitchRouteFields from './cmp-props/SwitchRouteFields.vue';
-import { DATA_SOURCES_KEY } from '@/views/databus/editor/components/schema-form/widgets/dataSources';
+import {
+  DATA_SOURCES_KEY,
+  useRefLabelMode
+} from '@/views/databus/editor/components/schema-form/widgets/dataSources';
 import {
   createConditionSlotActions,
   provideConditionSlotActions
@@ -120,7 +130,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'delete', id: string): void;
   (e: 'data-change'): void;
   (e: 'fold'): void;
 }>();
@@ -130,6 +139,22 @@ const ctx = createPropsContext(computed(() => props.node));
 providePropsContext(ctx);
 // 参数框「可用数据」：上一步 / 可达上游节点 / 变量清单（Prompt 变量插入共用）
 provide(DATA_SOURCES_KEY, ctx.dataSources);
+
+useLucideSubset();
+
+// 引用标签显示方式（中文说明 / 原始路径）：全局偏好，标题栏开关
+const labelMode = useRefLabelMode();
+const showRawPath = computed(() => labelMode.value === 'path');
+const toggleRawPath = () => {
+  labelMode.value = labelMode.value === 'path' ? 'desc' : 'path';
+};
+const showLabelMode = computed(
+  () =>
+    !!props.node &&
+    !props.node.data.virtual &&
+    !ctx.isJunction.value &&
+    !ctx.isPlaceholder.value
+);
 
 const notifyDataChange = () => emit('data-change');
 const conditionSlot = createConditionSlotActions(ctx, notifyDataChange);
@@ -201,22 +226,100 @@ const showConditionGate = computed(
   flex-shrink: 0;
 }
 
-/* 删除按钮：默认隐藏，hover 标题栏才出现；出现时常显红色 */
-.cmp-props__delete {
-  padding: 4px;
-  color: var(--el-color-danger);
+/* 引用标签显示方式开关：沿用设置页主题开关样式，关闭=中文说明、打开=原始路径 */
+.label-toggle {
+  --toggle-w: 32px;
+  --toggle-h: 18px;
+  --toggle-pad: 2px;
+  --toggle-thumb: calc(var(--toggle-h) - var(--toggle-pad) * 2);
+
+  position: relative;
+  flex-shrink: 0;
+  width: var(--toggle-w);
+  height: var(--toggle-h);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--el-fill-color-darker);
+  cursor: pointer;
   opacity: 0;
-  transition: opacity 0.12s ease, background-color 0.12s ease;
+  transition: background-color 0.24s ease, opacity 0.12s ease;
 }
 
-.cmp-props__header:hover .cmp-props__delete,
-.cmp-props__delete:focus-visible {
+/* 默认隐藏，hover 标题栏才出现；原始路径模式下常显，提示当前处于另一种显示方式 */
+.cmp-props__header:hover .label-toggle,
+.label-toggle:focus-visible,
+.label-toggle.is-raw {
   opacity: 1;
 }
 
-.cmp-props__delete:hover {
-  color: var(--el-color-danger);
-  background: var(--el-color-danger-light-9);
+.label-toggle:hover {
+  background: var(--el-fill-color-dark);
+}
+
+.label-toggle:focus-visible {
+  outline: 2px solid var(--el-color-primary-light-7);
+  outline-offset: 2px;
+}
+
+.label-toggle__thumb {
+  position: absolute;
+  top: var(--toggle-pad);
+  left: var(--toggle-pad);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--toggle-thumb);
+  height: var(--toggle-thumb);
+  border-radius: 50%;
+  background: var(--el-color-white);
+  box-shadow: var(--el-box-shadow-lighter);
+  transition: transform 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.label-toggle__icons {
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+}
+
+.label-toggle__icon {
+  grid-area: 1 / 1;
+  transition: opacity 0.18s ease, transform 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.label-toggle__icon--desc {
+  color: var(--el-color-warning);
+  opacity: 1;
+  transform: none;
+}
+
+.label-toggle__icon--path {
+  color: var(--el-color-primary);
+  opacity: 0;
+  transform: rotate(-75deg) scale(0.7);
+}
+
+.label-toggle.is-raw {
+  background: var(--el-color-primary);
+}
+
+.label-toggle.is-raw:hover {
+  background: var(--el-color-primary-light-3);
+}
+
+.label-toggle.is-raw .label-toggle__thumb {
+  transform: translateX(calc(var(--toggle-w) - var(--toggle-thumb) - var(--toggle-pad) * 2));
+}
+
+.label-toggle.is-raw .label-toggle__icon--desc {
+  opacity: 0;
+  transform: rotate(75deg) scale(0.7);
+}
+
+.label-toggle.is-raw .label-toggle__icon--path {
+  opacity: 1;
+  transform: none;
 }
 
 .cmp-props__dot {

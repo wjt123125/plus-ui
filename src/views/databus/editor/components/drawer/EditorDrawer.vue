@@ -1,11 +1,11 @@
 <!--
-  画布左侧检查器：顶部固定「组件 | 链路」双入口，内容与选中态解耦。
+  画布卡片内左侧停靠的检查器（与画布并排、同处一张白卡）：顶部固定「组件 | 链路」双入口，内容与选中态解耦。
   - 点节点/连线 → 组件页显示选中项；
   - 点画布空白 → 只取消选中，不自动切到链路（组件页停在未选中空态）；
   - 链路只能由用户主动点 tab 进入，进入后点空白保持当前内容。
   EL 预览与大纲已移到画布右上工具条按需弹出；资源树在工作台右侧栏。 -->
 <template>
-  <div class="editor-drawer" :class="{ 'is-collapsed': collapsed }">
+  <div class="editor-drawer">
     <div class="editor-drawer__tabs" role="tablist" aria-label="检查器视图">
       <DbSeg
         class="db-seg--compact editor-drawer__seg"
@@ -34,7 +34,6 @@
           v-else-if="selectedNode"
           :node="selectedNode"
           :collapsible="false"
-          @delete="port.deleteNode($event)"
           @data-change="port.commit()"
         />
         <EdgeProps v-else-if="selectedEdge" :edge="selectedEdge" />
@@ -65,11 +64,10 @@ const props = withDefaults(
   defineProps<{
     /** 当前画布的名片 */
     port: DrawerPort;
-    collapsed?: boolean;
     /** 是否在标题栏显示收起检查器按钮 */
     collapsible?: boolean;
   }>(),
-  { collapsed: false, collapsible: false }
+  { collapsible: false }
 );
 
 const emit = defineEmits<{ fold: [] }>();
@@ -118,10 +116,6 @@ watch(
   overflow: hidden;
   background-color: var(--db-surface, var(--el-bg-color));
   border-radius: var(--db-r-card);
-}
-
-.editor-drawer.is-collapsed {
-  border-radius: 0;
 }
 
 .editor-drawer__tabs {

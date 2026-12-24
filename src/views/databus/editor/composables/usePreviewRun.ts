@@ -8,6 +8,7 @@ import { executeChain } from '@/api/databus/execution';
 import type { DatabusExecutionResult } from '@/api/databus/execution/types';
 import { buildDefaultsJson, getPathValue } from '../input-params';
 import { getDef } from '../cmp-defs';
+import { DATABUS_CHAIN_DEF_TYPE } from '@/constants/databus-chain';
 import type { ElNode, ElTreeModel } from './useElTreeModel';
 import { flattenInputSugar } from './inputSugar';
 
@@ -200,7 +201,9 @@ export function usePreviewRun(store: PreviewRunStore) {
     const map = new Map<string, { code: string; cfg: unknown }>();
     const walk = (n: ElNode | null | undefined) => {
       if (!n) return;
-      if (n.componentCode) {
+      if (n.type === DATABUS_CHAIN_DEF_TYPE) {
+        if (n.tag) map.set(n.tag, { code: DATABUS_CHAIN_DEF_TYPE, cfg: {} });
+      } else if (n.componentCode) {
         let cfg: unknown = {};
         if (n.data) {
           try {

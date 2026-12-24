@@ -22,11 +22,7 @@
     <div
       ref="wspEl"
       class="wsp"
-      :style="{
-        '--wsp-drawer-max': `${drawerMaxWidth}px`,
-        '--ws-canvas-rail-w': `${canvasRailWidth}px`,
-        '--ws-canvas-rail-gap': canvasRailWidth > 0 ? '8px' : '0px'
-      }"
+      :style="{ '--wsp-drawer-max': `${drawerMaxWidth}px` }"
     >
       <!-- 栏 1：会话历史（AI 助手的兄弟栏）；点条目切会话，表头「＋新建」开新会话 -->
       <AiHistoryRail
@@ -95,7 +91,7 @@
 
       <!-- 栏 2.5：中栏容器 = 工作面板（五 kind 主内容区）+ 底部终端。
            非画布 tab：终端落在中栏底部，占满中栏宽度并四周留 margin；
-           画布 tab：终端经插槽下沉到画布右列（与画布纵向叠放、只占画布列宽度），检查器左列贯穿全高 -->
+           画布 tab：终端经插槽下沉到画布下方（与画布纵向叠放、左右缘与画布对齐） -->
       <div class="wsp__center">
         <WorkspaceWorkPanel
           ref="workPanelRef"
@@ -168,7 +164,7 @@
       </div>
 
       <!-- 栏 4：右侧资源树（工作台级导航，IDE 式右资源面板；header「资源」开关控制折叠；
-           检查器已移入画布左侧替代原物料区，不再占右侧栏） -->
+           检查器已收进画布卡片内左侧替代原物料区，不再占右侧栏） -->
       <template v-if="!drawerCollapsed">
         <Splitter
           v-model="drawerWidth"
@@ -218,7 +214,7 @@
 </template>
 
 <script setup name="DatabusWorkspace" lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useUserStore } from '@/store/modules/user';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -245,7 +241,6 @@ import { useComponentTaxonomy } from '@/views/databus/editor/composables/useComp
 import { usePhIcons } from '@/views/databus/editor/composables/usePhIcons';
 import { loadBrandIcons } from '@/views/databus/workbench/composables/useBrandIcons';
 import { usePanelCollapse } from '@/views/databus/editor/composables/usePanelCollapse';
-import { WORKBENCH_CANVAS_RAIL_KEY } from '@/views/databus/editor/composables/useWorkbenchRail';
 
 import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
 import { formatDuration } from '@/views/databus/workspace/panel/monitor/monitorFormat';
@@ -318,18 +313,7 @@ const togglingCode = ref<string>();
 const wb = useWorkspaceTabs();
 const { tabs, activeKey, refreshTokens, refresh, refreshByKind } = wb;
 
-// 内嵌画布左检查器占宽（由激活的 ChainCanvasPane 上报）：
-// 提升到工作区宿主 provide，经 .wsp 内联变量下发，tab 条与画布白卡顶段据此让出左缘
-const canvasRailWidth = ref(0);
-provide(WORKBENCH_CANVAS_RAIL_KEY, canvasRailWidth);
 const activeWorkTabKind = computed(() => tabs.value.find((tab) => tab.key === activeKey.value)?.kind);
-watch(
-  activeWorkTabKind,
-  (kind) => {
-    if (kind !== 'canvas') canvasRailWidth.value = 0;
-  },
-  { immediate: true }
-);
 
 /** 设置入口（§7 改造点3）：壳内开设置 tab（全局单例），不再跳 RuoYi 后台 */
 const router = useRouter();
@@ -502,7 +486,7 @@ function onRevealAiRail(): void {
 /** 会话历史栏：与其它工作台共享同一单例，AI 收起/拖到最窄时单向连带收起 */
 const { collapsed: historyCollapsed, width: historyWidth, bindHistoryToAi } = useAiSessionHistory();
 bindHistoryToAi(aiCollapsed, aiWidth, AI_MIN_WIDTH);
-// header「资源」开关：控制右侧资源树抽屉显隐（检查器已移入画布左侧）
+// header「资源」开关：控制右侧资源树抽屉显隐（检查器已收进画布卡片内左侧）
 const { collapsed: drawerCollapsed } = usePanelCollapse('databus.resource.collapsed');
 
 /* —— 右侧资源树宽度：JS 只算「用户想拖到哪」，上下限才是布局不变量 ——

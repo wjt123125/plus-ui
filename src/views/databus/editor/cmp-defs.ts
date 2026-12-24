@@ -363,6 +363,9 @@ function toCmpDef(opt: ComponentOption, validGroups: Set<string>): CmpDef {
  * - 每次调用先清空上一批物料再重建：后端停用/删除的件下一秒就从面板消失；
  * - 接口失败不调用本函数，物料区保持上一批（会话期仅首拉）或为空，绝不塞本地数据。
  */
+/** 仅后端 EL 使用的内置组件编码：不出现在物料面板（chainRef 是 CHAIN 节点的 EL 载体） */
+const INTERNAL_COMPONENT_CODES = new Set(['chainRef']);
+
 export function applyComponentOptions(options: ComponentOption[]): void {
   const validGroups = knownGroupKeys();
   // 直接遍历 Map.keys()：删除当前游标键在 Map 迭代规范下安全（未访问到的键删除后即跳过）
@@ -377,8 +380,8 @@ export function applyComponentOptions(options: ComponentOption[]): void {
     }
   }
   for (const opt of options) {
-    // 无 code 的脏项跳过；与结构件撞码的远程项不允许覆盖画布语法
-    if (!opt?.code || STRUCTURE_TYPES.has(opt.code)) continue;
+    // 无 code 的脏项跳过；与结构件撞码的远程项不允许覆盖画布语法；内部组件不进物料区
+    if (!opt?.code || STRUCTURE_TYPES.has(opt.code) || INTERNAL_COMPONENT_CODES.has(opt.code)) continue;
     const def = toCmpDef(opt, validGroups);
     CMP_DEFS.push(def);
     DEF_MAP.set(def.type, def);

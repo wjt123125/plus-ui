@@ -258,7 +258,7 @@
    空面板浪费且分散视线。收宽到内容宽，!important 压内联值，max-width 兜超长选项。
    单独用 db-select-popper 而非 db-popper：后者会套玻璃皮肤（圆角/阴影/底色），
    这里只想要宽度收窄，令牌照常继承。 */
-.db-select-popper.el-select-dropdown {
+.db-select-popper:not(.db-chain-popper).el-select-dropdown {
   width: max-content !important;
   min-width: 96px !important;
   max-width: min(360px, 90vw);
@@ -274,6 +274,56 @@
   line-height: 30px;
   font-size: 13px;
   border-radius: 7px;
+}
+
+/* 紧凑修饰：属性面板内嵌 28px 触发器旁边的下拉（如子链入参选择），
+   行高与字号跟触发器同档，避免比输入框还重的观感。 */
+.db-select-popper--compact .el-select-dropdown__list {
+  padding: 4px;
+}
+
+.db-select-popper--compact .el-select-dropdown__item {
+  height: 26px;
+  min-height: 26px;
+  line-height: 26px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.db-select-popper--compact.el-select-dropdown {
+  min-width: 112px !important;
+}
+
+/* 链路选择器（ChainSelect）：与试运行「选择历史执行记录」选单同款——
+   面板内顶部搜索框 + 紧凑单行（状态点 + #编码 + 名称），行高收到 28px。
+   面板宽度走 fit-input-width 与触发器等宽（上方收窄规则已用 :not 排除本类）；
+   EP 外层面壳自带 8px padding，会把面板撑得比触发器宽，这里去掉外层内边距。 */
+.el-select__popper.db-chain-popper.el-popper {
+  padding: 0;
+}
+
+.db-chain-popper .el-select-dropdown__header {
+  border-bottom: none;
+}
+
+.db-chain-popper .el-select-dropdown__list {
+  padding: 4px;
+}
+
+.db-chain-popper .el-select-dropdown__item {
+  height: 28px;
+  min-height: 28px;
+  line-height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.db-chain-popper .el-select-dropdown__item .db-card-option__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* 右键菜单式下拉（治理「更多」等）：全局 vendors/_dropdown.scss 的 min-height:36px
    + margin:2px 是管理页要的大行高，不能动；databus 内的动作菜单要资源树右键菜单

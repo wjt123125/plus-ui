@@ -7,6 +7,7 @@
  */
 import { inject, computed, type ComputedRef, type InjectionKey, type Ref } from 'vue';
 import type { ChainVariable } from '@/api/databus/chain/types';
+import { usePersisted } from '@/views/databus/workbench/composables/usePersisted';
 
 /** 产出字段（前端展示用，来自组件定义或脚本节点自报） */
 export interface DataSourceField {
@@ -227,37 +228,139 @@ export function hasRawPath(value: string): boolean {
   return /\$\.(?:nodes|vars|input|[A-Za-z0-9_\-\u4e00-\u9fa5])/.test(stripped);
 }
 
+/**
+ * 引用标签显示方式：desc=中文说明（默认），path=原始路径。
+ * 模块级单例，所有参数框共用；偏好落 localStorage（databus.expr.label-mode）。
+ */
+export type RefLabelMode = 'desc' | 'path';
+
+const labelMode = usePersisted<RefLabelMode>('databus.expr.label-mode', 'desc');
+
+export function useRefLabelMode(): Ref<RefLabelMode> {
+  return labelMode;
+}
+
 export interface ReferenceChip {
   start: number;
   end: number;
-  /** 展示标签（上一步.字段 / 节点.字段 / 变量.名） */
+  /** 标签文字：说明模式优先字段说明，路径模式为表达式路径简写（input.字段 / nodes.节点.字段 / vars.变量） */
   label: string;
+  /** 悬停提示：展示另一种写法（说明模式给原始路径，路径模式给中文说明） */
+  tip: string;
   kind: 'input' | 'node' | 'var' | 'expr';
 }
 
+/** 取路径首个字段名与剩余子路径：`.result.items[0]` 或 `['x'].y` */
+function splitFirstField(rest: string): { field: string; suffix: string } {
+  const dot = /^\.([^.\s[\]]+)/.exec(rest);
+  if (dot) return { field: dot[1], suffix: rest.slice(dot[0].length) };
+  if (rest.startsWith('[')) {
+    const close = rest.indexOf(']');
+    if (close > 0) {
+      const inner = rest.slice(1, close).trim().replace(/^['"]|['"]$/g, '');
+      return { field: inner, suffix: rest.slice(close + 1) };
+    }
+  }
+  return { field: '', suffix: rest };
+}
+
 /** 把参数值里的 `{{ ... }}` 引用切成标签（删标签时整体删除对应片段） */
-export function parseReferenceChips(value: string): ReferenceChip[] {
+export function parseReferenceChips(
+  value: string,
+  ds: DataSources = EMPTY_DATA_SOURCES,
+  mode: RefLabelMode = 'desc'
+): ReferenceChip[] {
   if (!value) return [];
   const chips: ReferenceChip[] = [];
+
+  // 节点名表：标题优先，重名时补节点标识区分
+  const nodeByTag = new Map<string, DataSourceNode>();
+  const titleCounts = new Map<string, number>();
+  for (const n of [ds.previous, ...ds.nodes]) {
+    if (!n || nodeByTag.has(n.tag)) continue;
+    nodeByTag.set(n.tag, n);
+    const title = n.title?.trim() || n.tag;
+    titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
+  }
+
+  /** 节点类引用（上一步 / 上游节点）按当前模式生成标签 */
+  const nodeChip = (
+    start: number,
+    end: number,
+    kind: 'input' | 'node',
+    fallbackTag: string,
+    field: string,
+    suffix: string,
+    full: string
+  ): ReferenceChip => {
+    const node = kind === 'input' ? ds.previous : nodeByTag.get(fallbackTag);
+    const rawTitle = node?.title?.trim() || node?.tag || fallbackTag;
+    const displayName =
+      kind === 'input'
+        ? '上一步'
+        : (titleCounts.get(rawTitle) ?? 0) > 1
+          ? `${rawTitle}（${node?.tag ?? fallbackTag}）`
+          : rawTitle;
+    const desc = node?.outputs.find((o) => o.name === field)?.description?.trim() ?? '';
+    const pathLabel =
+      kind === 'input'
+        ? `input.${field}${suffix}`
+        : `nodes.${node?.tag ?? fallbackTag}.${field}${suffix}`;
+    // 说明只描述整个字段；引用深入到子字段时说明不再适用，退成「节点名.子字段路径」
+    const zhLabel = !desc
+      ? `${displayName}.${field}${suffix}`
+      : suffix
+        ? `${displayName}${suffix}`
+        : desc;
+    if (mode === 'path') {
+      const zhTip = desc
+        ? suffix
+          ? `${displayName}${suffix}`
+          : `${displayName} · ${desc}`
+        : zhLabel;
+      return { start, end, kind, label: pathLabel, tip: zhTip !== pathLabel ? zhTip : full };
+    }
+    return { start, end, kind, label: zhLabel, tip: full };
+  };
+
   const re = /\{\{[\s\S]*?\}\}/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(value)) !== null) {
     const full = m[0];
+    const start = m.index;
+    const end = m.index + full.length;
     const inner = full.slice(2, -2).trim();
-    let label = inner;
-    let kind: ReferenceChip['kind'] = 'expr';
     const seg = '(?:\\.[^.\\s]+|\\[[^\\]]+\\])';
+
     if (new RegExp(`^\\$\\.input${seg}+$`).test(inner)) {
-      label = `上一步${inner.slice('$.input'.length)}`;
-      kind = 'input';
+      const { field, suffix } = splitFirstField(inner.slice('$.input'.length));
+      chips.push(nodeChip(start, end, 'input', '上一步', field, suffix, full));
     } else if (new RegExp(`^\\$\\.nodes\\.[^.\\s]+${seg}+$`).test(inner)) {
-      label = inner.slice('$.nodes.'.length);
-      kind = 'node';
+      const after = inner.slice('$.nodes.'.length);
+      const tagMatch = /^[^.\s[]+/.exec(after);
+      const tag = tagMatch ? tagMatch[0] : after;
+      const { field, suffix } = splitFirstField(after.slice(tag.length));
+      chips.push(nodeChip(start, end, 'node', tag, field, suffix, full));
     } else if (new RegExp(`^\\$\\.vars${seg}$`).test(inner)) {
-      label = `变量.${inner.slice('$.vars'.length).replace(/^\./, '')}`;
-      kind = 'var';
+      const { field } = splitFirstField(inner.slice('$.vars'.length));
+      const name = field || inner.slice('$.vars'.length).replace(/^\./, '');
+      const desc = ds.variables.find((v) => v.name === name)?.description?.trim() ?? '';
+      const pathLabel = `vars.${name}`;
+      if (mode === 'path') {
+        const zhTip = desc ? `${name} · ${desc}` : pathLabel;
+        chips.push({
+          start,
+          end,
+          kind: 'var',
+          label: pathLabel,
+          tip: zhTip !== pathLabel ? zhTip : full
+        });
+      } else {
+        chips.push({ start, end, kind: 'var', label: desc || pathLabel, tip: full });
+      }
+    } else {
+      chips.push({ start, end, kind: 'expr', label: inner, tip: full });
     }
-    chips.push({ start: m.index, end: m.index + full.length, label, kind });
   }
   return chips;
 }

@@ -11,6 +11,7 @@
       <p class="variables-dialog__tip">
         变量清单是声明式映射：读 <code v-pre>{{ $.vars.变量名 }}</code> 时系统按来源解析。链路入参由调用方传入；
         绑定节点产出选上游节点的一个产出字段；计算得出绑定「计算变量」组件的 result 产出。
+        勾选「作为出参」的变量会在本链被别的链当作子流程引用时回传父链。
       </p>
 
       <el-table :data="rows" size="small" border max-height="420">
@@ -65,6 +66,11 @@
             <el-input v-model="row.description" size="small" placeholder="可选" />
           </template>
         </el-table-column>
+        <el-table-column label="作为出参" width="76" align="center">
+          <template #default="{ row }">
+            <el-switch v-model="row.output" />
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="58" align="center">
           <template #default="{ $index }">
             <el-button size="small" type="danger" link @click="removeRow($index)">删除</el-button>
@@ -116,6 +122,8 @@ interface VariableDraft {
   nodeId: string;
   field: string;
   description: string;
+  /** 是否作为子链出参 */
+  output: boolean;
   /** 自动提取来源（节点+字段）；用户改过来源则保存时不再联动重写引用 */
   autoFrom?: { tag: string; field: string } | null;
 }
@@ -150,6 +158,7 @@ function toDraft(v: ChainVariable): VariableDraft {
     nodeId: v.nodeId ?? '',
     field: v.field ?? '',
     description: v.description ?? '',
+    output: v.output === true,
     autoFrom: null
   };
 }
@@ -174,6 +183,7 @@ function addRow() {
     nodeId: '',
     field: '',
     description: '',
+    output: false,
     autoFrom: null
   });
 }
@@ -199,6 +209,7 @@ function addSuggestions() {
       nodeId: s.nodeId,
       field: s.field,
       description: `自动提取：${s.reason}`,
+      output: false,
       autoFrom: { tag: s.nodeId, field: s.field }
     });
   }
@@ -254,7 +265,8 @@ function save() {
       required: row.source === 'INPUT' ? row.required : undefined,
       nodeId,
       field,
-      description: row.description.trim() || undefined
+      description: row.description.trim() || undefined,
+      output: row.output ? true : undefined
     };
     return item;
   });

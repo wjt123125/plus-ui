@@ -27,27 +27,51 @@
     :multiple="multiple"
     :collapse-tags="multiple"
     :collapse-tags-tooltip="multiple"
-    filterable
+    fit-input-width
+    popper-class="db-select-popper db-chain-popper"
     style="width: 100%"
     @update:model-value="onValueChange"
+    @visible-change="onVisibleChange"
   >
+    <template #header>
+      <div class="chain-select__search" @click.stop>
+        <el-input
+          v-model="keyword"
+          size="small"
+          clearable
+          placeholder="搜索链路名称或编码"
+          aria-label="搜索链路"
+        >
+          <template #prefix>
+            <SvgIcon icon-class="lucide:search" />
+          </template>
+        </el-input>
+      </div>
+    </template>
+    <!-- 回显与下拉行同口径：状态圆点 + 名称 #编码，一眼看出选中链路的状态 -->
+    <template #label="{ label, value }">
+      <span class="chain-select__label">
+        <DbStatusDot
+          v-if="showStatusTag"
+          :tone="labelTone(value)"
+          :title="labelTitle(value)"
+        />
+        <span class="chain-select__label-text">{{ label }}</span>
+      </span>
+    </template>
     <el-option
-      v-for="opt in options"
+      v-for="opt in visibleOptions"
       :key="String(opt.id)"
       :label="optionLabel(opt)"
       :value="optValue(opt)"
     >
-      <span>{{ opt.chainName }}</span>
-      <el-tag
-        v-if="showStatusTag"
-        size="small"
-        :type="STATUS_TAG[opt.status ?? ''] ?? 'info'"
-        effect="plain"
-        class="chain-select__status"
-      >
-        {{ STATUS_TEXT[opt.status ?? ''] ?? '未知' }}
-      </el-tag>
-      <span class="chain-select__code">#{{ opt.chainCode }}</span>
+      <DbCardOption
+        :tone="showStatusTag ? statusTone(opt.status) : undefined"
+        :dot-title="STATUS_TEXT[opt.status ?? ''] ?? '未知'"
+        :code="`#${opt.chainCode}`"
+        :label="opt.chainName"
+        :active="isSelected(opt)"
+      />
     </el-option>
     <!-- 当前值不在候选：补只读项，避免下拉显示空白编码让人以为丢了选择（多选时逐个补） -->
     <el-option
@@ -57,11 +81,19 @@
       :value="optValue(miss)"
       disabled
     >
-      <span>{{ optionLabel(miss) }}</span>
+      <DbCardOption tone="muted" :code="`#${miss.chainCode}`" :label="miss.chainName || optionLabel(miss)" />
       <span class="chain-select__code">当前选择已不可选，请重选</span>
     </el-option>
     <template #empty>
-      <span class="chain-select__empty">{{ failed ? '链路列表加载失败，请切走再切回重试' : '暂无可选链路' }}</span>
+      <span class="chain-select__empty">
+        {{
+          failed
+            ? '链路列表加载失败，请切走再切回重试'
+            : keyword.trim()
+              ? '没有匹配的链路'
+              : '暂无可选链路'
+        }}
+      </span>
     </template>
   </el-select>
   <el-tooltip
@@ -84,11 +116,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElButton, ElIcon, ElMessage, ElOption, ElSelect, ElTag, ElTooltip } from 'element-plus';
+import { ElButton, ElIcon, ElMessage, ElOption, ElSelect, ElTooltip } from 'element-plus';
 import { TopRight } from '@element-plus/icons-vue';
 import type { DatabusChainQuery, DatabusChainVo } from '@/api/databus/chain/types';
+import DbCardOption from '../../../components/DbCardOption.vue';
+import DbStatusDot from '../../../components/DbStatusDot.vue';
 import { useChainOptions } from '../../composables/useChainOptions';
 import { DATABUS_TEMPLATE_FLAG_NO } from '@/constants/databus-common';
 
@@ -137,11 +171,18 @@ const emit = defineEmits<{
 }>();
 
 const STATUS_TEXT: Record<string, string> = { DRAFT: '草稿', ENABLED: '已发布', DISABLED: '已下线' };
-const STATUS_TAG: Record<string, 'success' | 'info' | 'warning'> = {
-  DRAFT: 'info',
+const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted'> = {
   ENABLED: 'success',
+  DRAFT: 'muted',
   DISABLED: 'warning'
 };
+
+function statusTone(status?: string) {
+  return STATUS_TONE[status ?? ''] ?? 'muted';
+}
+
+/** 下拉顶部搜索框关键词（与试运行选择执行记录的选单一致：面板内搜索 + 紧凑行） */
+const keyword = ref('');
 
 const query = computed<DatabusChainQuery>(() => ({
   pageNum: 1,
@@ -176,6 +217,42 @@ const options = computed<DatabusChainVo[]>(() => {
 
 function optValue(opt: DatabusChainVo): SelectValue {
   return props.valueKey === 'id' ? (opt.id ?? '') : opt.chainCode;
+}
+
+/** 搜索框过滤后的候选 */
+const visibleOptions = computed<DatabusChainVo[]>(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  if (!kw) return options.value;
+  return options.value.filter(
+    (o) =>
+      (o.chainName ?? '').toLowerCase().includes(kw) ||
+      (o.chainCode ?? '').toLowerCase().includes(kw)
+  );
+});
+
+function isSelected(opt: DatabusChainVo): boolean {
+  return values.value.some((v) => String(v) === String(optValue(opt)));
+}
+
+function onVisibleChange(visible: boolean) {
+  // 收起时清空搜索，下次打开回到全量列表（与试运行记录选单一致）
+  if (!visible) keyword.value = '';
+}
+
+/** 回显圆点：优先按缓存里的真实链路取状态，找不到（已删/当前不可选）给灰点 */
+function labelOption(value: SelectValue | undefined): DatabusChainVo | undefined {
+  if (value === undefined || value === null) return undefined;
+  return chains.value.find((o) => String(optValue(o)) === String(value));
+}
+
+function labelTone(value: SelectValue | undefined) {
+  const opt = labelOption(value);
+  return opt ? statusTone(opt.status) : 'muted';
+}
+
+function labelTitle(value: SelectValue | undefined) {
+  const opt = labelOption(value);
+  return opt ? (STATUS_TEXT[opt.status ?? ''] ?? '未知') : '当前选择已不可选';
 }
 
 function optionLabel(opt: DatabusChainVo): string {
@@ -283,8 +360,33 @@ defineExpose({
   padding-right: 8px;
 }
 
-.chain-select__status {
-  margin-left: 8px;
+.chain-select__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chain-select__label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chain-select__search {
+  padding: 2px 2px 4px;
+}
+
+.chain-select__search :deep(.el-input__wrapper) {
+  border-radius: 8px;
+}
+
+.chain-select__search :deep(.svg-icon) {
+  width: 13px;
+  height: 13px;
+  color: var(--el-text-color-placeholder);
 }
 
 .chain-select__code {
