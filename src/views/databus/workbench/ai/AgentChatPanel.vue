@@ -144,7 +144,7 @@
           popper-class="db-scope db-decision-popper"
           @command="changeChatConnection"
         >
-          <button type="button" class="agent-chat__dock-btn" title="选择大模型连接（仅记住选择，暂不影响对话）">
+          <button type="button" class="agent-chat__dock-btn" title="选择大模型连接（仅记录选择）">
             <SvgIcon :icon-class="chatConnectionIcon" />
             <span>{{ chatConnectionLabel }}</span>
             <SvgIcon icon-class="lucide:chevron-down" class="agent-chat__dock-btn-caret" />
@@ -167,7 +167,7 @@
             </el-dropdown-menu>
             <el-dropdown-menu v-else>
               <el-dropdown-item disabled>
-                还没有大模型连接，请先到连接管理创建（type=llm）
+                还没有大模型连接，请先到连接管理创建
               </el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -1140,7 +1140,7 @@ async function loadApprovalMode(id: string) {
 /** 切换模式：先落库再改本地，失败回读服务端状态，避免界面与真实生效值不一致 */
 async function changeApprovalMode(mode: string) {
   if (!conversationId.value) {
-    ElMessage.info('还没有对话记录，审批模式会在开始对话后生效。');
+    ElMessage.info('开始对话后才能切换审批模式。');
     return;
   }
   if (mode === approvalMode.value) {

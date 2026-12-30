@@ -15,7 +15,7 @@
         <span class="cmp-label">
           语言 language
           <el-tooltip
-            content="无可用引擎时可手填语言名（如 groovy）；后端未装任何脚本引擎 jar 时试运行会报错"
+            content="可手填引擎名（如 groovy），未装引擎 jar 时试运行报错"
             placement="top"
             :show-after="200"
           >
@@ -40,7 +40,7 @@
         <span class="cmp-label">
           脚本 script
           <el-tooltip
-            content="Groovy 语法；布尔脚本必须 return true/false；可直接调任意 Java/hutool 类"
+            content="Groovy 语法；布尔脚本需 return true/false"
             placement="top"
             :show-after="200"
           >
@@ -52,7 +52,7 @@
         v-model="script"
         type="textarea"
         :rows="10"
-        placeholder="def v = databusContext.read('$.vars.订单号'); databusContext.output('script1', 'result', v)"
+        placeholder="def v = databusContext.read('$.vars.orderId'); databusContext.output('script1', 'result', v)"
         @change="onFieldChange"
       />
     </el-form-item>

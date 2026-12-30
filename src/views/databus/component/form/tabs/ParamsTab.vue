@@ -207,7 +207,7 @@
         </div>
         <el-empty
           v-if="!fieldRows.length"
-          description="还没有配置字段；点「添加字段」或切 JSON 模式"
+          description="暂无字段，点「添加字段」或切 JSON"
           :image-size="60"
         />
       </template>
@@ -217,7 +217,7 @@
         <div class="cf-fields__json-tools">
           <el-button size="small" @click="beautifySchemaJson">美化</el-button>
           <el-button size="small" @click="validateSchemaJson">校验</el-button>
-          <span class="cf-hint">只装 schema 体：{'{"fields": [...]}'}；可视化模式不支持的嵌套结构在此保留。</span>
+          <span class="cf-hint">仅填 schema 体；可视化不支持的嵌套结构会保留。</span>
         </div>
         <el-input
           v-model="schemaJson"

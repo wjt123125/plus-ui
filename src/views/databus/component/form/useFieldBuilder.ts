@@ -218,7 +218,7 @@ export function useFieldBuilder() {
       const invalid = fieldRows.value.find((f) => !validateAdvanced(f));
       if (invalid) {
         invalid.uiExpanded = true;
-        ElMessage.error(`字段「${invalid.name || '未命名'}」的高级结构 JSON 不合法，请先修正`);
+        ElMessage.error(`字段「${invalid.name || '未命名'}」的 JSON 不合法`);
         return;
       }
       schemaJson.value = fieldRows.value.length ? buildSchemaText() : '';

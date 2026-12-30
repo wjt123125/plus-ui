@@ -63,7 +63,7 @@
               :rows="3"
               maxlength="500"
               show-word-limit
-              placeholder="一句话说明它能做什么、适合什么场景"
+              placeholder="简要说明用途与适用场景"
             />
           </el-form-item>
 
@@ -102,7 +102,7 @@
               :rows="2"
               maxlength="500"
               show-word-limit
-              placeholder="被驳回后重新提交时，说明本次修改了什么，便于审核者复核"
+              placeholder="说明本次修改内容，便于复核"
             />
           </el-form-item>
         </el-form>
@@ -339,7 +339,7 @@ async function submit() {
     if (form.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR) {
       // 上传即提交：落包、建 def、建市场物料一次完成，统一进待审
       const { data: itemId } = await publishConnector(packageFile.value as File, meta);
-      ElMessage.success('连接器包已提交，等待治理审核启用');
+      ElMessage.success('已提交，等待审核');
       emit('published', { scope: 'mine', highlightId: itemId });
     } else {
       await market.publish({
@@ -347,7 +347,7 @@ async function submit() {
         sourceId: form.sourceId,
         ...meta
       });
-      ElMessage.success('已提交，等待治理审核');
+      ElMessage.success('已提交，等待审核');
       emit('published');
     }
   } catch {

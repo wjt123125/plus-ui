@@ -119,7 +119,7 @@
                       >
                         <DbConfirmBubble
                           title="删除应用"
-                          :content="`删除后该应用的密钥全部失效，外部系统将无法再调用。确认删除「${app.appName}」？`"
+                          :content="`删除「${app.appName}」？其密钥将全部失效。`"
                           confirm-text="删除"
                           danger
                           @confirm="removeApp(app)"
@@ -207,7 +207,7 @@
               <div class="db-row__aside db-mono">{{ row.latency ?? 0 }} ms</div>
             </li>
           </ul>
-          <el-empty v-else-if="!auditLoading" description="暂无调用记录（外部系统调一次接口才会产生一行）" />
+          <el-empty v-else-if="!auditLoading" description="暂无调用记录" />
 
           <pagination
             v-show="auditTotal > 0"

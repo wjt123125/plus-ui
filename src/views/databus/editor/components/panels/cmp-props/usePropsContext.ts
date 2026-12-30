@@ -120,8 +120,8 @@ export function createPropsContext(
 
   const virtualHint = computed(() =>
     canvasNode.value?.data.defType === 'end'
-      ? '结束是链路终点的视觉标记，不参与 EL 表达式生成；如需隐藏可直接删除。'
-      : '开始是链路起点的视觉标记，不参与 EL 表达式生成；如需隐藏可直接删除。'
+      ? '结束只是视觉标记，不参与 EL 生成；可直接删除。'
+      : '开始只是视觉标记，不参与 EL 生成；可直接删除。'
   );
 
   const isScriptLeaf = computed(

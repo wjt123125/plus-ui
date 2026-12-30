@@ -102,14 +102,14 @@ function onChange() {
     return;
   }
   if (!SPACE_NAME_RE.test(newName)) {
-    spaceError.value = '字母开头，只能含字母、数字、下划线';
-    ElMessage.error('数据空间名不合法：字母开头，只能含字母、数字、下划线');
+    spaceError.value = '字母或下划线开头，仅含字母、数字、下划线';
+    ElMessage.error('数据空间名不合法：字母或下划线开头，仅含字母、数字、下划线');
     name.value = oldName;
     return;
   }
   if (treeModel.isDataSpaceNameTaken(newName, n.id)) {
     spaceError.value = '数据空间名已被其他组件占用';
-    ElMessage.error(`数据空间名「${newName}」已被占用，画布内必须唯一`);
+    ElMessage.error(`「${newName}」已被占用，名称必须唯一`);
     name.value = oldName;
     return;
   }
@@ -117,7 +117,7 @@ function onChange() {
   spaceError.value = '';
   name.value = newName;
   if (updated > 0) {
-    ElMessage.success(`数据空间已改名，联动更新了 ${updated} 处路径引用`);
+    ElMessage.success(`已改名，更新 ${updated} 处引用`);
   }
   // 改名可能改动了其他叶子的 data，统一走 commit 重投影 + 刷新 EL 预览
   emit('data-change');

@@ -52,7 +52,7 @@
                   <template #label>
                     应用编码
                     <el-tooltip
-                      content="外部系统唯一标识，如 erp-sync；仅字母、数字、下划线、短横线，2-64 位"
+                      content="外部系统标识，如 erp-sync"
                       placement="top"
                       :show-after="200"
                     >
@@ -98,7 +98,7 @@
                 <el-form-item prop="allowedChains">
                   <template #label>
                     允许链路
-                    <el-tooltip content="只放行选中的已发布链路；留空表示全部允许" placement="top" :show-after="200">
+                    <el-tooltip content="留空表示全部允许" placement="top" :show-after="200">
                       <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
                     </el-tooltip>
                   </template>
@@ -114,7 +114,7 @@
                 <el-form-item prop="ipAllowlist">
                   <template #label>
                     IP 白名单
-                    <el-tooltip content="IP 逗号分隔；留空表示不限制" placement="top" :show-after="200">
+                    <el-tooltip content="逗号分隔，留空不限制" placement="top" :show-after="200">
                       <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
                     </el-tooltip>
                   </template>
@@ -125,7 +125,7 @@
               <el-form-item prop="remark">
                 <template #label>
                   备注
-                  <el-tooltip content="用途、对接方、联系人等，方便以后辨认" placement="top" :show-after="200">
+                  <el-tooltip content="用途、对接方等" placement="top" :show-after="200">
                     <SvgIcon icon-class="lucide:info" class="open-app-form__help" />
                   </el-tooltip>
                 </template>
@@ -135,7 +135,7 @@
 
             <el-tab-pane label="密钥" name="keys">
               <div v-if="!isEdit" class="open-app-form__empty">
-                <p>密钥挂在已保存的应用下：先填写基本信息并保存，再回来签发密钥。</p>
+                <p>请先保存应用，再签发密钥。</p>
                 <el-button @click="activeTab = 'basic'">去填写基本信息</el-button>
               </div>
 
@@ -145,7 +145,7 @@
                     <template #label>
                       用途备注
                       <el-tooltip
-                        content="谁在用，如 ERP 生产环境 · 财务系统调用；列表里按这条用途区分密钥"
+                        content="用途说明，便于区分密钥"
                         placement="top"
                         :show-after="200"
                       >
@@ -188,7 +188,7 @@
                   type="warning"
                   :closable="false"
                   show-icon
-                  title="令牌只显示这一次，关掉后无法再查看，请立即复制保存"
+                  title="令牌仅显示一次，请立即复制。"
                 >
                   <div class="open-app-form__token-value">
                     <span class="db-mono">{{ newToken }}</span>
@@ -264,7 +264,7 @@
                               >
                                 <DbConfirmBubble
                                   title="删除密钥"
-                                  :content="`删除后记录消失，使用「${key.keyPrefix}…」的外部系统立即失效。确认删除？`"
+                                  :content="`删除后使用「${key.keyPrefix}…」的系统立即失效。`"
                                   confirm-text="删除"
                                   danger
                                   @confirm="removeKey(key)"
@@ -289,12 +289,12 @@
     </div>
 
     <footer class="open-app-form__footer">
-      <span class="hint">保存后立即生效，停用应用会让其全部密钥立即失效。</span>
+      <span class="hint">保存后立即生效。</span>
       <span class="open-app-form__spacer" />
       <DbConfirmBubble
         v-if="dirty"
         title="放弃修改"
-        content="当前修改尚未保存，离开后本次编辑将丢失。"
+        content="修改尚未保存，确定离开？"
         confirm-text="放弃"
         danger
         @confirm="emit('cancel')"
@@ -598,7 +598,7 @@ async function issueKey() {
   }
   const remark = keyForm.remark.trim();
   if (!remark) {
-    ElMessage.warning('请填写密钥用途，之后才能认出是谁在用');
+    ElMessage.warning('请填写密钥用途');
     return;
   }
   issuing.value = true;

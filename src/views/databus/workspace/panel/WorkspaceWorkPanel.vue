@@ -30,7 +30,7 @@
                点 × 就地气泡确认（中键无锚点，仍走模态） -->
           <DbConfirmBubble
             v-if="tab.dirty"
-            content="内容尚未保存，关闭后修改将丢失。"
+            content="内容未保存，关闭后丢失。"
             confirm-text="关闭"
             danger
             @confirm="emit('close', tab.key)"
@@ -85,7 +85,7 @@
         <div class="db-empty ws-panel__empty">
           <span class="db-empty__icon"><SvgIcon icon-class="lucide:layout-grid" /></span>
           <p class="db-empty__title">没有打开的面板</p>
-          <p class="db-empty__hint">点右侧资源树的链路打开画布，点组件打开详情，或用上方入口新建</p>
+          <p class="db-empty__hint">从右侧资源树打开资源，或用上方入口新建</p>
         </div>
       </slot>
       <template v-for="tab in tabs" :key="tab.key">

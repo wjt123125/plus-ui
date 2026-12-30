@@ -21,7 +21,7 @@
           :rows="4"
           maxlength="500"
           show-word-limit
-          placeholder="写给使用者看：适用场景 / 前置条件 / 能学到什么"
+          placeholder="适用场景、前置条件、说明"
         />
       </el-form-item>
       <el-form-item label="模板排序" prop="templateSort">

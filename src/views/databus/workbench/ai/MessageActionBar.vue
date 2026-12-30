@@ -18,7 +18,7 @@
       ref="deleteBubble"
       trigger="manual"
       title="删除对话"
-      content="将删除这一轮提问与回答，历史里不再出现。"
+      content="删除本轮问答，不可恢复。"
       confirm-text="删除"
       danger
       @confirm="confirmPendingDelete"

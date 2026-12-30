@@ -13,7 +13,7 @@
   >
     <el-empty
       v-if="!entry"
-      description="试运行结果不跨刷新保留，请回到画布重新运行"
+      description="刷新后清空，请回画布重新运行"
       :image-size="80"
     />
 

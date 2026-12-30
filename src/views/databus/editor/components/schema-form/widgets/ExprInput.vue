@@ -268,24 +268,17 @@ const segments = computed<DisplaySegment[]>(() => {
   return out;
 });
 
-const SIMPLE_NAME = /^[A-Za-z0-9_\-\u4e00-\u9fa5]+$/;
-
-/** 字段/节点名转路径片段：特殊字符用括号名字写法 */
-function keyAccess(name: string): string {
-  return SIMPLE_NAME.test(name) ? `.${name}` : `['${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}']`;
-}
-
-/** 生成引用写法：input / nodes / vars 三形态 */
+/** 生成引用写法：input / nodes / vars 三形态（标识符校验在上游变量/节点输入拦截） */
 function refToken(kind: 'input' | 'nodes', nodes: string[], field: string): string {
   if (kind === 'input') {
-    return `{{ $.input${keyAccess(field)} }}`;
+    return `{{ $.input.${field} }}`;
   }
-  const prefix = `$.nodes${nodes.map(keyAccess).join('')}`;
-  return `{{ ${prefix}${keyAccess(field)} }}`;
+  const prefix = nodes.length ? `$.nodes.${nodes.join('.')}` : '$.nodes';
+  return `{{ ${prefix}.${field} }}`;
 }
 
 function varToken(name: string): string {
-  return `{{ $.vars${keyAccess(name)} }}`;
+  return `{{ $.vars.${name} }}`;
 }
 
 function onInput(value: string) {

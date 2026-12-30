@@ -101,10 +101,10 @@ export interface RowStatusMeta {
 
 /** 「我的上架」行状态 → 圆点：已上架绿点不写字，其余带短词 */
 const MARKET_ITEM_ROW_STATUS: Record<MarketItemStatus, RowStatusMeta> = {
-  PENDING: { tone: 'warning', label: '待审核', reason: '已提交，等待治理审核' },
-  REJECTED: { tone: 'danger', label: '已驳回', reason: '审核未通过，按驳回理由修改后可重新提交' },
-  ONLINE: { tone: 'success', label: '', reason: '已上架，市场可见' },
-  OFFLINE: { tone: 'info', label: '已下架', reason: '已从市场下架，你的源资源不受影响' }
+  PENDING: { tone: 'warning', label: '待审核', reason: '已提交，等待审核' },
+  REJECTED: { tone: 'danger', label: '已驳回', reason: '未通过，修改后可重新提交' },
+  ONLINE: { tone: 'success', label: '', reason: '已上架' },
+  OFFLINE: { tone: 'info', label: '已下架', reason: '已从市场下架，源资源保留' }
 };
 export function marketItemRowStatus(status: MarketItemStatus): RowStatusMeta {
   return MARKET_ITEM_ROW_STATUS[status] ?? { tone: 'info', label: status };
@@ -118,28 +118,28 @@ export function marketItemRowStatus(status: MarketItemStatus): RowStatusMeta {
 export function installRowStatus(row: DatabusMarketInstallVo): RowStatusMeta {
   if (row.resourceType === MARKET_RESOURCE_TYPE.CHAIN) {
     if (row.status === CHAIN_STATUS.DRAFT) {
-      return { tone: 'info', label: '草稿', reason: '链路副本还是草稿，尚未发布' };
+      return { tone: 'info', label: '草稿', reason: '尚未发布' };
     }
     if (row.status === CHAIN_STATUS.DISABLED) {
-      return { tone: 'warning', label: '已下线', reason: '链路已下线，定义保留可重新发布' };
+      return { tone: 'warning', label: '已下线', reason: '定义保留，可重新发布' };
     }
     if (row.health === EXECUTION_STATUS.FAILED) {
-      return { tone: 'danger', label: '最近执行失败', reason: '最近一次执行失败，打开执行记录查看错误详情' };
+      return { tone: 'danger', label: '最近执行失败', reason: '最近一次执行失败' };
     }
     if (row.health === EXECUTION_STATUS.RUNNING) {
-      return { tone: 'warning', label: '执行中', reason: '最近一次执行仍在进行中' };
+      return { tone: 'warning', label: '执行中', reason: '最近一次执行进行中' };
     }
-    return { tone: 'success', label: '', reason: '链路已发布，最近执行正常' };
+    return { tone: 'success', label: '', reason: '已发布，最近执行正常' };
   }
   if (row.resourceType === MARKET_RESOURCE_TYPE.COMPONENT) {
     const enabled = row.status ? row.status === COMPONENT_STATUS.ENABLED : row.enabled !== false;
     return enabled
       ? { tone: 'success', label: '', reason: '组件已启用' }
-      : { tone: 'info', label: '已停用', reason: '组件已停用，链路引用处按停用处理' };
+      : { tone: 'info', label: '已停用', reason: '组件已停用' };
   }
   return row.enabled === false
     ? { tone: 'info', label: '未启用', reason: '尚未启用' }
-    : { tone: 'success', label: '', reason: '连接器已启用，可正常新建连接' };
+    : { tone: 'success', label: '', reason: '已启用' };
 }
 
 /** 连接器 def 行状态 → 圆点：健康语义沿用 connectorHealthMeta（标签只在 hover 提示里出现） */
@@ -181,17 +181,17 @@ export interface ConnectorHealthMeta {
  */
 export function connectorHealthMeta(row?: ConnectorDefVo | null): ConnectorHealthMeta {
   if (!row) {
-    return { label: '无台账行', type: 'info', reason: '运行台账里没有这个连接器，先上传并启用连接器包', usable: false };
+    return { label: '无台账行', type: 'info', reason: '未上传连接器包', usable: false };
   }
   if (row.status !== CONNECTOR_DEF_STATUS.ENABLED) {
     const st = connectorStatusMeta(row.status);
-    return { label: st.label, type: 'info', reason: `连接器${st.label}，未在运行；启用后才能建连接`, usable: false };
+    return { label: st.label, type: 'info', reason: `连接器${st.label}，启用后才能建连接`, usable: false };
   }
   if (row.health === 'MISSING_DRIVER') {
-    return { label: '缺驱动', type: 'warning', reason: row.healthReason || '包里缺 JDBC 驱动，连接必然失败', usable: false };
+    return { label: '缺驱动', type: 'warning', reason: row.healthReason || '包内缺 JDBC 驱动', usable: false };
   }
   if (row.health === 'NOT_LOADED') {
-    return { label: '未装载', type: 'danger', reason: row.healthReason || '运行中没有这个连接器的实例', usable: false };
+    return { label: '未装载', type: 'danger', reason: row.healthReason || '运行中未装载', usable: false };
   }
   return { label: '已启用', type: 'success', reason: '', usable: true };
 }

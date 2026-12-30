@@ -9,15 +9,16 @@
   >
     <div class="variables-dialog">
       <p class="variables-dialog__tip">
-        变量清单是声明式映射：读 <code v-pre>{{ $.vars.变量名 }}</code> 时系统按来源解析。链路入参由调用方传入；
+        变量清单是声明式映射：读 <code v-pre>{{ $.vars.orderAmount }}</code> 时系统按来源解析。链路入参由调用方传入；
         绑定节点产出选上游节点的一个产出字段；计算得出绑定「计算变量」组件的 result 产出。
+        变量名、来源节点标识、来源字段名只允许字母、数字、下划线且不能以数字开头（不支持中文），中文含义请写「说明」列。
         勾选「作为出参」的变量会在本链被别的链当作子流程引用时回传父链。
       </p>
 
       <el-table :data="rows" size="small" border max-height="420">
         <el-table-column label="变量名" min-width="140">
           <template #default="{ row }">
-            <el-input v-model="row.name" size="small" placeholder="订单金额" />
+            <el-input v-model="row.name" size="small" placeholder="orderAmount" />
           </template>
         </el-table-column>
         <el-table-column label="类型" width="108">
@@ -42,7 +43,7 @@
               v-model="row.nodeId"
               size="small"
               :disabled="row.source === 'INPUT'"
-              :placeholder="row.source === 'INPUT' ? '—' : '查订单'"
+              :placeholder="row.source === 'INPUT' ? '—' : 'orderQuery'"
             />
           </template>
         </el-table-column>
@@ -52,7 +53,7 @@
               v-model="row.field"
               size="small"
               :disabled="row.source === 'INPUT'"
-              :placeholder="row.source === 'INPUT' ? '—' : '金额'"
+              :placeholder="row.source === 'INPUT' ? '—' : 'amount'"
             />
           </template>
         </el-table-column>
@@ -63,7 +64,7 @@
         </el-table-column>
         <el-table-column label="说明" min-width="140">
           <template #default="{ row }">
-            <el-input v-model="row.description" size="small" placeholder="可选" />
+            <el-input v-model="row.description" size="small" placeholder="可选，中文说明" />
           </template>
         </el-table-column>
         <el-table-column label="作为出参" width="76" align="center">
@@ -111,6 +112,9 @@ import type { VariableSuggestion } from '../../composables/variableSuggest';
 
 const TYPES: Array<NonNullable<ChainVariable['type']>> = ['string', 'number', 'boolean', 'object', 'array'];
 const SOURCES: ChainVariableSource[] = ['INPUT', 'BIND', 'COMPUTED'];
+/** 路径标识符规则，与后端 DatabusIdentifier 保持一致 */
+const IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const IDENTIFIER_RULE = '只允许字母、数字、下划线，且不能以数字开头（不支持中文和特殊字符）';
 
 interface VariableDraft {
   name: string;
@@ -224,12 +228,23 @@ function validate(list: VariableDraft[]): string | null {
   for (const row of list) {
     const name = row.name.trim();
     if (!name) return '变量名不能为空';
+    if (!IDENTIFIER_RE.test(name)) return `变量名「${name}」不合法：${IDENTIFIER_RULE}`;
     if (seen.has(name)) return `变量名重复：${name}`;
     seen.add(name);
     if (!TYPES.includes(row.type)) return `变量类型非法：${row.type}`;
     if (!SOURCES.includes(row.source)) return `变量来源非法：${row.source}`;
-    if (row.source !== 'INPUT' && (!row.nodeId.trim() || !row.field.trim())) {
-      return `变量 ${name} 是绑定/计算来源，必须填写来源节点与来源字段`;
+    if (row.source !== 'INPUT') {
+      const nodeId = row.nodeId.trim();
+      const field = row.field.trim();
+      if (!nodeId || !field) {
+        return `变量 ${name} 是绑定/计算来源，必须填写来源节点与来源字段`;
+      }
+      if (!IDENTIFIER_RE.test(nodeId)) {
+        return `变量 ${name} 的来源节点标识「${nodeId}」不合法：${IDENTIFIER_RULE}`;
+      }
+      if (!IDENTIFIER_RE.test(field)) {
+        return `变量 ${name} 的来源字段名「${field}」不合法：${IDENTIFIER_RULE}`;
+      }
     }
   }
   return null;

@@ -61,7 +61,7 @@
 
       <!-- junction/placeholder 不可编辑 -->
       <div v-else-if="ctx.isJunction.value || ctx.isPlaceholder.value" class="cmp-props__hint-box">
-        <span v-if="ctx.isJunction.value">汇合锚点是分支结构自动产生的虚拟节点，不可单独编辑。</span>
+        <span v-if="ctx.isJunction.value">汇合锚点由分支结构自动产生，不可编辑。</span>
         <span v-else>拖入业务组件可替换此空槽。</span>
       </div>
 

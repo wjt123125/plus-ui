@@ -861,8 +861,8 @@ async function handleDelete(row: ComponentRegistryRow, confirmed = false) {
 /**
  * 卡片开关：val=true 启用（status ENABLED）/ false 停用（status DISABLED）。
  * 停用不硬拦：仅提示面板不可见、已发布链路继续跑（库存脚本件重启后不再注册，重启用恢复）。
- * 走独立启停端点（databus:component:toggle，治理专属）：不再借「修改组件」整包提交改 status，
- * 否则操作员凭 edit 权限也能停物料投放。入口显隐由 v-hasRoles(['databus_gov']) / v-hasPermi 同源门控。
+ * 走独立启停端点（databus:component:toggle，独立权限点）：不再借「修改组件」整包提交改 status，
+ * 否则有改组件权限也能停物料投放。入口显隐由 v-hasPermi 权限串同源门控。
  */
 async function toggleEnabled(row: ComponentRegistryRow, val: boolean, confirmed = false) {
   if (!row.db || togglingCode.value) {
@@ -871,8 +871,8 @@ async function toggleEnabled(row: ComponentRegistryRow, val: boolean, confirmed 
   // 市场管理页的开关已在触发处用气泡确认（confirmed=true），这里不再重复弹窗
   if (!val && !confirmed) {
     await modal.confirm(
-      `确认停用「${row.name}」？停用后编辑器面板不再露出；已发布链路仍继续运行` +
-        (row.scripted ? '，但服务重启后该脚本件不会重新注册（重启用即恢复）。' : '。'),
+      `确认停用「${row.name}」？停用后编辑器不再提供，已发布链路不受影响` +
+        (row.scripted ? '；脚本件重启后不注册，重启用恢复。' : '。'),
       { customClass: 'db-scope' }
     );
   }
@@ -1381,7 +1381,7 @@ function notifyCanvasSkipped(chainName?: string, runId?: string, sourceConversat
   // 画布是客观事实，不按会话过滤；来自别的会话的事件加前缀，避免用户误以为是当前会话做的
   const fromOther = !!sourceConversationId && sourceConversationId !== conversationId.value;
   appendSystem(
-    `${fromOther ? '（来自另一个会话）' : ''}已丢弃 AI 对「${chainName ?? '当前链路'}」的画布更新：画布上有未保存的改动。请先保存或放弃本地修改，再让 AI 重试。`,
+    `${fromOther ? '（来自另一个会话）' : ''}已丢弃 AI 对「${chainName ?? '当前链路'}」的更新：画布有未保存改动，请先保存后重试。`,
     AGENT_EVENT.CHAIN_CANVAS_SKIPPED
   );
   if (runId) {
@@ -1470,7 +1470,7 @@ useAgentPush((payload) => {
   }
 
   // 分支 2：脏且是同一 chainId → 人工确认；拒绝则丢弃事件并回推提示（绝不静默覆盖）
-  ElMessageBox.confirm('AI 要更新这张画布，你未保存的改动会被覆盖，是否继续？', '画布有未保存改动', {
+  ElMessageBox.confirm('AI 将更新画布，未保存的修改会被覆盖。', '画布有未保存改动', {
     confirmButtonText: '覆盖并重画',
     cancelButtonText: '丢弃本次更新',
     type: 'warning',
@@ -1770,7 +1770,7 @@ async function guidePublishAfterChain(result?: ChainPublishResultVo): Promise<vo
   const others = result?.otherUnlistedComponents ?? [];
   if (!guide.length) {
     if (others.length) {
-      modal.msgWarning(`发布成功；链路引用了他人未上架组件：${others.join('、')}（不影响发布与运行）`);
+      modal.msgWarning(`发布成功；引用了他人未上架组件：${others.join('、')}`);
     } else {
       modal.msgSuccess('发布成功');
     }
@@ -1781,7 +1781,7 @@ async function guidePublishAfterChain(result?: ChainPublishResultVo): Promise<vo
     h(
       'p',
       { style: 'margin:0;font-size:13px;line-height:1.6;color:var(--el-text-color-regular);' },
-      `发布成功。还有 ${guide.length} 项你的物料未上架市场，上架后他人才能安装完整链路：`
+      `发布成功。还有 ${guide.length} 项物料未上架，上架后才能安装完整链路：`
     ),
     h(
       'div',
@@ -1812,7 +1812,7 @@ async function guidePublishAfterChain(result?: ChainPublishResultVo): Promise<vo
           h(
             'p',
             { style: 'margin:0;font-size:12px;color:var(--el-text-color-secondary);' },
-            `另引用了他人未上架组件：${others.join('、')}（不影响发布与运行）`
+            `另引用了他人未上架组件：${others.join('、')}`
           )
         ]
       : []),
@@ -1826,7 +1826,7 @@ async function guidePublishAfterChain(result?: ChainPublishResultVo): Promise<vo
       customClass: 'db-scope'
     });
   } catch {
-    modal.msgWarning('发布成功；物料暂未上架，可稍后在物料市场手动上架');
+    modal.msgWarning('发布成功；可稍后在市场手动上架');
     return;
   }
   await publishMarketBatch({
@@ -1858,7 +1858,7 @@ async function handleDeleteChain(node: ResourceTreeNode) {
   const key = `canvas:${chainId}`;
   const opened = tabs.value.find((t) => t.key === key);
   if (opened?.dirty) {
-    ElMessage.warning(`链路「${node.label}」画布有未保存改动，请先保存或关闭该画布 tab 后再删除`);
+    ElMessage.warning(`链路「${node.label}」有未保存改动，请先保存后再删除`);
     return;
   }
   await modal.confirm(`是否确认删除链路"${node.label}"？删除后不可恢复。`, { customClass: 'db-scope' });

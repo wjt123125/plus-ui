@@ -100,7 +100,7 @@
         </div>
         <div class="pane__foot">
           <p v-if="jsonError" class="pane__error">{{ jsonError }}（左侧条目保留）</p>
-          <p v-else class="pane__hint">JSON 合法时按叶子自动拆回左侧条目；必填勾按路径保留</p>
+          <p v-else class="pane__hint">JSON 合法时自动拆回左侧条目；必填勾按路径保留</p>
         </div>
       </div>
     </div>

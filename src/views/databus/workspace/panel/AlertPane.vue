@@ -69,7 +69,7 @@
           </div>
           <el-empty
             v-else-if="recordList.length === 0"
-            description="暂无告警记录（规则命中后产生首条）"
+            description="暂无告警记录"
             :image-size="80"
           />
           <ul v-else class="db-list">
@@ -226,10 +226,7 @@ const handleEvaluate = async () => {
   try {
     const res = await evaluateAlert();
     const data: AlertEvaluateVo = res.data;
-    ElMessage.success(
-      `评估完成：扫描 ${data.ruleCount} 条规则，触发 ${data.firedCount} 条、恢复 ${data.recoveredCount} 条，`
-      + `通知成功 ${data.notifySuccess} / 失败 ${data.notifyFailed}，耗时 ${data.costMillis} ms`
-    );
+    ElMessage.success(`评估完成：规则 ${data.ruleCount}，触发 ${data.firedCount}，恢复 ${data.recoveredCount}`);
     await getRecordList();
   } finally {
     evaluating.value = false;

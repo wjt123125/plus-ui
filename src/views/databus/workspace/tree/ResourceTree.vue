@@ -38,7 +38,7 @@
              详细诊断点开「运行健康」tab（导航面 ↔ 诊断面分离） -->
         <el-tooltip
           v-if="unhealthy?.length"
-          :content="`${unhealthy.length} 个脚本件启动期失败，查看运行健康`"
+          :content="`${unhealthy.length} 个脚本件编译失败，查看运行健康`"
           placement="bottom"
         >
           <button
@@ -306,7 +306,7 @@ const emit = defineEmits<{
 const canCreate = computed(
   () =>
     checkPermi(['databus:editor:add']) ||
-    checkPermi(['databus:component:add']) ||
+    checkPermi(['databus:component:basic:add']) ||
     checkPermi(['databus:directory:add']) ||
     checkPermi(['databus:connection:add'])
 );
@@ -1156,7 +1156,7 @@ async function onDirectorySaved() {
 async function removeDirectory(node: ResourceTreeNode) {
   try {
     await ElMessageBox.confirm(
-      `删除目录「${node.label}」？仅当目录下无子目录、无挂链路、无挂组件时可删。`,
+      `删除目录「${node.label}」？目录需为空。`,
       '删除目录',
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消', customClass: 'db-scope' }
     );

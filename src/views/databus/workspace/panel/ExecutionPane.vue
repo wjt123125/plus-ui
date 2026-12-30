@@ -21,7 +21,7 @@
             <div class="header-actions">
               <DbConfirmBubble
                 title="清理过期记录"
-                content="将物理清理保留期前的执行记录及节点明细，删除后不可恢复。"
+                content="清理保留期前的执行记录，不可恢复。"
                 confirm-text="确定清理"
                 danger
                 @confirm="handleCleanup"
@@ -176,7 +176,7 @@
                         >
                           <DbConfirmBubble
                             title="重跑确认"
-                            :content="`确认以原始入参重跑链路 #${row.chainCode}？将产生一条新执行记录，原记录不变。`"
+                            :content="`重跑链路 #${row.chainCode}？将生成一条新记录。`"
                             confirm-text="重跑"
                             @confirm="handleRerunRow(row)"
                           >

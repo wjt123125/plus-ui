@@ -54,7 +54,7 @@
         :closable="false"
         show-icon
         title="该组件已废弃"
-        :description="row.deprecateNote || '废弃件在已发布链路仍可运行，但不建议在新链路使用。'"
+        :description="row.deprecateNote || '已废弃，不建议在新链路使用。'"
         class="detail-alert"
       />
       <el-alert
@@ -65,8 +65,8 @@
         :title="row.scripted ? '该库存脚本件已停用' : '该组件的定制配置已停用'"
         :description="
           row.scripted
-            ? '停用后不进编辑器物料合流，已发布链路继续跑内存节点，但服务重启后不再注册；重新启用即恢复。'
-            : '停用后不进编辑器物料合流，同码内置件恢复默认外观；重新启用即恢复。'
+            ? '停用后编辑器不再提供，已发布链路不受影响。'
+            : '停用后恢复默认外观。'
         "
         class="detail-alert"
       />
@@ -80,7 +80,7 @@
               <SchemaFieldTree v-if="fields.length" :fields="fields" />
               <el-empty
                 v-else
-                :description="row.source === OWNER_TYPE.SYSTEM ? '该组件没有可配置的参数' : '尚未定义配置参数，编辑器中将直接用 JSON 填写'"
+                :description="row.source === OWNER_TYPE.SYSTEM ? '该组件没有可配置参数' : '尚未定义参数，可用 JSON 填写'"
                 :image-size="60"
               />
             </div>
@@ -213,13 +213,13 @@
       <template v-if="row.db && row.source !== OWNER_TYPE.SYSTEM">
         <DbConfirmBubble
           title="删除组件"
-          content="删除后不可恢复，引用该组件的链路需先调整。"
+          content="删除后不可恢复，引用链路需先调整。"
           confirm-text="删除"
           danger
           @confirm="emit('delete', row)"
         >
           <el-button
-            v-hasPermi="['databus:component:remove']"
+            v-hasPermi="['databus:component:basic:remove']"
             type="danger"
             plain
             size="small"
@@ -240,7 +240,7 @@
       <div class="detail-footer-spacer" />
       <el-button
         v-if="row.db && row.source !== OWNER_TYPE.SYSTEM"
-        v-hasPermi="['databus:component:edit']"
+        v-hasPermi="['databus:component:basic:edit']"
         type="primary"
         size="small"
         :icon="Edit"

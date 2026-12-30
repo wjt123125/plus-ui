@@ -7,7 +7,7 @@
       三条都只认安装台账：没有自己的安装记录就不会出现在这里，不分角色；
     · 我的上架（作者）——下架 / 删除，驳回理由与修改说明就地展示；
     · 待审核（审核，按权限串显隐）——数量红色冒泡（未读消息式，>99 显 99+）。只管审核；
-    · 治理（运行态，按治理员角色显隐）——当前是连接器：启停 / 废弃 / 卸载 / dev 重载，
+    · 治理（运行态，按权限串显隐）——当前是连接器：启停 / 废弃 / 卸载 / dev 重载，
       数据是全部 def 行，和「装没装过」无关。审核与治理视角分开，两套职责。
   整行点开连接器包查看 tab（清单＋反编译预览）。
   面板自身零 API：数据走 useMarketData，打开/卸载/启停/开 tab 一律上抛宿主（与本工作台「树不闭环」同范式）。
@@ -26,7 +26,7 @@
       </div>
       <!-- 页头主按钮跟着视角走：分类视角的主操作是新增分类，不是上架物料 -->
       <el-button
-        v-if="scope === 'category' && canGovern"
+        v-if="scope === 'category' && canManageCategory"
         type="primary"
         @click="openCategoryCreate"
       >
@@ -112,13 +112,13 @@
                   :ref="(el) => setToggleBubble(row.id, el)"
                   trigger="manual"
                   title="停用组件"
-                  :content="`停用「${row.name}」后编辑器面板不再露出，已发布链路仍继续运行。`"
+                  :content="`停用「${row.name}」？已发布链路不受影响。`"
                   confirm-text="停用"
                   danger
                   @confirm="confirmDisable"
                 >
                   <el-switch
-                    v-hasRoles="['databus_gov']"
+                    v-hasPermi="['databus:component:toggle']"
                     :model-value="row.enabled !== false"
                     size="small"
                     :before-change="() => beforeToggle(row)"
@@ -128,7 +128,7 @@
                 <!-- 卸载收进「更多」：共享组件 / 连接器只动安装记录，就地气泡确认；
                      链路与组件 FORK 副本会删本地资源、后果说明长，仍走全屏弹窗 -->
                 <el-dropdown
-                  v-hasRoles="['databus_gov']"
+                  v-hasPermi="['databus:market:uninstall']"
                   trigger="click"
                   placement="bottom-end"
                   popper-class="db-menu-popper"
@@ -239,7 +239,7 @@
                       >
                         <DbConfirmBubble
                           :title="`下架「${row.name}」`"
-                          content="下架后市场不再展示，你的源资源不受影响。"
+                          content="下架后市场不再展示，源资源保留。"
                           confirm-text="下架"
                           @confirm="onUnpublish(row)"
                         >
@@ -251,7 +251,7 @@
                       <el-dropdown-item class="db-menu-item is-danger" @click.prevent>
                         <DbConfirmBubble
                           title="删除物料"
-                          :content="`删除「${row.name}」后不可恢复，不影响你的源资源。`"
+                          :content="`删除「${row.name}」？不可恢复。`"
                           confirm-text="删除"
                           danger
                           @confirm="onDeleteItem(row)"
@@ -273,7 +273,7 @@
       </template>
 
       <!-- 视角三：待审核（审核队列）。类型平铺，空组隐藏；审核动作一律进审核 tab 就地完成 -->
-      <template v-else-if="scope === 'pending'">
+      <template v-else-if="scope === 'pending' && canGovern">
         <template v-for="grp in pendingGroups" :key="grp.type">
           <MarketGroupHeader
             :label="grp.label"
@@ -304,7 +304,7 @@
               />
               <div class="db-row__meta">
                 <div class="db-row__line">
-                  <StatusDot tone="warning" label="待审核" title="等待审核，通过后才会上架" />
+                  <StatusDot tone="warning" label="待审核" title="等待审核" />
                   <span class="db-row__name">{{ row.name }}</span>
                 </div>
                 <!-- 简介/类型/分类/编码/作者统一收进 hover hint；简介为空不回退编码，避免重复显示 -->
@@ -334,7 +334,7 @@
       </template>
 
       <!-- 视角五：物料分类（治理动作：增 / 改名 / 排序 / 删除空分类 / 合并） -->
-      <template v-else-if="scope === 'category' && canGovern">
+      <template v-else-if="scope === 'category' && canManageCategory">
         <MarketCategoryPane
           ref="categoryPaneRef"
           :refresh-token="props.refreshToken"
@@ -345,7 +345,7 @@
       <!-- 视角四：治理（全局运行态，与审核分开）。当前只有连接器：启停 / 废弃 / 卸载 / dev 重载。
            数据是全部 def 行，不受「是否安装过」影响——治理看的是这台机器装了哪些包。
            v-else-if 再兜一层：权限被收回但 tab 还记着 governance 时不渲染治理内容 -->
-      <template v-else-if="canGovern">
+      <template v-else-if="scope === 'governance' && canGovern">
         <template v-if="canConnectorList">
           <MarketGroupHeader
             label="连接器"
@@ -417,7 +417,6 @@ import { computed, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ElCheckbox, ElMessage, ElMessageBox } from 'element-plus';
 import modal from '@/plugins/modal';
 import { useUserStore } from '@/store/modules/user';
-import { checkRole } from '@/utils/permission';
 import type { DatabusMarketInstallVo, DatabusMarketItemVo, MarketResourceType } from '@/api/databus/market/types';
 import { CONNECTOR_DEF_STATUS, MARKET_MODE, MARKET_RESOURCE_TYPE, MARKET_STATUS } from '@/constants/databus';
 import type { ConnectorDefVo } from '@/api/databus/connector/types';
@@ -527,9 +526,10 @@ function hasPermi(perm: string): boolean {
 }
 /* 连接器运行层权限（§15.7）：list 驱动 defs 分组显隐（启停/卸载/上传按钮走 v-hasPermi 指令） */
 const canConnectorList = computed(() => hasPermi('databus:connector:list'));
-/** 「治理」视角入口：按治理员角色判定，不绑具体物料类型。
- *  治理是全局职责（现在放连接器，以后放组件/链路），不该因为某个 connector 权限串决定整个视角的显隐 */
-const canGovern = computed(() => checkRole(['databus_gov']));
+/** 「治理」「待审核」视角入口：平台级审核/治理权限（databus:market:review） */
+const canGovern = computed(() => hasPermi('databus:market:review'));
+/** 「物料分类」视角入口：分类增删改与合并权限（databus:market:category） */
+const canManageCategory = computed(() => hasPermi('databus:market:category'));
 /** 当前用户 id（禁自审判定：待审核列表全量展示，自己上架的项整行不可点，decisions §七-7.1） */
 const currentUserId = computed(() => userStore.userId);
 
@@ -671,9 +671,12 @@ const scopeOptions = computed<DbSegOption[]>(() => {
     { label: '我的上架', value: 'mine' }
   ];
   if (canGovern.value) {
-    options.push({ label: '物料治理', value: 'governance' }, { label: '物料分类', value: 'category' });
+    options.push({ label: '物料治理', value: 'governance' });
   }
-  if (hasPermi('databus:market:review')) {
+  if (canManageCategory.value) {
+    options.push({ label: '物料分类', value: 'category' });
+  }
+  if (canGovern.value) {
     options.push({ label: '待审核', value: 'pending', badge: pendingTotal.value });
   }
   return options;
@@ -881,8 +884,8 @@ function uninstallBubbleTitle(row: DatabusMarketInstallVo): string {
 
 function uninstallBubbleContent(row: DatabusMarketInstallVo): string {
   return row.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR
-    ? '只移除你的安装记录，连接器本体与启停状态不受影响。'
-    : '只移除你的安装记录，不影响组件本体。';
+    ? '仅移除安装记录，不影响本体与启停状态。'
+    : '仅移除安装记录，不影响组件本体。';
 }
 
 /** 卸载落地（确认已完成）：删除安装记录，本体资源不动 */
@@ -906,7 +909,7 @@ async function onUninstallWithModal(row: DatabusMarketInstallVo) {
   }
   try {
     await modal.confirm(
-      `确认卸载「${row.name}」？将删除你的本地副本；若该副本仍被你的其他链路引用，会被拒绝删除，请先移除引用。`,
+      `确认卸载「${row.name}」？将删除本地副本；仍被其他链路引用时无法删除。`,
       { customClass: 'db-scope' }
     );
   } catch {
@@ -993,7 +996,7 @@ async function onToggleDef(row: ConnectorDefVo, enabled: boolean) {
                   verified.value = Boolean(v);
                 }
               },
-              () => '我确认已审核该连接器代码，信任其安全'
+              () => '我已审核连接器代码'
             )
           ]),
           `审核启用「${row.label || row.type}」`,
@@ -1003,11 +1006,11 @@ async function onToggleDef(row: ConnectorDefVo, enabled: boolean) {
         return; // 用户取消
       }
       if (!verified.value) {
-        ElMessage.warning('请先勾选「已审核代码」后启用');
+        ElMessage.warning('请先确认已审核代码');
         return;
       }
       await enableConnector(row.type, row.version, verified.value);
-      ElMessage.success(`已启用「${row.label || row.type}」，全局生效`);
+      ElMessage.success(`已启用「${row.label || row.type}」`);
     } else {
       await disableConnector(row.type, row.version);
       ElMessage.success(`已停用「${row.label || row.type}」`);
@@ -1023,7 +1026,7 @@ async function onToggleDef(row: ConnectorDefVo, enabled: boolean) {
 async function onDeprecateDef(row: ConnectorDefVo) {
   try {
     await modal.confirm(
-      `确认废弃连接器「${row.label || row.type}」？废弃后立即停机（存量连接失效），且为终态不可逆：不能再启用，同一版本也不能再上传覆盖，只能卸载。`,
+      `废弃连接器「${row.label || row.type}」？立即停机且不可恢复，只能卸载。`,
       { customClass: 'db-scope' }
     );
   } catch {
@@ -1105,7 +1108,7 @@ async function onReloadDevDef(row: ConnectorDefVo) {
     if (loaded.length) {
       ElMessage.success(`已重新装载「${row.label || row.type}」`);
     } else {
-      ElMessage.warning('没有装载到任何连接器：检查开发目录配置，以及代码是否已编译');
+      ElMessage.warning('未装载到连接器，请检查开发目录与编译结果');
     }
     await loadConnectorDefs();
   } catch {

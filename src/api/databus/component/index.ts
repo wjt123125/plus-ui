@@ -78,7 +78,7 @@ export function getComponent(id: number | string): AxiosPromise<DatabusComponent
 
 /**
  * 新增自定义组件
- * POST /databus/component（权限 databus:component:add）
+ * POST /databus/component（权限 databus:component:basic:add）
  */
 export function addComponent(data: DatabusComponentForm) {
   return request({
@@ -90,7 +90,7 @@ export function addComponent(data: DatabusComponentForm) {
 
 /**
  * 修改自定义组件（不含启停状态：status 由后端忽略，启停走 toggleComponent）
- * PUT /databus/component（权限 databus:component:edit）
+ * PUT /databus/component（权限 databus:component:basic:edit）
  */
 export function updateComponent(data: DatabusComponentForm) {
   return request({
@@ -101,7 +101,7 @@ export function updateComponent(data: DatabusComponentForm) {
 }
 
 /**
- * 启停自定义组件（治理专属，与「修改组件」拆权限：有 edit 的操作员停不了物料投放）
+ * 启停自定义组件（与「修改组件」拆权限，走独立启停权限点）
  * PUT /databus/component/{id}/status?status=ENABLED|DISABLED（权限 databus:component:toggle）
  */
 export function toggleComponent(id: number | string, status: 'ENABLED' | 'DISABLED') {
@@ -114,7 +114,7 @@ export function toggleComponent(id: number | string, status: 'ENABLED' | 'DISABL
 
 /**
  * 删除自定义组件（支持批量；后端先校验链路引用）
- * DELETE /databus/component/{ids}（权限 databus:component:remove）
+ * DELETE /databus/component/{ids}（权限 databus:component:basic:remove）
  */
 export function delComponent(ids: number | string | Array<number | string>) {
   return request({
@@ -181,7 +181,7 @@ export function listScriptRuntime(): AxiosPromise<ScriptRuntime[]> {
 
 /**
  * 采纳草稿（先转启用再走保存管线：编译 + 注册 + 版本 +1；失败整体回滚）。
- * POST /databus/component/script/draft/adopt（权限 databus:component:edit）
+ * POST /databus/component/script/draft/adopt（权限 databus:component:script:edit）
  */
 export function adoptScriptDraft(id: number | string): AxiosPromise<ScriptSaveResult> {
   return request({
@@ -193,7 +193,7 @@ export function adoptScriptDraft(id: number | string): AxiosPromise<ScriptSaveRe
 
 /**
  * 拒绝草稿（物理删除 DRAFT 行；非草稿态一律拒绝）。
- * POST /databus/component/script/draft/reject（权限 databus:component:edit）
+ * POST /databus/component/script/draft/reject（权限 databus:component:script:edit）
  */
 export function rejectScriptDraft(id: number | string): AxiosPromise<boolean> {
   return request({

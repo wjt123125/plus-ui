@@ -96,14 +96,18 @@ onBeforeUnmount(() => {
 /** 面板等宽：实测到手才给 width，避免首帧 0 宽闪一下 */
 const menuStyle = computed(() => (rowWidth.value ? { width: `${rowWidth.value}px` } : undefined));
 
-/** 行内角色徽标：superadmin/admin 显「管理员」；数据总线角色显操作员/治理员；其余「成员」。
- *  曾把 superadmin 显示成「成员」，让人误以为超管是无权限账号、进而怀疑权限门控失效 */
+/** 行内角色徽标：superadmin/admin 必须显「管理员」；数据总线角色显系统管理员/普通用户；其余「成员」。
+ *  superadmin 不能落到「成员」，否则会被误判为无权限账号、进而怀疑权限门控失效 */
 const roleLabel = computed(() => {
   const roles = userStore.roles ?? [];
   if (roles.includes('superadmin') || roles.includes('admin')) {
     return '管理员';
   }
-  const databusRole = roles.includes('databus_gov') ? '治理员' : roles.includes('databus_ops') ? '操作员' : null;
+  const databusRole = roles.includes('databus_system')
+    ? '系统管理员'
+    : roles.includes('databus_user')
+      ? '普通用户'
+      : null;
   return databusRole ?? '成员';
 });
 

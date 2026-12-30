@@ -14,7 +14,7 @@
       <span v-if="chainCode" class="sched-pane__code">#{{ chainCode }}</span>
       <span class="sched-pane__spacer" />
       <span v-if="dirty" class="sched-pane__dirty">有未保存的改动</span>
-      <el-tooltip content="停用后不再按 cron 触发；下线链路会自动停用" placement="top" :show-after="200">
+      <el-tooltip content="停用后不再按 cron 触发" placement="top" :show-after="200">
         <el-switch
           v-model="form.enabled"
           active-value="1"
@@ -28,7 +28,7 @@
       <div v-loading="loading" class="db-pane-inner">
         <el-alert
           v-if="!published"
-          title="链路未发布：可以先保存配置，但「启用」会被后端拒绝；请先发布链路。"
+          title="链路未发布，启用前请先发布。"
           type="warning"
           :closable="false"
           show-icon
@@ -36,7 +36,7 @@
         />
         <el-alert
           v-else
-          title="定时触发走正式执行通道，执行记录来源标记为「定时调度」；错过窗口不补跑，同一链路不并发执行。"
+          title="错过窗口不补跑，同一链路不并发执行。"
           type="info"
           :closable="false"
           show-icon
@@ -61,7 +61,7 @@
             <JsonCodeEditor
               :model-value="form.inputParams"
               height="200px"
-              placeholder='定时执行入参 JSON，作为上下文文档根 $，如 {"flag":true}'
+              placeholder='入参 JSON，如 {"flag":true}'
               @update:model-value="form.inputParams = $event"
             />
           </el-form-item>
@@ -93,7 +93,7 @@
     </div>
 
     <footer class="sched-pane__footer">
-      <span class="hint">配置保存后由后端调度器生效，无需重启。</span>
+      <span class="hint">保存后立即生效。</span>
       <span class="sched-pane__spacer" />
       <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
     </footer>
@@ -236,7 +236,7 @@ const handleSave = async () => {
     try {
       JSON.parse(inputParams);
     } catch {
-      ElMessage.error('调度入参不是合法 JSON，请修正后再保存');
+      ElMessage.error('调度入参不是合法 JSON');
       return;
     }
   }

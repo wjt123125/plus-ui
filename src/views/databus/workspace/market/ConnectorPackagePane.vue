@@ -20,7 +20,7 @@
       <div class="cpk__titles">
         <h2 class="cpk__name">{{ title }}</h2>
         <div class="cpk__badges">
-          <el-tag v-if="isDev" size="small" type="warning" effect="plain" title="开发目录装载：跑的是本地编译输出，不是上传的包">
+          <el-tag v-if="isDev" size="small" type="warning" effect="plain" title="开发目录装载，运行本地编译输出">
             开发装载
           </el-tag>
           <el-tag v-else size="small" effect="plain">连接器包</el-tag>
@@ -44,7 +44,7 @@
         class="cpk__download"
         :loading="reloading"
         :disabled="!canReload"
-        :title="canReload ? '重新读编译输出目录并装载（卸载旧实例后生效）' : '需要连接器治理权限（databus:connector:edit）'"
+        :title="canReload ? '重新装载连接器' : '需要连接器管理权限'"
         @click="onReload"
       >
         <SvgIcon icon-class="lucide:refresh-cw" /><span>重载</span>
@@ -82,7 +82,7 @@
               </div>
             </dl>
 
-            <el-empty v-if="!defRow && !loading" description="未找到该连接器的运行台账行（可能已被卸载）" :image-size="72" />
+            <el-empty v-if="!defRow && !loading" description="未找到运行台账行（可能已卸载）" :image-size="72" />
           </div>
         </el-tab-pane>
 
@@ -245,11 +245,11 @@ const runtimeKey = ref(0);
 
 /** dev 行的装载口径（hover 提示）：三组说人话，分别交代「没有包」「时间怎么读」「目录是什么」 */
 const devHint = {
-  title: '这一行为什么没有安装包',
+  title: '为什么没有安装包',
   items: [
-    { label: '直接跑编译产物', text: '类从 target/classes 读，依赖从 target/lib 读，运行时不打包，所以没有 zip 可下载。' },
-    { label: '装载时间', text: '最近一次装载或重载的时间；改了代码没点「重载」，这里不会变。' },
-    { label: '装载目录', text: '显示的是 target 目录（classes 的上一级），和正式包的 package_path 一个口径。' }
+    { label: '直接跑编译产物', text: '直接读 target/classes 与 target/lib，不打包。' },
+    { label: '装载时间', text: '最近一次装载或重载时间；改代码后需点「重载」。' },
+    { label: '装载目录', text: '显示 target 目录（classes 上一级），与正式包同口径。' }
   ]
 };
 
@@ -307,7 +307,7 @@ async function onReload(): Promise<void> {
     if (loaded.length) {
       ElMessage.success(`已重新装载「${props.type}」`);
     } else {
-      ElMessage.warning('没有装载到任何连接器：检查开发目录配置，以及代码是否已编译');
+      ElMessage.warning('未装载到连接器，请检查开发目录与编译结果');
     }
     await loadDefRow(); // 概览/实现两页读 def 行，健康态也随之刷新
     runtimeKey.value += 1; // 运行时驱动换实例重取
@@ -343,12 +343,12 @@ watch(
 /** 下载原包：blob 下载插件（不经过 JSON 拦截器），文件名唯一规则 = {artifact}-{version}.zip */
 function onDownload(): void {
   if (!props.type || !props.version) {
-    ElMessage.warning('缺类型或版本号，无法定位包文件');
+    ElMessage.warning('缺类型或版本号');
     return;
   }
   const artifact = defRow.value?.artifact;
   if (!artifact) {
-    ElMessage.warning('连接器缺少 artifact（manifest 必填），无法定位包文件');
+    ElMessage.warning('连接器缺少 artifact');
     return;
   }
   download.zip(downloadConnectorPackageUrl(props.type, props.version), `${artifact}-${props.version}.zip`);

@@ -20,13 +20,13 @@
 
     <span class="fvc__sep" />
 
-    <el-tooltip content="适应窗口：缩放并居中全部节点" placement="right">
+    <el-tooltip content="适应窗口" placement="right">
       <button class="fvc__btn" @click="fitView({ padding: 0.2, duration: 300 })">
         <el-icon><ScaleToOriginal /></el-icon>
       </button>
     </el-tooltip>
     <el-tooltip
-      :content="isFullscreen ? '退出全屏 (Esc)' : '全屏：编辑器整体进入全屏（Esc 退出）'"
+      :content="isFullscreen ? '退出全屏 (Esc)' : '全屏 (Esc 退出)'"
       placement="right"
     >
       <button class="fvc__btn" :class="{ 'is-active': isFullscreen }" @click="toggleFullscreen">
@@ -39,8 +39,8 @@
     <el-tooltip
       :content="
         boxSelect
-          ? '框选模式已开启：左键拖拽框选，空格+拖拽或中键平移画布'
-          : '框选模式（默认 Shift+拖拽也可框选）'
+          ? '框选已开启：左键拖拽框选，空格/中键平移'
+          : '框选（Shift+拖拽也可）'
       "
       placement="right"
     >

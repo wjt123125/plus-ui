@@ -13,13 +13,6 @@
     </div>
 
     <div v-loading="loading" class="chg-body">
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        title="版本只追加、不覆盖；回滚＝把旧源码重新编译保存为新版本，当前链路始终跑最新版本。"
-        class="chg-tip"
-      />
       <el-empty v-if="!loading && versions.length === 0" description="还没有任何脚本版本" :image-size="80" />
       <div v-for="v in versions" :key="v.id" class="chg-item">
         <div class="chg-item__head" @click="toggle(v.versionNo)">
@@ -36,7 +29,7 @@
           <DbConfirmBubble
             v-if="v.versionNo !== current"
             title="回滚版本"
-            :content="`回滚到 v${v.versionNo}？源码将重新编译并保存为新版本，编译失败不影响当前版本。`"
+            :content="`回滚到 v${v.versionNo}？将重新编译保存为新版本。`"
             confirm-text="回滚"
             danger
             @confirm="handleRollback(v)"
@@ -188,10 +181,6 @@ onMounted(load);
   flex-direction: column;
   gap: 12px;
   padding: 16px 20px 20px;
-}
-
-.chg-tip {
-  margin-bottom: 4px;
 }
 
 .chg-item {

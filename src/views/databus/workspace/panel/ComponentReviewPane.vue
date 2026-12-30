@@ -90,17 +90,17 @@
         danger
         @confirm="onReject"
       >
-        <el-button text class="review-btn review-btn--danger" :loading="rejecting">拒绝</el-button>
+        <el-button v-hasPermi="['databus:component:script:edit']" text class="review-btn review-btn--danger" :loading="rejecting">拒绝</el-button>
       </DbConfirmBubble>
       <div class="review-footer-spacer" />
       <DbConfirmBubble
         title="采纳草稿"
-        content="立即编译注册并全平台生效，失败自动回滚。"
+        content="立即编译并全平台生效，失败自动回滚。"
         confirm-text="采纳"
         @confirm="onAdopt"
       >
         <el-button
-          v-hasPermi="['databus:component:edit']"
+          v-hasPermi="['databus:component:script:edit']"
           text
           class="review-btn review-btn--solid"
           :loading="adopting"

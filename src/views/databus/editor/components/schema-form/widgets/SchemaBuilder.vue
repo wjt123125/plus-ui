@@ -44,12 +44,11 @@
           </div>
           <div class="schema-builder__actions">
             <el-button link type="primary" size="small" @click="addChildField(f)">+ 子字段</el-button>
-            <el-tooltip content="Schema 最多两层，第三层请拆成下一个节点" placement="top">
+            <el-tooltip content="Schema 最多两层，超出请拆节点" placement="top">
               <span>
                 <el-button link size="small" disabled>+ 第三层</el-button>
               </span>
             </el-tooltip>
-            <span class="schema-builder__hint">最多两层，再深请拆成两个节点</span>
           </div>
         </template>
       </template>
@@ -87,7 +86,7 @@
       />
       <div class="schema-builder__actions">
         <el-button size="small" type="primary" @click="inferFromSample">按示例推断</el-button>
-        <span class="schema-builder__hint">对象/数组对象最多展开两层，更深的字段按字符串处理</span>
+        <span class="schema-builder__hint">最多展开两层，更深字段按字符串处理</span>
         <span v-if="error" class="schema-builder__error">{{ error }}</span>
       </div>
     </div>

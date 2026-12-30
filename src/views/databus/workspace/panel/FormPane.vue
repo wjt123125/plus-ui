@@ -46,7 +46,7 @@
       <!-- 停用是破坏性动作：开关旁就地气泡确认；启用/新增态不需要确认，气泡禁用 -->
       <DbConfirmBubble
         :disabled="!isEdit || form.id == null || form.status === COMPONENT_STATUS.DISABLED"
-        content="停用后编辑器面板不再露出；已发布链路仍继续运行。"
+        content="停用后编辑器不再提供，已发布链路不受影响。"
         confirm-text="停用"
         danger
         @confirm="applyStatus(COMPONENT_STATUS.DISABLED)"

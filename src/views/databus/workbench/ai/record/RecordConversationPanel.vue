@@ -46,7 +46,7 @@
       />
 
       <p v-if="truncated" class="record-conv__more">
-        消息过多，仅展示最近 200 条；完整过程请到执行记录详情查看。
+        仅展示最近 200 条，完整过程见执行记录。
       </p>
 
       <template #input>

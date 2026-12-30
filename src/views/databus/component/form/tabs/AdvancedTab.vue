@@ -7,7 +7,7 @@
         height="130px"
         :readonly="hasArtifact"
       />
-      <div v-if="hasArtifact" class="cf-hint">库存脚本件的配置示例由脚本注解物化，随脚本保存更新。</div>
+      <div v-if="hasArtifact" class="cf-hint">脚本件的配置示例随脚本保存更新。</div>
     </el-form-item>
 
     <el-collapse v-model="ioCollapse" class="cf-io-collapse">
@@ -28,7 +28,7 @@
       <el-input
         v-model="form.docUrl"
         maxlength="255"
-        placeholder="wiki 锚点或 http(s) URL（可留空）"
+        placeholder="wiki 锚点或 http(s) URL"
       />
     </el-form-item>
     <el-form-item label="废弃管理">
@@ -44,11 +44,11 @@
           v-if="form.deprecated === DATABUS_COMPONENT_DEPRECATED_YES"
           v-model="form.deprecateNote"
           maxlength="200"
-          placeholder="废弃说明/替代组件引导，面板与台账会置灰提示"
+          placeholder="废弃原因或替代组件"
           style="flex: 1"
         />
       </div>
-      <div class="cf-hint">废弃≠停用：废弃件在已发布链路仍可见可跑，只是面板提示别在新链路使用。</div>
+      <div class="cf-hint">废弃件仍可运行，新链路不建议使用。</div>
     </el-form-item>
     <el-form-item label="备注">
       <el-input

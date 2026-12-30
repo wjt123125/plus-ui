@@ -23,12 +23,12 @@
           {{ recordsReason || '当前链路暂不支持局部调试' }}
         </div>
         <div v-else-if="!records.length" class="dbg-pop__state is-warn">
-          还没有含节点数据的 FULL 档历史执行记录，请先整链运行一次
+          暂无含节点数据的历史执行记录，请先整链运行
         </div>
         <template v-else>
           <div v-if="inputLoading" class="dbg-pop__state">正在读取节点输入快照…</div>
           <div v-else-if="!inputAvailable" class="dbg-pop__state is-warn">
-            {{ inputReason || '所选节点在该记录中没有可用的输入快照' }}
+            {{ inputReason || '该节点没有输入快照' }}
           </div>
           <DbComposer
             v-else
@@ -36,7 +36,7 @@
             :cards="debugCards"
             mode="json"
             variant="embedded"
-            placeholder="调试输入（上游上下文 JSON）"
+            placeholder="调试输入 JSON"
             :disabled="running"
             :submit-disabled="!canRun || running"
             :allow-files="false"
@@ -116,7 +116,7 @@
                 v-model="allowRealCall"
                 size="small"
                 :disabled="running"
-                title="默认拦截 HTTP、数据库、BPM、AI、文件或未识别脚本等外部调用；勾选后才会真实调用"
+                title="默认拦截外部调用，勾选后才真实执行"
               >
                 允许真实调用
               </el-checkbox>
@@ -447,11 +447,11 @@ async function execute() {
   try {
     parsed = JSON.parse(inputJson.value);
   } catch {
-    ElMessage.error('调试输入不是合法 JSON，请检查后再执行');
+    ElMessage.error('调试输入不是合法 JSON');
     return;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    ElMessage.error('调试输入必须是包含 nodes 与 vars 两个根区的对象');
+    ElMessage.error('调试输入需包含 nodes 与 vars 两个根区');
     return;
   }
   running.value = true;

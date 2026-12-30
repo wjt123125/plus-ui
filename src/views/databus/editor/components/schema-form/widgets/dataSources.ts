@@ -87,7 +87,7 @@ export function useChainVariables(): Ref<ChainVariable[]> {
 
 const EXPR_SEGMENT = /\{\{[\s\S]*?\}\}/g;
 /** 抽取 `$.nodes.x.y...` 路径片段（遇到非路径字符停止） */
-const PATH_TOKEN = /\$\.(?:[A-Za-z0-9_\-\u4e00-\u9fa5]+)(?:\.[A-Za-z0-9_\-\u4e00-\u9fa5]+|\[[^\]]*\])*/g;
+const PATH_TOKEN = /\$\.(?:[A-Za-z_][A-Za-z0-9_]*|\[[^\]]*\])(?:\.(?:[A-Za-z_][A-Za-z0-9_]*)|\[[^\]]*\])*/g;
 
 interface PathSegment {
   kind: 'prop' | 'index';
@@ -99,7 +99,11 @@ interface ParsedPath {
   segments: PathSegment[];
 }
 
-const NAME_RE = /^[A-Za-z0-9_\-\u4e00-\u9fa5]+/;
+const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*/;
+/** 路径标识符规则，与后端 DatabusIdentifier 保持一致 */
+const IDENTIFIER_RULE = '只允许字母、数字、下划线，且不能以数字开头（不支持中文和特殊字符）';
+const VARS_PATH_PREFIX = /^\$\.vars\.[A-Za-z_][A-Za-z0-9_]*/;
+const NODES_PATH_PREFIX = /^\$\.nodes\.[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*/;
 
 /** 解析 `$.nodes.root.a[0]['b']`；不合法返回 null */
 function parsePath(path: string): ParsedPath | null {
@@ -125,10 +129,7 @@ function parsePath(path: string): ParsedPath | null {
       if (!inner) return null;
       if (/^-?\d+$/.test(inner)) {
         segments.push({ kind: 'index', name: inner });
-      } else if (
-        (inner.startsWith("'") && inner.endsWith("'") && inner.length >= 2) ||
-        (inner.startsWith('"') && inner.endsWith('"') && inner.length >= 2)
-      ) {
+      } else if (inner.startsWith("'") && inner.endsWith("'") && inner.length >= 2) {
         const quote = inner[0];
         const body = inner.slice(1, -1);
         // 引号内部不能再出现引号或逗号（联合写法不开放）
@@ -161,7 +162,7 @@ function validateReferencePath(path: string, ds: DataSources): string[] {
   if (!ds.enabled) return [];
   const parsed = parsePath(path);
   if (!parsed) {
-    return [`引用语法不合规：${path}（只开放属性、数组下标和括号名字，不开放过滤/通配/递归下降/切片/联合）`];
+    return [`引用语法不合规：${path}（点路径标识符${IDENTIFIER_RULE}；外部 JSON 数据 key 请用 ['名字'] 写法；不开放过滤/通配/递归下降/切片/联合）`];
   }
   const props = propSegments(parsed.segments);
   const root = parsed.root;
@@ -178,6 +179,9 @@ function validateReferencePath(path: string, ds: DataSources): string[] {
   }
 
   if (root === 'nodes') {
+    if (!NODES_PATH_PREFIX.test(path)) {
+      return [`节点路径必须写成 $.nodes.<节点标识>.<字段>，标识符${IDENTIFIER_RULE}（${path}）`];
+    }
     const [tag, field] = props;
     if (!tag || !field) return [`引用缺少节点标识或产出字段：${path}`];
     const node = ds.nodes.find((n) => n.tag === tag);
@@ -194,6 +198,9 @@ function validateReferencePath(path: string, ds: DataSources): string[] {
   }
 
   if (root === 'vars') {
+    if (!VARS_PATH_PREFIX.test(path)) {
+      return [`变量路径必须写成 $.vars.<变量名>，变量名${IDENTIFIER_RULE}（${path}）`];
+    }
     const name = props[0];
     if (!name) return [`$.vars 缺少变量名：${path}`];
     if (!ds.variables.some((v) => v.name === name)) {
@@ -225,7 +232,7 @@ export function validateValueReferences(value: string, ds: DataSources): string[
 export function hasRawPath(value: string): boolean {
   if (!value || !value.includes('$.')) return false;
   const stripped = value.replace(EXPR_SEGMENT, '');
-  return /\$\.(?:nodes|vars|input|[A-Za-z0-9_\-\u4e00-\u9fa5])/.test(stripped);
+  return /\$\.[A-Za-z_]/.test(stripped);
 }
 
 /**

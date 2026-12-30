@@ -111,26 +111,26 @@ const hasPlatformDriver = computed(() => drivers.value.some((d) => d.loadedFrom 
 const platformHint = {
   title: '为什么会出现这个警告',
   items: [
-    { label: '怎么判的', text: '按装载这个驱动类的类加载器分：由连接器包的 PluginClassLoader 装载＝「包内」，其余＝「平台」。' },
-    { label: '为什么是平台', text: '连接器包的 services 清单里写了这个驱动，但包的 lib/ 目录里没有这个类，加载时只能落到平台已有的类上。' },
-    { label: '影响', text: '这个驱动的版本随平台走，跟连接器包版本无关；新包把驱动 jar 放进 lib/ 之后，这一行才会变成「包内」。' }
+    { label: '判定', text: '驱动类由连接器包加载为「包内」，其余为「平台」。' },
+    { label: '原因', text: 'services 声明了该驱动，但包的 lib/ 里没有这个类。' },
+    { label: '影响', text: '版本随平台走；把驱动 jar 放进 lib/ 后会变为「包内」。' }
   ]
 };
 
 const emptyText = computed(() => {
   if (!props.type) {
-    return '缺连接器类型标识，无法查询运行时驱动';
+    return '缺少连接器类型';
   }
   if (!hasPermi('databus:connector:list')) {
-    return '需要连接器查看权限（databus:connector:list）才能查询运行时驱动';
+    return '无权限查看运行时驱动';
   }
   if (failed.value) {
-    return '运行时驱动信息获取失败，请稍后重试';
+    return '获取失败，请稍后重试';
   }
   if (props.loadProblem) {
-    return `连接器没在跑，驱动清单取不到：${props.loadProblem}`;
+    return `连接器未运行，取不到驱动清单：${props.loadProblem}`;
   }
-  return '暂无驱动数据：连接器未装载（未启用），或它不是 JDBC 类（包内没有 java.sql.Driver 声明）';
+  return '暂无驱动数据：连接器未启用，或不是 JDBC 类';
 });
 
 /**

@@ -24,7 +24,7 @@
     <div v-if="arityHint" class="cmp-field__hint cmp-field__hint--danger">
       {{ arityHint }}
     </div>
-    <div v-else class="cmp-field__hint">点击操作数可跳到对应条件件；增删在画布槽位上操作</div>
+    <div v-else class="cmp-field__hint">点击跳转到条件件，增删在画布操作</div>
   </el-form-item>
 </template>
 

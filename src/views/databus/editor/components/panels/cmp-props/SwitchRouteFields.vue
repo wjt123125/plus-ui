@@ -17,7 +17,7 @@
         <span class="cmp-label">
           判断值路径 source
           <el-tooltip
-            content="读出实际值后按下方顺序逐条匹配，命中第一条即跳转；全不命中执行报错（暂不支持 DEFAULT）"
+            content="按顺序匹配，命中第一条即跳转；全不命中报错（无 DEFAULT）"
             placement="top"
             :show-after="200"
           >
@@ -27,7 +27,7 @@
       </template>
       <el-input
         v-model="form.source"
-        placeholder="如 {{ $.nodes.查订单.类型 }}"
+        placeholder="如 {{ $.nodes.orderQuery.type }}"
         @change="commit"
       />
     </el-form-item>
@@ -36,7 +36,7 @@
         <span class="cmp-label">
           值 → 分支 cases
           <el-tooltip
-            content="数字按数值匹配（200 与 &quot;200&quot; 相等）；target 必须与上方某个 case 名一致"
+            content="数字按数值匹配；target 需与上方 case 名一致"
             placement="top"
             :show-after="200"
           >

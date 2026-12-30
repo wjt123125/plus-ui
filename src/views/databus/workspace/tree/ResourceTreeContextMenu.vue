@@ -76,7 +76,7 @@
         <li class="res-tree-ctx__item is-primary" @click="onCommand('view-component')">
           <SvgIcon icon-class="lucide:file-text" /><span>查看</span>
         </li>
-        <li v-hasPermi="['databus:component:edit']" class="res-tree-ctx__item is-primary" @click="onCommand('edit-component')">
+        <li v-hasPermi="['databus:component:basic:edit']" class="res-tree-ctx__item is-primary" @click="onCommand('edit-component')">
           <SvgIcon icon-class="lucide:file-pen" /><span>编辑</span>
         </li>
         <li class="res-tree-ctx__item is-warning" @click="onCommand('changes-component')">
@@ -113,7 +113,7 @@
         </li>
         <li class="res-tree-ctx__divider" />
         <li
-          v-hasPermi="menu.node.lifecycle === 'draft' ? ['databus:component:edit'] : ['databus:component:remove']"
+          v-hasPermi="menu.node.lifecycle === 'draft' ? ['databus:component:script:edit'] : ['databus:component:basic:remove']"
           class="res-tree-ctx__item is-danger"
           @click="onCommand('delete-component')"
         >
@@ -183,7 +183,7 @@
         <li v-hasPermi="['databus:editor:add']" class="res-tree-ctx__item is-success" @click="onCommand('add-chain')">
           <SvgIcon icon-class="lucide:file-plus" /><span>新建链路</span>
         </li>
-        <li v-hasPermi="['databus:component:add']" class="res-tree-ctx__item is-success" @click="onCommand('add-component')">
+        <li v-hasPermi="['databus:component:basic:add']" class="res-tree-ctx__item is-success" @click="onCommand('add-component')">
           <SvgIcon icon-class="lucide:file-plus-2" /><span>新建组件</span>
         </li>
         <li class="res-tree-ctx__divider" />

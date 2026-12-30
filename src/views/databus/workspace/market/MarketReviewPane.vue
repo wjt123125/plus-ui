@@ -101,7 +101,7 @@
               </li>
             </ul>
             <p v-if="!canInspectConnector" class="mrt__empty">
-              该连接器缺类型编码或版本号，无法定位包文件，只能盲审（建议驳回要求补齐 manifest）。
+              缺少类型或版本号，只能盲审；建议驳回补齐 manifest。
             </p>
           </template>
           <template v-else>
@@ -171,7 +171,7 @@
                   <DbConfirmBubble
                     :title="depViewed(d) ? '' : '依赖未查看'"
                     :content="depApproveContent(d)"
-                    :confirm-text="depViewed(d) ? '通过' : '知情并通过'"
+                    :confirm-text="depViewed(d) ? '通过' : '确认通过'"
                     @confirm="onApproveDep(d)"
                   >
                     <el-button size="small" text type="success" :loading="actingDepKey === depKey(d)">
@@ -202,14 +202,14 @@
       <span v-if="isSelf" class="mrt__self">禁自审</span>
       <template v-else-if="detail.item.status === MARKET_STATUS.PENDING">
         <span v-if="!depsAllOnline" class="mrt__ops-hint">
-          依赖未全部过审（还剩 {{ depsBlockingCount }} 项），依赖全清后这里出现审核按钮。
+          还有 {{ depsBlockingCount }} 项依赖未过审
         </span>
         <template v-else>
-          <span class="mrt__ops-hint">通过后立即在市场展示；连接器会同时完成首次启用。驳回需填写理由。</span>
+          <span class="mrt__ops-hint">通过后立即上架，驳回需填写理由。</span>
           <DbConfirmBubble
             :title="unviewedDeps.length ? '依赖未查看' : ''"
             :content="approveContent"
-            :confirm-text="unviewedDeps.length ? '知情并通过' : '通过'"
+            :confirm-text="unviewedDeps.length ? '确认通过' : '通过'"
             @confirm="onApprove"
           >
             <el-button type="primary" :loading="acting">通过</el-button>
@@ -457,8 +457,8 @@ function depViewed(d: MarketReviewDependency): boolean {
 /** 依赖就地通过的气泡文案：未查看先告知，查看过走普通确认 */
 function depApproveContent(d: MarketReviewDependency): string {
   return depViewed(d)
-    ? `通过依赖「${d.name}」的上架审核？通过后立即在市场展示。`
-    : `尚未查看依赖「${d.name}」的内容，确认已知情并通过？`;
+    ? `通过「${d.name}」？`
+    : `「${d.name}」尚未查看，确认通过？`;
 }
 
 /** 依赖就地通过：未「查看」过的气泡先告知知情，查看过走普通确认；
@@ -522,8 +522,8 @@ const unviewedDeps = computed(() =>
 const approveContent = computed(() => {
   const n = unviewedDeps.value.length;
   return n
-    ? `有 ${n} 个未上线依赖未查看，确认已知情并通过审核？`
-    : `通过审核「${detail.value?.item?.name ?? ''}」？通过后立即在市场展示。`;
+    ? `有 ${n} 个依赖未查看，确认通过？`
+    : `通过「${detail.value?.item?.name ?? ''}」？`;
 });
 
 /** 通过：直接上线。非 ONLINE 依赖（ONLINE 豁免，各有审核单背书）有未点开看的先气泡告知；

@@ -142,7 +142,7 @@
               <template v-else>
                 <div class="mkti__impl-head">
                   <span class="mkti__collapse-title">
-                    节点结构<span class="mkti__impl-hint">{{ preview.nodes?.length ?? 0 }} 个节点 · 参数细节见只读画布</span>
+                    节点结构<span class="mkti__impl-hint">{{ preview.nodes?.length ?? 0 }} 个节点 · 详情见只读画布</span>
                   </span>
                   <el-button
                     v-if="preview.chainId != null"
@@ -225,7 +225,7 @@
           <!-- 未上架的连接器装不了（后端 install 对非 ONLINE 物料与未启用 def 都会拒）：
                待审核 / 已驳回 / 已下架只给结论，不给「安装」按钮 -->
           <span v-else-if="item.status !== MARKET_STATUS.ONLINE" class="mkti__foot-hint">
-            {{ statusMeta.label }}，暂不可安装；通过审核并启用后才能安装
+            {{ statusMeta.label }}，通过审核并启用后才可安装
           </span>
           <el-button v-else type="primary" :loading="installLoading" @click="onInstallConnector">
             <SvgIcon icon-class="lucide:download" /><span>安装</span>
@@ -408,13 +408,13 @@ async function loadConnectorDef(): Promise<void> {
 
 const connectorDefEmptyText = computed(() => {
   if (!connectorType.value) {
-    return '缺连接器类型标识，无法定位实现清单';
+    return '缺少连接器类型';
   }
   if (!hasPermi('databus:connector:list')) {
-    return '需要连接器查看权限（databus:connector:list）才能看实现清单';
+    return '无权限查看实现清单';
   }
   // 零内置之后「本机没这个包」是常态而非故障（§2.6），文案直说怎么才能看到
-  return '本机没有这个连接器的包（未上传或未安装），启用后即可看到它的操作与连接配置字段';
+  return '本机未上传或未安装该连接器包，启用后可见配置';
 });
 
 /* —— 运行时驱动页：取数、告警与空态都在 ConnectorRuntimePanel 内，本 pane 只管「何时该重取」 —— */
@@ -524,7 +524,7 @@ async function onInstallConfirm(directoryId: string | number | null) {
     if (it.resourceType === MARKET_RESOURCE_TYPE.CHAIN) {
       showChainInstallResult(data);
     } else {
-      ElMessage.success(`已安装「${it.name}」，组件已共享注册到物料面板`);
+      ElMessage.success(`已安装「${it.name}」`);
     }
     installVisible.value = false;
     emit('installed');

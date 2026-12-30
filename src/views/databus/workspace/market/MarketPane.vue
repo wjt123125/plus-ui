@@ -129,7 +129,7 @@
                   <span @click.stop>
                     <DbConfirmBubble
                       :title="`卸载连接器「${it.name}」`"
-                      content="只删除你的安装记录，连接器本体与启停状态不受影响。"
+                      content="仅移除安装记录，不影响本体与启停状态。"
                       confirm-text="卸载"
                       danger
                       @confirm="onUninstallCard(it)"
@@ -397,7 +397,7 @@ async function onInstallConfirm(directoryId: string | number | null) {
     if (it.resourceType === MARKET_RESOURCE_TYPE.CHAIN) {
       showChainInstallResult(vo);
     } else {
-      ElMessage.success(`已安装「${it.name}」，组件已共享注册到物料面板`);
+      ElMessage.success(`已安装「${it.name}」`);
     }
     installVisible.value = false;
     emit('installed');
@@ -503,7 +503,7 @@ async function onUninstallCardWithModal(it: DatabusMarketItemVo) {
   }
   const tip =
     activeType.value === MARKET_RESOURCE_TYPE.CHAIN
-      ? `确认卸载「${it.name}」？将删除你的本地副本（随它入目录、未引用且装完未碰的子链副本一并回收）；若该副本仍被你的其他链路引用，会被拒绝删除，请先移除引用。`
+      ? `确认卸载「${it.name}」？将删除本地副本（含随它入目录、未引用且未改动的子链副本）；仍被其他链路引用时无法删除。`
       : `确认卸载「${it.name}」？`;
   try {
     await modal.confirm(tip, { customClass: 'db-scope' });

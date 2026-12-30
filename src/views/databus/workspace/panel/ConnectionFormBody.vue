@@ -32,7 +32,7 @@
         {{ form.connectionId || '连接ID 保存后生成' }} · {{ currentConnectorLabel }}
       </span>
       <span class="conn-body__spacer" />
-      <el-tooltip content="停用的连接不会进入运行时连接池" placement="top" :show-after="200">
+      <el-tooltip content="停用后不参与运行" placement="top" :show-after="200">
         <el-switch v-model="form.enabled" :active-value="FLAG.YES" :inactive-value="FLAG.NO" size="small" />
       </el-tooltip>
     </header>
@@ -434,7 +434,7 @@ function handleSubmit() {
       try {
         form.value.config = JSON.parse(configText.value);
       } catch {
-        ElMessage.warning('连接配置 JSON 格式非法，请检查括号/引号');
+        ElMessage.warning('连接配置 JSON 格式非法');
         return;
       }
     }

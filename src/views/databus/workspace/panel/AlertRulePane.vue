@@ -139,7 +139,7 @@
                     >
                       <DbConfirmBubble
                         title="删除告警规则"
-                        :content="`确认删除规则「${row.ruleName}」？已产生的告警记录会保留。`"
+                        :content="`删除规则「${row.ruleName}」？告警记录保留。`"
                         confirm-text="删除"
                         danger
                         @confirm="handleDelete(row)"

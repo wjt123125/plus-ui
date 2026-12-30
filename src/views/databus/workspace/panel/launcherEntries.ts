@@ -26,7 +26,7 @@ export const LAUNCHER_ENTRIES: LauncherEntry[] = [
     label: '新建',
     icon: 'lucide:square-plus',
     color: '#2DD288',
-    perm: ['databus:editor:add', 'databus:component:add', 'databus:directory:add', 'databus:connection:add']
+    perm: ['databus:editor:add', 'databus:component:basic:add', 'databus:directory:add', 'databus:connection:add']
   },
   { key: 'market', label: '物料市场', icon: 'lucide:store', color: '#4F8EF7' },
   // 物料管理（2026-11-01 补入口）：已装管理/我的上架/待审核三视角，审核人与上传人一键直达；

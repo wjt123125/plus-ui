@@ -10,7 +10,7 @@
     <span
       v-if="dev"
       class="db-status__dev"
-      title="开发目录装载：跑的是本地编译输出，不是上传的包；改代码后点「重新加载」即可生效"
+      title="跑本地编译输出，改代码后重新加载即可"
     >
       DEV
     </span>

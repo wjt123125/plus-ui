@@ -37,7 +37,7 @@ const runTooltip = computed(() => {
     return '运行整链';
   }
   if (selected.some((n) => !isDebuggableCanvasNode(n))) {
-    return '已选中网关/容器等节点：局部调试仅支持普通节点或连续段';
+    return '仅支持普通节点或连续段';
   }
   if (selected.length === 1) {
     return '调试选中节点';

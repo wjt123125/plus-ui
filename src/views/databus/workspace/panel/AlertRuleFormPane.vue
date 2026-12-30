@@ -35,7 +35,7 @@
       <span v-if="form.chainCode" class="alert-rule-pane__code">#{{ form.chainCode }}</span>
       <span class="alert-rule-pane__spacer" />
       <span v-if="dirty" class="alert-rule-pane__dirty">有未保存的改动</span>
-      <el-tooltip content="停用后该规则不再参与评估" placement="top" :show-after="200">
+      <el-tooltip content="停用后不再评估" placement="top" :show-after="200">
         <el-switch v-model="form.enabled" :active-value="FLAG.YES" :inactive-value="FLAG.NO" size="default" />
       </el-tooltip>
     </header>
@@ -234,7 +234,7 @@
                 </div>
               </template>
             </div>
-            <div v-if="nestedParamPaths.length" class="alert-rule-form__hint">嵌套入参请在附加参数中补对象值</div>
+            <div v-if="nestedParamPaths.length" class="alert-rule-form__hint">嵌套入参请在附加参数补全</div>
           </el-form-item>
         </el-tab-pane>
 
@@ -249,12 +249,12 @@
     </div>
 
     <footer class="alert-rule-pane__footer">
-      <span class="hint">保存后立即生效，规则按评估窗口回扫执行记录。</span>
+      <span class="hint">保存后立即生效。</span>
       <span class="alert-rule-pane__spacer" />
       <DbConfirmBubble
         v-if="dirty"
         title="放弃修改"
-        content="当前修改尚未保存，返回列表后本次编辑将丢失。"
+        content="修改尚未保存，确定离开？"
         confirm-text="放弃"
         danger
         @confirm="emit('close')"

@@ -11,7 +11,7 @@
         v-if="visibleSegs.length"
         ref="segBubbleRef"
         trigger="manual"
-        content="当前分段存在未保存内容，切换类型后将丢弃。"
+        content="有未保存内容，切换后将丢弃。"
         confirm-text="继续切换"
         danger
         @confirm="confirmSegSwitch"
@@ -108,7 +108,7 @@ const emit = defineEmits<{
 /** 分段定义：label + 段级新增权限（无权限段不渲染；权限收回后会话恢复时兜底空态） */
 const SEGS: ReadonlyArray<{ value: CreateFileType; label: string; permi: string[] }> = [
   { value: DATABUS_RESOURCE_TYPE_CHAIN, label: '链路', permi: ['databus:editor:add'] },
-  { value: DATABUS_RESOURCE_TYPE_COMPONENT, label: '组件', permi: ['databus:component:add'] },
+  { value: DATABUS_RESOURCE_TYPE_COMPONENT, label: '组件', permi: ['databus:component:basic:add'] },
   { value: DATABUS_RESOURCE_TYPE_DIRECTORY, label: '目录', permi: ['databus:directory:add'] },
   { value: DATABUS_RESOURCE_TYPE_CONNECTION, label: '连接器', permi: ['databus:connection:add'] }
 ];

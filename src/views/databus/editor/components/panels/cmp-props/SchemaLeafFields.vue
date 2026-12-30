@@ -33,7 +33,7 @@
         @blur="onDataChange"
       />
       <div v-if="schemaAvailable && jsonInvalid" class="cmp-field__hint cmp-field__hint--danger">
-        JSON 不合法，切回表单模式将显示上次有效内容（不会用坏 JSON 覆盖表单）
+        JSON 不合法，切回表单将显示上次有效内容
       </div>
     </el-form-item>
   </el-form>

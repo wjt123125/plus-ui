@@ -118,7 +118,7 @@
             <DbConfirmBubble
               :ref="(el: unknown) => setDeleteBubble(s.id, el)"
               trigger="manual"
-              content="删除后会话从列表移除，历史消息仍保留。"
+              content="仅从列表移除，历史消息保留。"
               confirm-text="删除"
               danger
               @confirm="emit('delete', s)"

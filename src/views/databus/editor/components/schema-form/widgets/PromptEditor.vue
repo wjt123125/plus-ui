@@ -35,7 +35,7 @@
               {{ item.label }}
             </button>
           </template>
-          <div class="prompt-editor__var-hint">也可直接在文本里手写 &#123;&#123; $.nodes.&lt;节点&gt;.&lt;字段&gt; &#125;&#125;</div>
+          <div class="prompt-editor__var-hint">也可手写 &#123;&#123; $.nodes.&lt;节点&gt;.&lt;字段&gt; &#125;&#125;</div>
         </div>
       </el-popover>
     </div>

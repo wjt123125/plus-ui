@@ -25,7 +25,7 @@
             placeholder="全局唯一，字母/数字/中划线/下划线"
             @keyup.enter="handleSubmit"
           />
-          <div class="code-hint">编码是链路的终身身份，创建后不可修改；如需更换请再复制一条新编码链路。</div>
+          <div class="code-hint">编码创建后不可修改，如需更换请复制新链路。</div>
         </el-form-item>
       </el-form>
     </div>

@@ -472,7 +472,7 @@ async function onNodeDblClick(node: Node<CmpNodeData>) {
       .getRoutes()
       .find((r) => r.path.endsWith('/editor') && r.path.includes('databus'));
     if (!editorRoute) {
-      ElMessage.error('未找到编辑器路由，请确认编辑器隐藏菜单已加载');
+      ElMessage.error('未找到编辑器路由，请重新登录后重试');
       return;
     }
     const href = router.resolve({ path: editorRoute.path, query: { id: String(target.id) } }).href;
@@ -768,7 +768,7 @@ async function handleRunClick() {
     return;
   }
   if (selected.some((n) => !isDebuggableCanvasNode(n))) {
-    ElMessage.warning('局部调试仅支持普通节点或同一路径上首尾连续的普通节点，不能包含起止节点、网关、循环容器、条件组件或子链引用节点');
+    ElMessage.warning('局部调试仅支持首尾连续的普通节点');
     return;
   }
   const nodes = selected
@@ -791,11 +791,11 @@ function openDebugRun(nodes: DebugSelectedNode[]) {
     return;
   }
   if (editingId.value == null) {
-    ElMessage.warning('请先保存并发布链路后再局部调试');
+    ElMessage.warning('请先保存并发布链路');
     return;
   }
   if (chainStatus.value !== CHAIN_STATUS.ENABLED) {
-    ElMessage.warning('局部调试仅支持已发布链路，请先发布并整链运行一次');
+    ElMessage.warning('请先发布并整链运行一次');
     return;
   }
   if (!ensureCanvasHasNodes() || !ensureDataSpacesValid()) {

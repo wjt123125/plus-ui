@@ -9,7 +9,7 @@
     <!-- 全局变量 -->
     <section class="dp-section">
       <header class="dp-section__head">
-        <el-tooltip content="全局变量：声明式变量，点击条目复制引用" placement="top">
+        <el-tooltip content="全局变量，点击复制引用" placement="top">
           <span class="dp-section__title">全局变量</span>
         </el-tooltip>
         <code class="dp-root">$.vars</code>
@@ -93,7 +93,7 @@
     <!-- 上一步：仅选中节点时出现 -->
     <section v-if="selectedId" class="dp-section">
       <header class="dp-section__head">
-        <el-tooltip content="上一步：编辑期糖，保存时拍平为具体节点" placement="top">
+        <el-tooltip content="上一步：保存时拍平为具体节点" placement="top">
           <span class="dp-section__title">上一步</span>
         </el-tooltip>
         <code class="dp-root">$.input</code>
@@ -125,7 +125,7 @@
       </template>
       <p v-else class="dp-empty">
         无可用上一步
-        <el-tooltip content="汇合点后、循环体首节点、循环后首节点或非直连节点没有唯一直接前驱" placement="top">
+        <el-tooltip content="该节点没有唯一直接前驱" placement="top">
           <el-icon class="dp-empty__tip"><InfoFilled /></el-icon>
         </el-tooltip>
       </p>
@@ -160,7 +160,6 @@ const treeModel = useElTreeModelInject();
 const variables = useChainVariables();
 
 const LOOP_CODES = new Set(['forLoop', 'iteratorLoop', 'whileLoop']);
-const SIMPLE_NAME = /^[A-Za-z0-9_\-\u4e00-\u9fa5]+$/;
 
 /** 节点产出折叠态（默认展开） */
 const collapsedTags = reactive(new Set<string>());
@@ -175,16 +174,12 @@ function sourceLabel(source?: string): string {
   return '入参';
 }
 
-function keyAccess(name: string): string {
-  return SIMPLE_NAME.test(name) ? `.${name}` : `['${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}']`;
-}
-
 function varPath(name: string): string {
-  return `$.vars${keyAccess(name)}`;
+  return `$.vars.${name}`;
 }
 
 function nodePath(tag: string, field: string): string {
-  return `$.nodes${keyAccess(tag)}${keyAccess(field)}`;
+  return `$.nodes.${tag}.${field}`;
 }
 
 function varRef(name: string): string {
@@ -196,7 +191,7 @@ function nodeRef(tag: string, field: string): string {
 }
 
 function inputRef(field: string): string {
-  return `{{ $.input${keyAccess(field)} }}`;
+  return `{{ $.input.${field} }}`;
 }
 
 function outputsOfElNode(node: ElNode): DataSourceField[] {

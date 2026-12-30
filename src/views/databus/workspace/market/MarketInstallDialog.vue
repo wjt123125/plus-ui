@@ -136,11 +136,11 @@ const isConnector = computed(() => props.item?.resourceType === MARKET_RESOURCE_
 /** 安装确认只说「装到哪、装完在哪用」，不复述存储模型与上游影响 */
 const installTip = computed(() => {
   if (isConnector.value) {
-    return '装好后请在连接管理页创建连接实例。';
+    return '装好后到连接管理创建连接。';
   }
   return isChain.value
-    ? '复制一份链路到所选目录，装好后在资源树中使用。'
-    : '按所选目录挂到你的资源树。';
+    ? '复制链路到所选目录，随后在资源树使用。'
+    : '按所选目录挂到资源树。';
 });
 
 const itemIcon = computed(() => (props.item ? itemIconOf(props.item) : 'lucide:box'));
@@ -192,11 +192,11 @@ watch(
 
 function submit() {
   if (!target.value) {
-    modal.msgWarning('请选择安装分组，或在下拉内输入新分组名回车创建');
+    modal.msgWarning('请选择分组，或输入新分组名回车创建');
     return;
   }
   if (String(target.value) === DATABUS_DIRECTORY_ROOT_ID) {
-    modal.msgWarning('「根目录」只用于指定新分组的父级，安装请选择一个具体分组');
+    modal.msgWarning('「根目录」仅用于新建分组，请选择具体分组');
     return;
   }
   emit('confirm', target.value);

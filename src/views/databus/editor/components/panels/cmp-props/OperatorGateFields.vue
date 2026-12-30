@@ -16,7 +16,7 @@
           <span class="cmp-label">
             引用子流程
             <el-tooltip
-              content="运行时按子链编码在已发布链路中查找；草稿/已下线状态的子链需先发布才能被引用"
+              content="只引用已发布的子链，草稿/已下线需先发布"
               placement="top"
               :show-after="200"
             >
@@ -37,7 +37,7 @@
           <span class="cmp-label">
             入参映射
             <el-tooltip
-              content="只列子链声明的 INPUT 变量；父链取值逐项显式映射（不做同名自动传），必填项必须传值"
+              content="只列子链 INPUT 变量，需逐项映射，必填必传"
               placement="top"
               :show-after="200"
             >
@@ -151,6 +151,7 @@ import {
   ElFormItem,
   ElIcon,
   ElInput,
+  ElMessage,
   ElOption,
   ElSelect,
   ElTable,
@@ -169,6 +170,7 @@ import BooleanOperands from './BooleanOperands.vue';
 import DataSpaceField from './DataSpaceField.vue';
 import SwitchCasesField from './SwitchCasesField.vue';
 import { usePropsContext } from './usePropsContext';
+import { SPACE_NAME_RE } from './constants';
 
 defineOptions({ name: 'OperatorGateFields' });
 
@@ -192,7 +194,14 @@ watch(
 function onTagChange() {
   const n = ctx.canvasNode.value;
   if (!n) return;
-  treeModel.updateOperatorTag(n.id, tag.value);
+  const next = tag.value.trim();
+  if (next && !SPACE_NAME_RE.test(next)) {
+    ElMessage.error('节点标识仅支持字母、数字、下划线，且不能以数字开头');
+    tag.value = ctx.elNode.value?.tag ?? '';
+    return;
+  }
+  tag.value = next;
+  treeModel.updateOperatorTag(n.id, next);
   emit('data-change');
 }
 
@@ -237,7 +246,7 @@ const outputRefExample = computed(() => {
 
 /** 出参区说明（收进 label 旁问号提示，示例路径随节点标识与首个出参变化） */
 const outputHint = computed(
-  () => `只读：保存/发布时按子链当前变量清单自动刷新；下游通过 ${outputRefExample.value} 引用`
+  () => `只读：保存/发布时自动刷新；下游用 ${outputRefExample.value} 引用`
 );
 
 /** 加载所选子链的完整变量清单（列表行可能不含 variables，统一取详情） */

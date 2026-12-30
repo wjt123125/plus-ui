@@ -45,7 +45,7 @@
           <div v-else class="db-empty db-empty--compact">
             <span class="db-empty__icon"><SvgIcon icon-class="lucide:search" /></span>
             <p class="db-empty__title">没有匹配项</p>
-            <p class="db-empty__hint">换个关键词，或直接新建一个会话</p>
+            <p class="db-empty__hint">换个关键词，或新建会话</p>
           </div>
         </div>
 

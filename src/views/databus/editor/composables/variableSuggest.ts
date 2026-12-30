@@ -42,24 +42,8 @@ const OP_TYPES = new Set([
   'NOT'
 ]);
 
-const LEAF_NODE_PATH = /\$\.nodes((?:\.[A-Za-z0-9_\-\u4e00-\u9fa5]+|\[\s*(['"])[^'"]+\2\s*\])+)/g;
+const NODE_FIELD_REF = /\$\.nodes\.([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])/g;
 const EXPR_SEGMENT = /\{\{[\s\S]*?\}\}/g;
-const SIMPLE_NAME = /^[A-Za-z0-9_\-\u4e00-\u9fa5]+$/;
-
-/** 从 `$.nodes...` 路径片段里解析出节点标识与字段名 */
-function parseNodeRef(rest: string): { tag: string; field: string } | null {
-  const segments: string[] = [];
-  const re = /\.([A-Za-z0-9_\-\u4e00-\u9fa5]+)|\[\s*(['"])([^'"]+)\2\s*\]/g;
-  let m: RegExpExecArray | null;
-  let last = 0;
-  while ((m = re.exec(rest)) !== null) {
-    if (m.index !== last) return null;
-    segments.push(m[1] ?? m[3]);
-    last = re.lastIndex;
-  }
-  if (last !== rest.length || segments.length < 2) return null;
-  return { tag: segments[0], field: segments[1] };
-}
 
 interface LeafEntry {
   tag: string | null;
@@ -185,11 +169,6 @@ function toVariableType(raw: string | undefined): VariableSuggestion['type'] {
   return raw === 'number' || raw === 'boolean' || raw === 'object' || raw === 'array' ? raw : 'string';
 }
 
-function sanitizeName(raw: string): string {
-  const cleaned = raw.replace(/[^A-Za-z0-9_\-\u4e00-\u9fa5]/g, '_').replace(/^_+|_+$/g, '');
-  return cleaned || '变量';
-}
-
 /**
  * 生成 BIND 变量建议。
  *
@@ -222,15 +201,15 @@ export function suggestBindVariables(
     walkStrings(parsed, (text) => {
       if (!text.includes('$.nodes')) return;
       text.replace(EXPR_SEGMENT, (seg) => {
-        LEAF_NODE_PATH.lastIndex = 0;
+        NODE_FIELD_REF.lastIndex = 0;
         let m: RegExpExecArray | null;
-        while ((m = LEAF_NODE_PATH.exec(seg)) !== null) {
-          const ref = parseNodeRef(m[1]);
-          if (!ref) continue;
-          const key = `${ref.tag}\u0000${ref.field}`;
-          const producerBranch = leafBranch.get(ref.tag);
+        while ((m = NODE_FIELD_REF.exec(seg)) !== null) {
+          const tag = m[1];
+          const field = m[2];
+          const key = `${tag}\u0000${field}`;
+          const producerBranch = leafBranch.get(tag);
           const cross = producerBranch !== undefined && producerBranch !== leaf.branchPath;
-          const cur = stats.get(key) ?? { tag: ref.tag, field: ref.field, count: 0, crossBranch: false };
+          const cur = stats.get(key) ?? { tag, field, count: 0, crossBranch: false };
           cur.count += 1;
           cur.crossBranch = cur.crossBranch || cross;
           stats.set(key, cur);
@@ -259,9 +238,8 @@ export function suggestBindVariables(
 
   const suggestions: VariableSuggestion[] = [];
   for (const c of candidates) {
-    let base = SIMPLE_NAME.test(c.field) ? c.field : sanitizeName(c.field);
-    if (!base) base = sanitizeName(`${c.tag}_${c.field}`);
-    if (usedNames.has(base)) base = sanitizeName(`${c.tag}_${c.field}`);
+    let base = c.field;
+    if (usedNames.has(base)) base = `${c.tag}_${c.field}`;
     let name = base;
     let n = 2;
     while (usedNames.has(name)) {

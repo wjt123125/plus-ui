@@ -200,7 +200,7 @@ onMounted(() => {
               >
                 <div class="db-row__meta">
                   <div class="db-row__line">
-                    <StatusDot tone="danger" label="编译失败" title="脚本件启动期编译失败，点行查看错误详情" />
+                    <StatusDot tone="danger" label="编译失败" title="编译失败，点行查看详情" />
                     <span class="db-row__name health-fail__code">{{ item.componentCode }}</span>
                   </div>
                   <!-- 失败结论是诊断主信息，常显；完整 javac 原文仍点行展开 -->
@@ -221,7 +221,7 @@ onMounted(() => {
               </li>
             </ul>
             <!-- 空的失败段是可停留的：给「没有异常件」的结论，而不是把人弹到正常段 -->
-            <el-empty v-else description="没有异常件，脚本件均启动正常" :image-size="72" />
+            <el-empty v-else description="没有异常件" :image-size="72" />
           </template>
 
           <!-- 正常件：同一套行列表，只做存在性交代，不抢诊断主区 -->
@@ -230,10 +230,10 @@ onMounted(() => {
               <li v-for="item in healthy" :key="item.componentCode" class="db-row db-float">
                 <div class="db-row__meta">
                   <div class="db-row__line">
-                    <StatusDot tone="success" label="正常" title="启动期编译并注册成功" />
+                    <StatusDot tone="success" label="正常" title="编译注册成功" />
                     <span class="db-row__name health-fail__code">{{ item.componentCode }}</span>
                   </div>
-                  <div class="db-row__summary db-row__hint db-row__hint--indent">启动期编译并注册成功</div>
+                  <div class="db-row__summary db-row__hint db-row__hint--indent">编译注册成功</div>
                 </div>
                 <div class="db-row__aside db-mono">
                   <span v-if="item.version != null">v{{ item.version }}</span>
@@ -244,12 +244,8 @@ onMounted(() => {
             <div v-else class="health-empty">
               <SvgIcon icon-class="lucide:circle-check" class="health-empty__icon" />
               <p class="health-empty__title">{{ items.length ? '全部脚本件运行正常' : '暂无库存脚本件' }}</p>
-              <p class="health-empty__hint">
-                {{
-                  items.length
-                    ? '应用启动时全部编译并注册成功。'
-                    : '把组件执行体切到 Java 脚本后，这里会显示启动期检查结果。'
-                }}
+              <p v-if="!items.length" class="health-empty__hint">
+                组件执行体切到 Java 脚本后，这里会显示启动期检查结果。
               </p>
             </div>
           </template>

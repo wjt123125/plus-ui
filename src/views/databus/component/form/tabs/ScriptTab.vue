@@ -13,7 +13,7 @@
         type="info"
         :closable="false"
         show-icon
-        title="先完成基础信息保存；再次打开编辑后即可在此编写完整 Java 类源码，保存即编译、热更全局生效。"
+        title="保存基础信息后，重新打开即可编辑脚本。"
         class="cf-locked-alert"
       />
     </div>
@@ -23,7 +23,7 @@
         type="warning"
         :closable="false"
         show-icon
-        title="你没有脚本编辑权限（databus:component:script:edit）。脚本等同服务端代码发布，仅受信作者可维护。"
+        title="无脚本编辑权限，仅可编辑自己的组件。"
         class="cf-locked-alert"
       />
     </div>
@@ -37,7 +37,7 @@
         <span class="cf-script-card__spacer" />
         <el-button text size="small" :disabled="!form.id" @click="openVersions">代码变更</el-button>
         <el-tooltip
-          content="保存即编译并全局热更，等同服务端发版；编译失败不落库"
+          content="保存即编译并全局生效，失败不落库"
           placement="top"
           :show-after="200"
         >
@@ -58,7 +58,7 @@
         :diagnostics="compileDiagnostics"
         class="cf-script-card__editor"
         height="calc(100vh - 210px)"
-        placeholder="粘贴/编写完整 Java 类源码（统一包名 org.dromara.databus.script；@DatabusCmp 的 code 建议留空）"
+        placeholder="粘贴完整 Java 类源码（包名 org.dromara.databus.script）"
       />
       <div class="cf-script-card__status" :class="`is-${scriptState}`" @click="onStatusClick">
         <SvgIcon v-if="scriptState === 'error'" icon-class="lucide:circle-alert" class="cf-script-card__status-icon" />
@@ -117,11 +117,11 @@ useLucideSubset();
 const statusText = computed(() => {
   switch (scriptState.value) {
     case 'error':
-      return `编译失败 · ${compileDiagnostics.value.length} 处错误，点击查看详情`;
+      return `编译失败 · ${compileDiagnostics.value.length} 处错误`;
     case 'ok':
-      return `已发布 v${props.form.version ?? '-'} · 全局热更生效`;
+      return `已发布 v${props.form.version ?? '-'} · 全局生效`;
     default:
-      return '脚本等同服务端发布 · 保存即编译并全局生效 · 失败不落库、现网跑旧版';
+      return '保存即编译并全局生效，失败不落库';
   }
 });
 

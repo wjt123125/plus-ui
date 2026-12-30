@@ -67,7 +67,7 @@
             </button>
           </div>
           <div v-if="truncated" class="ph-picker__more">
-            命中 {{ filtered.length }} 个，仅显示前 {{ MAX_RENDER }} 个，请输入关键字缩小范围
+            命中 {{ filtered.length }} 个，仅显示前 {{ MAX_RENDER }} 个，请输入关键字筛选
           </div>
         </template>
       </div>

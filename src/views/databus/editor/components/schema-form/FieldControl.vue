@@ -156,7 +156,7 @@
     />
 
     <!-- 容器控件不进单元格；兜底 -->
-    <el-input v-else :model-value="''" readonly placeholder="该控件请在表单层配置或使用 JSON 高级模式" />
+    <el-input v-else :model-value="''" readonly placeholder="请在表单层配置或使用 JSON 模式" />
   </div>
 </template>
 

@@ -167,10 +167,10 @@ async function load(): Promise<void> {
 
 const emptyText = computed(() => {
   if (failed.value) {
-    return '资源列表加载失败，切换类型可重试';
+    return '加载失败，切换类型可重试';
   }
   if (props.resourceType === MARKET_RESOURCE_TYPE.CONNECTOR) {
-    return '暂无可上架的连接器包（先在市场管理上传 zip）';
+    return '暂无可上架的连接器包，请先上传 zip';
   }
   return props.resourceType === MARKET_RESOURCE_TYPE.CHAIN ? '暂无可上架的链路' : '暂无可上架的组件';
 });

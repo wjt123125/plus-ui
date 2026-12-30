@@ -12,7 +12,7 @@
     <el-input v-else :model-value="complexPreview" readonly placeholder="（空）">
       <template #suffix>
         <el-tooltip
-          content="当前值为数字/布尔/对象/数组，表单模式不直接编辑，避免类型误转；请切到 JSON 高级模式修改"
+          content="复杂类型请在 JSON 模式修改"
           placement="top"
           :show-after="200"
         >

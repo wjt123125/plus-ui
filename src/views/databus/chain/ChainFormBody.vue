@@ -27,11 +27,11 @@
         <el-input
           v-model="form.chainCode"
           maxlength="64"
-          placeholder="全局唯一，建议小写字母/数字/中划线，如 order-sync"
+          placeholder="全局唯一，如 order-sync"
           :disabled="!!form.id"
         />
         <div v-if="form.id" class="chain-body__code-hint">
-          编码是链路的终身身份，创建后不可修改；如需更换，请复制本链路并指定新编码，发布副本后删除原链路。
+          编码创建后不可修改，如需更换请复制新链路。
         </div>
       </el-form-item>
       <el-form-item label="链路名称" prop="chainName">
@@ -71,7 +71,7 @@
           <el-button size="small" @click="openTemplateDialog">保存模板设置</el-button>
           <DbConfirmBubble
             title="取消精选模板"
-            content="取消后该链路回到普通草稿，历史副本不受影响。"
+            content="取消后回到草稿，历史副本不受影响。"
             confirm-text="取消模板"
             danger
             @confirm="handleUnmark"
@@ -84,7 +84,7 @@
             设为精选模板
           </el-button>
           <p v-if="templateMeta.status === CHAIN_STATUS.ENABLED" class="template-tip">
-            已发布链路需先下线后再设为模板；模板恒为草稿，不进执行入口。
+            已发布链路需先下线；模板恒为草稿。
           </p>
         </template>
       </div>

@@ -9,7 +9,7 @@
       </div>
       <el-alert
         v-if="!editable"
-        title="该连线是串行边（THEN 链路），没有分支标签可编辑。只有分支边（真/否则/case/并行 等）支持自定义标签。"
+        title="串行边不可编辑标签，仅分支边支持"
         type="info"
         :closable="false"
         show-icon
