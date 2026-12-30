@@ -1,7 +1,7 @@
 import type { ChainInputParam, ChainInputType } from '@/api/databus/chain/types';
 
 /**
- * 链路入参登记表的路径与转换工具（2026-09-27，见 databus-context-design.md §3.4）。
+ * 链路入参登记表的路径与转换工具。
  * 供入参登记弹窗与编辑器试运行预填共用，避免两处各写一份路径规则。
  */
 
@@ -9,6 +9,9 @@ import type { ChainInputParam, ChainInputType } from '@/api/databus/chain/types'
  * 路径 token 解析：支持 .name、[0]、['name']、["name"]；非法片段抛错。
  */
 const TOKEN_PATTERN = /\.([A-Za-z_$][\w$]*)|\[(\d+)\]|\[\s*['"]([^'"]+)['"]\s*\]/g;
+
+/** 登记表路径统一使用的变量根区前缀。 */
+const VARS_ROOT = '$.vars';
 
 export function pathTokens(full: string): string[] {
   // 入参登记表路径统一写作 $.vars.<变量名>（与数据空间根区对齐），
@@ -144,6 +147,7 @@ export function inferType(value: unknown): ChainInputType | null {
 
 /**
  * JSON 对象按叶子展开为登记条目（路径自动带、类型按值推断）；
+ * 路径统一以变量根区 `$.vars` 开头（与登记表约定一致）；
  * 空对象/空数组无叶子，自然跳过。
  */
 export function flattenToParams(obj: unknown): ChainInputParam[] {
@@ -160,12 +164,12 @@ export function flattenToParams(obj: unknown): ChainInputParam[] {
       }
     } else {
       const type = inferType(node);
-      if (type && path !== '$') {
+      if (type && path !== VARS_ROOT) {
         result.push({ path, type, defaultValue: node, required: false });
       }
     }
   };
-  walk(obj, '$');
+  walk(obj, VARS_ROOT);
   return result;
 }
 
