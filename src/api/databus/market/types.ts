@@ -177,6 +177,55 @@ export interface MarketReviewForm {
   approved: boolean;
   /** 驳回理由（approved=false 时） */
   reason?: string;
+  /** 是否已勾选「已查看扫描提醒」（实时扫描存在 WARN 时通过必须为 true） */
+  ackWarnings?: boolean;
+  /** 误报命中键（ruleId@target，写回该轮 scan_report） */
+  falsePositiveKeys?: string[];
+}
+
+/** 扫描命中明细（ruleId + target 唯一） */
+export interface ScanFinding {
+  ruleId: string;
+  severity: 'ERROR' | 'WARN' | 'INFO' | string;
+  title?: string;
+  why?: string;
+  target?: string;
+  evidence?: string;
+  falsePositive?: boolean;
+}
+
+/** 一次扫描结论（预检 / 实时扫描 / 提交扫描共用） */
+export interface ReviewScan {
+  verdict: 'PASS' | 'WARN' | 'ERROR' | string;
+  rulebookVersion?: number;
+  findings?: ScanFinding[];
+}
+
+/** 审核轮次字段（databus_market_review 行） */
+export interface MarketReviewRoundVo {
+  roundNo?: number;
+  decision?: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  approveMode?: 'MANUAL' | 'AUTO' | string;
+  scanVerdict?: string;
+  rulebookVersion?: number;
+  reviewerId?: string | number;
+  reason?: string;
+  createTime?: string;
+  reviewTime?: string;
+}
+
+/** 相较上次过审（基线快照）的差异（阶段3） */
+export interface ReviewDiff {
+  summary?: string[];
+  chainNodesAdded?: string[];
+  chainNodesRemoved?: string[];
+  chainNodesModified?: string[];
+  scriptChanged?: boolean;
+  scriptLinesBefore?: number;
+  scriptLinesAfter?: number;
+  scriptLinesDelta?: number;
+  newDependencies?: string[];
+  newCapabilities?: string[];
 }
 
 /** 画布节点概要（P1 审核预览：审核者可见的链路骨架，不携带实现细节） */
@@ -239,6 +288,18 @@ export interface MarketReviewDetailVo {
   dependencies?: MarketReviewDependency[];
   /** 内容预览（P1） */
   preview?: MarketReviewPreview;
+  /** 实时扫描结论 */
+  liveScan?: ReviewScan | null;
+  /** 提交时扫描结论（最近一轮轮次） */
+  submitScan?: ReviewScan | null;
+  /** 提交后源内容是否又发生变化 */
+  contentChanged?: boolean;
+  /** 变化的规则项（ruleId@target） */
+  changedRuleIds?: string[];
+  /** 相较上次过审的差异（无基线为空） */
+  diff?: ReviewDiff | null;
+  /** 审核轮次记录（倒序） */
+  rounds?: MarketReviewRoundVo[];
 }
 
 /** 依赖状态条目：一项闭包依赖（链或组件）的市场状态 */

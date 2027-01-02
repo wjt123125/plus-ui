@@ -13,7 +13,8 @@ import {
   MarketPublishForm,
   MarketQuery,
   MarketReviewDetailVo,
-  MarketReviewForm
+  MarketReviewForm,
+  ReviewScan
 } from './types';
 
 /**
@@ -176,6 +177,15 @@ export function publishConnector(
   data.append('meta', new Blob([JSON.stringify({ resourceType: DATABUS_MARKET_RESOURCE_TYPE_CONNECTOR, ...meta })], { type: 'application/json' }), 'meta.json');
   return request({
     url: '/databus/market/publish/connector',
+    method: 'post',
+    data
+  });
+}
+
+/** 上架预检（只读，不写库不改状态）：返回扫描结论与命中明细 */
+export function precheckMarket(data: MarketPublishForm): AxiosPromise<ReviewScan> {
+  return request({
+    url: '/databus/market/publish/precheck',
     method: 'post',
     data
   });

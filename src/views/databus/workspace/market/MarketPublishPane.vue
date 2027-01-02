@@ -106,6 +106,33 @@
             />
           </el-form-item>
         </el-form>
+
+        <!-- 上架预检回显（阶段2）：提交前只读扫描，逐条列出命中；ERROR 明细阻止提交 -->
+        <div v-if="precheckScan" class="mpub__scan" :class="`is-${(precheckScan.verdict || 'PASS').toLowerCase()}`">
+          <div class="mpub__scan-bar">
+            <span class="mpub__scan-verdict">预检：{{ precheckLabel }}</span>
+            <span class="mpub__scan-count is-error">错误 {{ precheckCounts.ERROR }}</span>
+            <span class="mpub__scan-count is-warn">警告 {{ precheckCounts.WARN }}</span>
+            <span class="mpub__scan-count is-info">提示 {{ precheckCounts.INFO }}</span>
+          </div>
+          <ul v-if="precheckScan.findings?.length" class="mpub__scan-list">
+            <li
+              v-for="f in precheckScan.findings"
+              :key="f.ruleId + '@' + f.target"
+              class="mpub__scan-item"
+              :class="`is-${(f.severity || '').toLowerCase()}`"
+            >
+              <div class="mpub__scan-head">
+                <span class="mpub__scan-sev">{{ f.severity }}</span>
+                <span class="mpub__scan-rule">{{ f.ruleId }}</span>
+                <span>{{ f.title }}</span>
+                <span class="mpub__scan-target">{{ f.target }}</span>
+              </div>
+              <div v-if="f.why" class="mpub__scan-why">{{ f.why }}</div>
+              <div v-if="f.evidence" class="mpub__scan-evidence">{{ f.evidence }}</div>
+            </li>
+          </ul>
+        </div>
       </div>
     </div>
   </section>
@@ -115,8 +142,14 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import type { FormInstance, FormRules } from 'element-plus';
-import type { DatabusMarketCategoryVo, DatabusMarketItemVo, MarketPublishForm, MarketResourceType } from '@/api/databus/market/types';
-import { MARKET_RESOURCE_TYPE } from '@/constants/databus';
+import type {
+  DatabusMarketCategoryVo,
+  DatabusMarketItemVo,
+  MarketPublishForm,
+  MarketResourceType,
+  ReviewScan
+} from '@/api/databus/market/types';
+import { MARKET_RESOURCE_TYPE, MARKET_STATUS } from '@/constants/databus';
 import { listMarketItems, publishConnector } from '@/api/databus/market';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
 import { useMarketData } from './useMarketData';
@@ -186,6 +219,32 @@ const rules: FormRules = {
 
 const submitting = ref(false);
 
+/** 预检扫描结论（提交前回显；ERROR 明细阻止提交） */
+const precheckScan = ref<ReviewScan | null>(null);
+
+const precheckCounts = computed(() => {
+  const counts = { ERROR: 0, WARN: 0, INFO: 0 };
+  for (const f of precheckScan.value?.findings ?? []) {
+    if (f.severity === 'ERROR') {
+      counts.ERROR += 1;
+    } else if (f.severity === 'WARN') {
+      counts.WARN += 1;
+    } else if (f.severity === 'INFO') {
+      counts.INFO += 1;
+    }
+  }
+  return counts;
+});
+
+const precheckLabel = computed(() => {
+  const verdict = precheckScan.value?.verdict ?? 'PASS';
+  return (
+    ({ PASS: '通过', WARN: '有提醒（可继续提交）', ERROR: '存在错误项，需修改后再提交' } as Record<string, string>)[
+      verdict
+    ] ?? verdict
+  );
+});
+
 /** 全量市场物料（进 tab 时自取、不透镜不过滤，供分类↔标签轻量聚合） */
 const allItems = ref<DatabusMarketItemVo[]>([]);
 
@@ -199,6 +258,7 @@ function setType(type: MarketResourceType) {
   // 分类按适用类型隔离，切类型后原分类不再可选；标签候选池也随之整体更换
   form.categoryId = undefined;
   form.tags = [];
+  precheckScan.value = null;
   clearPackage();
   formRef.value?.clearValidate('sourceId');
 }
@@ -306,6 +366,7 @@ watch(
   () => [form.resourceType, form.sourceId],
   () => {
     form.modifyNote = '';
+    precheckScan.value = null;
   }
 );
 
@@ -342,12 +403,22 @@ async function submit() {
       ElMessage.success('已提交，等待审核');
       emit('published', { scope: 'mine', highlightId: itemId });
     } else {
-      await market.publish({
+      const payload: MarketPublishForm = {
         resourceType: form.resourceType as MarketResourceType,
         sourceId: form.sourceId,
         ...meta
-      });
-      ElMessage.success('已提交，等待审核');
+      };
+      // 提交前预检：回显 ERROR/WARN 明细；存在 ERROR 时阻止提交并逐条展示
+      const scan = await market.precheck(payload);
+      precheckScan.value = scan ?? null;
+      if (scan?.verdict === 'ERROR') {
+        ElMessage.error('预检未通过：存在错误项，请按下方明细修改源内容后再提交');
+        return;
+      }
+      const itemId = await market.publish(payload);
+      // 阶段3 自动快审命中时后端直接置 ONLINE，提示不能再说「等待审核」
+      const submitted = market.mine.value.find((it) => String(it.id) === String(itemId));
+      ElMessage.success(submitted?.status === MARKET_STATUS.ONLINE ? '已通过自动快审，直接上架' : '已提交，等待审核');
       emit('published');
     }
   } catch {
@@ -445,6 +516,111 @@ async function submit() {
     font-size: 12px;
     line-height: 24px;
     color: var(--el-text-color-placeholder, #a8abb2);
+  }
+
+  &__scan {
+    margin-bottom: 16px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    background: var(--el-fill-color-light, #f5f7fa);
+
+    &.is-error {
+      background: var(--el-color-danger-light-9);
+    }
+
+    &.is-warn {
+      background: var(--el-color-warning-light-9);
+    }
+
+    &.is-pass {
+      background: var(--el-color-success-light-9);
+    }
+  }
+
+  &__scan-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  &__scan-verdict {
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+
+  &__scan-count {
+    &.is-error {
+      color: var(--el-color-danger);
+    }
+
+    &.is-warn {
+      color: var(--el-color-warning);
+    }
+
+    &.is-info {
+      color: var(--el-color-info);
+    }
+  }
+
+  &__scan-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__scan-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--el-bg-color, #fff);
+    border-left: 3px solid var(--el-color-info);
+
+    &.is-error {
+      border-left-color: var(--el-color-danger);
+    }
+
+    &.is-warn {
+      border-left-color: var(--el-color-warning);
+    }
+  }
+
+  &__scan-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    color: var(--el-text-color-primary);
+  }
+
+  &__scan-sev {
+    font-weight: 600;
+  }
+
+  &__scan-rule {
+    font-family: var(--el-font-family-mono, monospace);
+    color: var(--el-color-primary);
+  }
+
+  &__scan-target {
+    color: var(--el-text-color-secondary);
+  }
+
+  &__scan-why {
+    color: var(--el-text-color-secondary);
+    line-height: 1.5;
+  }
+
+  &__scan-evidence {
+    font-family: var(--el-font-family-mono, monospace);
+    color: var(--el-text-color-regular);
+    word-break: break-all;
   }
 
   &__tip {

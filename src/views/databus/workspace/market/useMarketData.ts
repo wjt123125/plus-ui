@@ -14,6 +14,7 @@ import {
   listMarketItems,
   listMyMarketItems,
   listPendingMarketItems,
+  precheckMarket,
   publishMarket,
   reviewMarketItem,
   uninstallMarketItem,
@@ -26,7 +27,8 @@ import type {
   MarketPublishForm,
   MarketResourceType,
   MarketReviewDetailVo,
-  MarketReviewForm
+  MarketReviewForm,
+  ReviewScan
 } from '@/api/databus/market/types';
 import { MARKET_CASCADE, MARKET_RESOURCE_TYPE } from '@/constants/databus';
 import { useLoading } from '@/hooks/async/useLoading';
@@ -191,10 +193,17 @@ export function useMarketData() {
     });
   }
 
-  /** 提交上架（进待审）；上架后刷新「我的上架」与市场列表 */
-  async function publish(form: MarketPublishForm): Promise<void> {
-    await publishMarket(form);
+  /** 上架预检（只读）：回显扫描结论，不写库 */
+  async function precheck(form: MarketPublishForm): Promise<ReviewScan | undefined> {
+    const { data } = await precheckMarket(form);
+    return data;
+  }
+
+  /** 提交上架（进待审或自动快审直接上线）；返回物料行 id，上架后刷新「我的上架」与市场列表 */
+  async function publish(form: MarketPublishForm): Promise<number | undefined> {
+    const { data: itemId } = await publishMarket(form);
     await Promise.all([loadMine(), refresh()]);
+    return itemId;
   }
 
   /** 下架自己的物料（在线 → 下线） */
@@ -337,6 +346,7 @@ export function useMarketData() {
     loadInstalled,
     loadMine,
     loadPending,
+    precheck,
     publish,
     unpublish,
     removeItem,

@@ -39,6 +39,77 @@
           该物料已不在待审核状态（当前：{{ statusLabel(detail.item.status) }}），仅可查看。
         </div>
 
+        <!-- 实时扫描结论条（阶段2）：三色计数 + 可展开命中明细 + 提交后变化提示 -->
+        <section v-if="liveScan" class="mrt__block">
+          <div class="mrt__scan-bar" :class="`is-${(liveScan.verdict || 'PASS').toLowerCase()}`">
+            <span class="mrt__scan-verdict">{{ scanVerdictLabel }}</span>
+            <span class="mrt__scan-count is-error">错误 {{ scanCounts.ERROR }}</span>
+            <span class="mrt__scan-count is-warn">警告 {{ scanCounts.WARN }}</span>
+            <span class="mrt__scan-count is-info">提示 {{ scanCounts.INFO }}</span>
+            <span class="mrt__scan-ver">规则书 v{{ liveScan.rulebookVersion ?? '-' }}</span>
+            <el-button link size="small" type="primary" @click="scanExpanded = !scanExpanded">
+              {{ scanExpanded ? '收起明细' : '展开明细' }}
+            </el-button>
+          </div>
+          <div v-if="detail.contentChanged" class="mrt__scan-changed">
+            提交后源内容已发生变化，请以实时扫描结论为准。
+            <template v-if="changedRuleIdsText">变化规则：{{ changedRuleIdsText }}</template>
+          </div>
+          <div v-if="scanExpanded" class="mrt__findings">
+            <p v-if="!liveScan.findings?.length" class="mrt__empty">无命中项。</p>
+            <ul v-else class="mrt__finding-list">
+              <li
+                v-for="f in liveScan.findings"
+                :key="findingKey(f)"
+                class="mrt__finding"
+                :class="`is-${(f.severity || '').toLowerCase()}`"
+              >
+                <div class="mrt__finding-head">
+                  <span class="mrt__finding-sev">{{ f.severity }}</span>
+                  <span class="mrt__finding-rule">{{ f.ruleId }}</span>
+                  <span class="mrt__finding-title">{{ f.title }}</span>
+                  <span class="mrt__finding-target">{{ f.target }}</span>
+                  <el-checkbox
+                    v-if="f.severity !== 'ERROR'"
+                    :model-value="fpList.includes(findingKey(f))"
+                    size="small"
+                    @change="(v: boolean) => toggleFp(findingKey(f), v)"
+                  >
+                    误报
+                  </el-checkbox>
+                </div>
+                <div v-if="f.why" class="mrt__finding-why">{{ f.why }}</div>
+                <div v-if="f.evidence" class="mrt__finding-evidence">{{ f.evidence }}</div>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- 相较上次过审（阶段3）：摘要 + 节点增删改 + 脚本行数 + 新增依赖/能力 -->
+        <section v-if="diff && diff.summary?.length" class="mrt__block">
+          <h4 class="mrt__h">相较上次过审</h4>
+          <ul class="mrt__diff-summary">
+            <li v-for="(s, i) in diff.summary" :key="i">{{ s }}</li>
+          </ul>
+          <div v-if="diff.chainNodesAdded?.length || diff.chainNodesModified?.length || diff.chainNodesRemoved?.length" class="mrt__diff-tags">
+            <span v-for="t in diff.chainNodesAdded" :key="'add-' + t" class="mrt__badge is-add">新增 {{ t }}</span>
+            <span v-for="t in diff.chainNodesModified" :key="'mod-' + t" class="mrt__badge is-mod">修改 {{ t }}</span>
+            <span v-for="t in diff.chainNodesRemoved" :key="'del-' + t" class="mrt__badge is-del">删除 {{ t }}</span>
+          </div>
+          <div v-if="diff.scriptChanged" class="mrt__diff-line">
+            脚本行数：{{ diff.scriptLinesBefore ?? '-' }} → {{ diff.scriptLinesAfter ?? '-' }}
+            <span v-if="diff.scriptLinesDelta != null">（{{ diff.scriptLinesDelta >= 0 ? '+' : '' }}{{ diff.scriptLinesDelta }}）</span>
+          </div>
+          <div v-if="diff.newDependencies?.length" class="mrt__diff-line">
+            新增依赖：
+            <span v-for="d in diff.newDependencies" :key="d" class="mrt__diff-chip">{{ d }}</span>
+          </div>
+          <div v-if="diff.newCapabilities?.length" class="mrt__diff-line is-danger">
+            新增能力：
+            <span v-for="c in diff.newCapabilities" :key="c" class="mrt__diff-chip is-danger">{{ c }}</span>
+          </div>
+        </section>
+
         <!-- 内容预览：CHAIN 画布节点清单 / COMPONENT 关键信息（自弹窗原样迁移） -->
         <section class="mrt__block">
           <template v-if="detail.item.resourceType === MARKET_RESOURCE_TYPE.CHAIN">
@@ -149,6 +220,7 @@
               <span class="mrt__dep">
                 <span class="mrt__dep-type">{{ d.resourceType === MARKET_RESOURCE_TYPE.CHAIN ? '链' : '组件' }}</span>
                 <span class="mrt__dep-name">{{ d.name }}</span>
+                <span v-if="isNewDep(d)" class="mrt__badge is-add">新增</span>
                 <span class="mrt__dep-status" :class="`is-${(d.marketStatus || 'none').toLowerCase()}`">
                   {{ statusLabel(d.marketStatus) }}
                 </span>
@@ -192,6 +264,21 @@
             </template>
           </el-tree>
         </section>
+
+        <!-- 审核记录（阶段3）：轮次 + 结论 + 自动通过标识 -->
+        <section v-if="detail.rounds?.length" class="mrt__block">
+          <h4 class="mrt__h">审核记录</h4>
+          <ul class="mrt__rounds">
+            <li v-for="r in detail.rounds" :key="r.roundNo" class="mrt__round">
+              <span class="mrt__round-no">第 {{ r.roundNo }} 轮</span>
+              <el-tag v-if="r.approveMode === 'AUTO'" size="small" type="success" effect="light">自动通过</el-tag>
+              <span class="mrt__round-decision">{{ roundDecisionLabel(r.decision) }}</span>
+              <span v-if="r.scanVerdict" class="mrt__round-meta">扫描 {{ r.scanVerdict }}</span>
+              <span v-if="r.reviewTime || r.createTime" class="mrt__round-meta">{{ r.reviewTime || r.createTime }}</span>
+              <span v-if="r.reason" class="mrt__round-reason">理由：{{ r.reason }}</span>
+            </li>
+          </ul>
+        </section>
       </div>
       <el-empty v-else-if="!loading" description="物料不存在或已删除" :image-size="80" />
     </div>
@@ -205,14 +292,19 @@
           还有 {{ depsBlockingCount }} 项依赖未过审
         </span>
         <template v-else>
-          <span class="mrt__ops-hint">通过后立即上架，驳回需填写理由。</span>
+          <span class="mrt__ops-hint">
+            <template v-if="hasError">存在扫描错误项，请驳回并退回修改。</template>
+            <template v-else-if="hasWarn && !ackWarn">存在扫描提醒项，请先勾选「已查看扫描提醒」。</template>
+            <template v-else>通过后立即上架，驳回需填写理由。</template>
+          </span>
+          <el-checkbox v-if="hasWarn && !hasError" v-model="ackWarn" class="mrt__ack">已查看扫描提醒</el-checkbox>
           <DbConfirmBubble
             :title="unviewedDeps.length ? '依赖未查看' : ''"
             :content="approveContent"
             :confirm-text="unviewedDeps.length ? '确认通过' : '通过'"
             @confirm="onApprove"
           >
-            <el-button type="primary" :loading="acting">通过</el-button>
+            <el-button type="primary" :loading="acting" :disabled="hasError || (hasWarn && !ackWarn)">通过</el-button>
           </DbConfirmBubble>
           <el-button type="danger" plain :loading="acting" @click="onReject">驳回</el-button>
         </template>
@@ -230,7 +322,8 @@ import type {
   MarketItemStatus,
   MarketResourceType,
   MarketReviewDependency,
-  MarketReviewDetailVo
+  MarketReviewDetailVo,
+  ScanFinding
 } from '@/api/databus/market/types';
 import { MARKET_RESOURCE_TYPE, MARKET_STATUS } from '@/constants/databus';
 import { useLucideSubset } from '@/views/databus/workbench/composables/useLucideSubset';
@@ -272,6 +365,75 @@ const actingDepKey = ref<string>();
 /** 拉取/重拉审核详情（依赖就地审完后刷新依赖状态树） */
 async function reloadDetail() {
   detail.value = (await market.reviewDetail(props.itemId)) ?? null;
+  // 重新扫描后旧勾选作废：WARN 需重新确认，误报按最新命中重标
+  ackWarn.value = false;
+  fpList.value = [];
+}
+
+/* ---------------- 扫描结论 / 变化提示 / 误报 / diff（阶段2+3） ---------------- */
+
+const scanExpanded = ref(false);
+/** WARN 确认勾选：未勾选禁止通过 */
+const ackWarn = ref(false);
+/** 被标记误报的命中键（ruleId@target） */
+const fpList = ref<string[]>([]);
+
+const liveScan = computed(() => detail.value?.liveScan ?? null);
+
+const scanCounts = computed(() => {
+  const counts = { ERROR: 0, WARN: 0, INFO: 0 };
+  for (const f of liveScan.value?.findings ?? []) {
+    if (f.severity === 'ERROR') {
+      counts.ERROR += 1;
+    } else if (f.severity === 'WARN') {
+      counts.WARN += 1;
+    } else if (f.severity === 'INFO') {
+      counts.INFO += 1;
+    }
+  }
+  return counts;
+});
+
+const hasWarn = computed(() => scanCounts.value.WARN > 0);
+
+const hasError = computed(() => scanCounts.value.ERROR > 0);
+
+const scanVerdictLabel = computed(() => {
+  const verdict = liveScan.value?.verdict ?? 'PASS';
+  return (
+    ({ PASS: '扫描通过', WARN: '有扫描提醒', ERROR: '存在扫描错误' } as Record<string, string>)[verdict] ??
+    verdict
+  );
+});
+
+const changedRuleIdsText = computed(() => (detail.value?.changedRuleIds ?? []).join('、'));
+
+const diff = computed(() => detail.value?.diff ?? null);
+
+function findingKey(f: ScanFinding): string {
+  return `${f.ruleId}@${f.target ?? ''}`;
+}
+
+function toggleFp(key: string, checked: boolean) {
+  if (checked) {
+    if (!fpList.value.includes(key)) {
+      fpList.value.push(key);
+    }
+  } else {
+    fpList.value = fpList.value.filter((k) => k !== key);
+  }
+}
+
+function isNewDep(d: MarketReviewDependency): boolean {
+  return (diff.value?.newDependencies ?? []).includes(`${d.resourceType}:${d.code}`);
+}
+
+function roundDecisionLabel(decision?: string): string {
+  return (
+    ({ PENDING: '待审', APPROVED: '已通过', REJECTED: '已驳回' } as Record<string, string>)[decision ?? ''] ??
+    decision ??
+    '-'
+  );
 }
 
 onMounted(async () => {
@@ -537,7 +699,11 @@ async function onApprove() {
   }
   acting.value = true;
   try {
-    await market.review(item.id, { approved: true });
+    await market.review(item.id, {
+      approved: true,
+      ackWarnings: ackWarn.value,
+      falsePositiveKeys: [...fpList.value]
+    });
     ElMessage.success('已通过');
     emit('reviewed');
   } catch {
@@ -568,7 +734,11 @@ async function onReject() {
   }
   acting.value = true;
   try {
-    await market.review(item.id, { approved: false, reason });
+    await market.review(item.id, {
+      approved: false,
+      reason,
+      falsePositiveKeys: [...fpList.value]
+    });
     ElMessage.success('已驳回');
     emit('reviewed');
   } catch {
@@ -670,6 +840,239 @@ async function onReject() {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* —— 扫描结论条（阶段2） —— */
+.mrt__scan-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--el-fill-color-light, #f5f7fa);
+
+  &.is-error {
+    background: var(--el-color-danger-light-9);
+  }
+
+  &.is-warn {
+    background: var(--el-color-warning-light-9);
+  }
+
+  &.is-pass {
+    background: var(--el-color-success-light-9);
+  }
+}
+
+.mrt__scan-verdict {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.mrt__scan-count {
+  &.is-error {
+    color: var(--el-color-danger);
+  }
+
+  &.is-warn {
+    color: var(--el-color-warning);
+  }
+
+  &.is-info {
+    color: var(--el-color-info);
+  }
+}
+
+.mrt__scan-ver {
+  color: var(--el-text-color-secondary);
+}
+
+.mrt__scan-changed {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--el-color-warning);
+  background: var(--el-color-warning-light-9);
+}
+
+.mrt__findings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mrt__finding-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mrt__finding {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  border-left: 3px solid var(--el-color-info);
+
+  &.is-error {
+    border-left-color: var(--el-color-danger);
+  }
+
+  &.is-warn {
+    border-left-color: var(--el-color-warning);
+  }
+}
+
+.mrt__finding-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mrt__finding-sev {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.mrt__finding-rule {
+  font-family: var(--el-font-family-mono, monospace);
+  color: var(--el-color-primary);
+}
+
+.mrt__finding-title {
+  color: var(--el-text-color-primary);
+}
+
+.mrt__finding-target {
+  color: var(--el-text-color-secondary);
+}
+
+.mrt__finding-why {
+  color: var(--el-text-color-secondary);
+  line-height: 1.5;
+}
+
+.mrt__finding-evidence {
+  font-family: var(--el-font-family-mono, monospace);
+  color: var(--el-text-color-regular);
+  word-break: break-all;
+}
+
+/* —— 相较上次过审（阶段3） —— */
+.mrt__diff-summary {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--el-text-color-regular);
+}
+
+.mrt__diff-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mrt__diff-line {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-regular);
+
+  &.is-danger {
+    color: var(--el-color-danger);
+  }
+}
+
+.mrt__diff-chip {
+  display: inline-block;
+  margin: 0 4px 2px 0;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--el-text-color-primary);
+
+  &.is-danger {
+    color: var(--el-color-danger);
+    background: var(--el-color-danger-light-9);
+  }
+}
+
+.mrt__badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+  border-radius: 4px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light, #f5f7fa);
+
+  &.is-add {
+    color: var(--el-color-success);
+    background: var(--el-color-success-light-9);
+  }
+
+  &.is-mod {
+    color: var(--el-color-warning);
+    background: var(--el-color-warning-light-9);
+  }
+
+  &.is-del {
+    color: var(--el-color-danger);
+    background: var(--el-color-danger-light-9);
+  }
+}
+
+/* —— 审核记录（阶段3：自动通过标识） —— */
+.mrt__rounds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mrt__round {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: var(--el-fill-color-light, #f5f7fa);
+}
+
+.mrt__round-no {
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+}
+
+.mrt__round-decision {
+  color: var(--el-text-color-regular);
+}
+
+.mrt__round-meta {
+  color: var(--el-text-color-secondary);
+}
+
+.mrt__round-reason {
+  color: var(--el-color-danger);
+}
+
+.mrt__ack {
+  margin-right: 4px;
 }
 
 .mrt__h {

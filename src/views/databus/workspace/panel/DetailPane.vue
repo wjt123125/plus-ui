@@ -13,7 +13,7 @@
   来源、状态、废弃说明只出现一次（头部承载），不再在表格里重复。
 -->
 <template>
-  <div class="detail-pane">
+  <div class="detail-pane db-pane-gutter">
     <div class="detail">
       <!-- 头部身份卡 -->
       <div class="detail-head">
